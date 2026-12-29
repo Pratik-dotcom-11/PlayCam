@@ -1,129 +1,207 @@
-import { motion } from 'framer-motion';
-import { ArrowRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { SectionHeader } from '../../components/ui';
-import {
-  ARCHITECTURE_MODULES,
-  DEVELOPMENT_PHASES,
-  PRODUCT_IDENTITY,
-  ROUTES,
-} from '../../core/config/app';
-import { LandingLayout } from './LandingLayout';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { ChapterOverlays } from './components/ChapterOverlays';
+import { IntroSequence } from './components/IntroSequence';
+import { LandingFooter } from './components/LandingFooter';
+import { LandingNav } from './components/LandingNav';
+import { getActiveSectionId, VISUAL_EFFECT_FORMATIONS } from './sections';
+import type { DeviceTier, LandingSectionId, ScrollState } from './types';
+
+gsap.registerPlugin(ScrollTrigger);
+
+const PlayCamCanvas = lazy(() => import('./components/PlayCamCanvas'));
+const INTRO_SEEN_KEY = 'playcam_intro_seen_v1';
+
+function detectDeviceTier(): DeviceTier {
+  if (typeof window === 'undefined') return 'desktop';
+  const w = window.innerWidth;
+  if (w < 640) return 'mobile';
+  if (w < 1024) return 'tablet';
+  return 'desktop';
+}
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 export function LandingPage() {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<ScrollState>({
+    progress: 0,
+    pointerX: 0,
+    pointerY: 0,
+    isActive: true,
+  });
+
+  const [deviceTier, setDeviceTier] = useState<DeviceTier>(() => detectDeviceTier());
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() => prefersReducedMotion());
+  const [showIntro, setShowIntro] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    if (prefersReducedMotion()) return false;
+    return sessionStorage.getItem(INTRO_SEEN_KEY) !== '1';
+  });
+  const [activeSection, setActiveSection] = useState<LandingSectionId>('hero');
+  const [scrolled, setScrolled] = useState(false);
+  const [activeFormationIndex, setActiveFormationIndex] = useState(0);
+  const progressBarRef = useRef<HTMLDivElement | null>(null);
+
+  const handleIntroComplete = useCallback(() => {
+    try {
+      sessionStorage.setItem(INTRO_SEEN_KEY, '1');
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+    setShowIntro(false);
+  }, []);
+
+  const handleNavigate = useCallback((id: LandingSectionId) => {
+    const target = document.getElementById(id);
+    if (!target) return;
+    target.scrollIntoView({
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      block: 'start',
+    });
+  }, []);
+
+  // Track responsive tier & reduced-motion changes
+  useEffect(() => {
+    const handleResize = () => setDeviceTier(detectDeviceTier());
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const handleMotionChange = (event: MediaQueryListEvent) => {
+      setReducedMotion(event.matches);
+    };
+
+    window.addEventListener('resize', handleResize);
+    media.addEventListener('change', handleMotionChange);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      media.removeEventListener('change', handleMotionChange);
+    };
+  }, []);
+
+  // Subtle pointer parallax for 3D scene depth
+  useEffect(() => {
+    if (reducedMotion || deviceTier === 'mobile') return;
+    const handlePointerMove = (event: PointerEvent) => {
+      scrollRef.current.pointerX = (event.clientX / window.innerWidth) * 2 - 1;
+      scrollRef.current.pointerY = -(event.clientY / window.innerHeight) * 2 + 1;
+    };
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    return () => window.removeEventListener('pointermove', handlePointerMove);
+  }, [reducedMotion, deviceTier]);
+
+  // GSAP ScrollTrigger master choreography driving the continuous 3D world + reverse scroll
+  useEffect(() => {
+    const trackEl = trackRef.current;
+    if (!trackEl) return;
+
+    const ctx = gsap.context(() => {
+      ScrollTrigger.create({
+        trigger: trackEl,
+        start: 'top top',
+        end: 'bottom bottom',
+        scrub: reducedMotion ? false : 0.65,
+        onUpdate: (self) => {
+          const p = self.progress;
+          scrollRef.current.progress = p;
+
+          if (progressBarRef.current) {
+            progressBarRef.current.style.transform = `scaleX(${p})`;
+          }
+
+          setScrolled(p > 0.015);
+          const nextSection = getActiveSectionId(p);
+          setActiveSection((prev) => (prev === nextSection ? prev : nextSection));
+
+          if (p >= 0.5 && p <= 0.75) {
+            const local = Math.max(0, Math.min(1, (p - 0.53) / 0.19));
+            const idx = Math.min(
+              VISUAL_EFFECT_FORMATIONS.length - 1,
+              Math.floor(local * VISUAL_EFFECT_FORMATIONS.length),
+            );
+            setActiveFormationIndex((prev) => (prev === idx ? prev : idx));
+          }
+        },
+      });
+
+      // Subtle scrubbed physical translation on narrative cards for layered depth
+      if (!reducedMotion) {
+        const cards = trackEl.querySelectorAll<HTMLElement>('[data-chapter-card]');
+        cards.forEach((card) => {
+          if (card.dataset.chapterCard === 'hero') return;
+          gsap.fromTo(
+            card,
+            { y: 28, opacity: 0.5 },
+            {
+              y: 0,
+              opacity: 1,
+              ease: 'power2.out',
+              scrollTrigger: {
+                trigger: card.closest('section'),
+                start: 'top 86%',
+                end: 'center 55%',
+                scrub: 0.45,
+              },
+            },
+          );
+        });
+      }
+    }, trackRef);
+
+    return () => {
+      ctx.revert();
+    };
+  }, [reducedMotion]);
+
   return (
-    <LandingLayout>
-      <section
-        id="overview"
-        className="playcam-ambient-field border-b border-white/[0.08]"
+    <div className="relative min-h-screen bg-[#06070B] text-[#F4F6FA] overflow-x-clip">
+      {showIntro ? <IntroSequence onComplete={handleIntroComplete} /> : null}
+
+      <LandingNav
+        activeSection={activeSection}
+        scrolled={scrolled}
+        onNavigate={handleNavigate}
+      />
+
+      {/* Minimal top scroll progress hairline */}
+      <div
+        aria-hidden="true"
+        className="fixed top-16 left-0 right-0 h-[1.5px] z-40 pointer-events-none bg-transparent"
       >
-        <div className="mx-auto max-w-6xl px-6 py-24 sm:py-32">
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-            className="max-w-3xl"
-          >
-            <p className="text-sm text-[#9BA5B7] mb-5">
-              Phase 0 Foundation
-              <span className="mx-2" aria-hidden="true">
-                ·
-              </span>
-              Architecture initialized
-            </p>
-            <h1 className="font-display text-[clamp(2.5rem,5vw,4rem)] leading-[1.08] font-semibold tracking-tight text-[#F4F6FA]">
-              {PRODUCT_IDENTITY.tagline}
-            </h1>
-            <p className="mt-6 text-lg leading-relaxed text-[#9BA5B7] max-w-[60ch]">
-              {PRODUCT_IDENTITY.description} The modular architecture, routing
-              boundaries, and design tokens are now in place. The full 3D
-              scrollytelling scene is scheduled for Phase 1.
-            </p>
-
-            <div className="mt-10 flex flex-wrap items-center gap-6">
-              <Link
-                to={ROUTES.studio}
-                className="px-5 py-3 min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#22D3EE] text-[#06070B] text-sm font-semibold hover:bg-[#67E8F9] transition-colors whitespace-nowrap shrink-0"
-              >
-                <span>Open Studio Shell</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              </Link>
-              <a
-                href="#architecture"
-                className="text-sm font-medium text-[#F4F6FA] hover:text-[#22D3EE] transition-colors underline underline-offset-4 whitespace-nowrap shrink-0"
-              >
-                Inspect architecture
-              </a>
-            </div>
-          </motion.div>
-        </div>
-      </section>
-
-      <section id="architecture" className="mx-auto max-w-6xl px-6 py-20 sm:py-24">
-        <SectionHeader
-          index="01"
-          title="Modular architecture"
-          description="Camera capture, computer vision inference, effects registration, gesture dispatch, and 3D rendering live in independent TypeScript modules."
+        <div
+          ref={progressBarRef}
+          className="h-full w-full bg-gradient-to-r from-[#22D3EE] to-[#8B5CF6] origin-left"
+          style={{ transform: 'scaleX(0)' }}
         />
+      </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12">
-          {ARCHITECTURE_MODULES.map((mod) => (
-            <article
-              key={mod.id}
-              className="py-7 border-b border-white/[0.08] flex flex-col justify-between gap-3"
-            >
-              <div>
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="font-display text-lg font-semibold text-[#F4F6FA]">
-                    {mod.layer}
-                  </h3>
-                  <span className="font-mono text-xs text-[#22D3EE]">{mod.path}</span>
-                </div>
-                <p className="mt-2.5 text-sm leading-relaxed text-[#9BA5B7]">
-                  {mod.responsibility}
-                </p>
-              </div>
-              <p className="text-xs text-[#6F7B90]">{mod.boundary}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section id="roadmap" className="border-t border-white/[0.08]">
-        <div className="mx-auto max-w-6xl px-6 py-20 sm:py-24">
-          <SectionHeader
-            index="02"
-            title="Phased build sequence"
-            description="Only Phase 0 is active right now. Each subsequent phase activates real functionality without mock fallbacks."
+      {/* Continuous pinned WebGL 3D environment */}
+      <Suspense
+        fallback={
+          <div
+            aria-hidden="true"
+            className="fixed inset-0 z-0 bg-[#06070B] playcam-ambient-field"
           />
+        }
+      >
+        <PlayCamCanvas
+          scrollRef={scrollRef}
+          deviceTier={deviceTier}
+          reducedMotion={reducedMotion}
+        />
+      </Suspense>
 
-          <ol className="divide-y divide-white/[0.08]">
-            {DEVELOPMENT_PHASES.map((phase) => (
-              <li
-                key={phase.id}
-                className="py-6 grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 items-baseline"
-              >
-                <span className="font-mono text-xs tabular-nums text-[#6F7B90] md:col-span-1">
-                  {phase.index}
-                </span>
-                <h3 className="font-display text-base font-semibold text-[#F4F6FA] md:col-span-4">
-                  {phase.title}
-                </h3>
-                <p className="text-sm leading-relaxed text-[#9BA5B7] md:col-span-5">
-                  {phase.summary}
-                </p>
-                <span
-                  className={`text-xs font-medium md:col-span-2 md:text-right ${
-                    phase.status === 'complete' ? 'text-[#34D399]' : 'text-[#6F7B90]'
-                  }`}
-                >
-                  {phase.status === 'complete' ? 'Initialized' : 'Scheduled'}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-    </LandingLayout>
+      {/* Scroll narrative driving GSAP ScrollTrigger */}
+      <main ref={trackRef} className="relative z-10">
+        <ChapterOverlays
+          activeFormationIndex={activeFormationIndex}
+          onExplore={handleNavigate}
+        />
+      </main>
+
+      <LandingFooter />
+    </div>
   );
 }

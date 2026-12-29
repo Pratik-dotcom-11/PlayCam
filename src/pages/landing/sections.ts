@@ -1,0 +1,109 @@
+import type { LandingSectionConfig, LandingSectionId, MorphFormationInfo } from './types';
+
+export const LANDING_SECTIONS: readonly LandingSectionConfig[] = [
+  {
+    id: 'hero',
+    index: '01',
+    navLabel: 'Discover',
+    eyebrow: 'Real-Time Spatial Optics',
+    headline: 'SEE BEYOND THE CAMERA.',
+    body: 'Transform real-world movement into extraordinary digital experiences.',
+    range: [0.0, 0.17],
+    align: 'left',
+  },
+  {
+    id: 'hand-tracking',
+    index: '02',
+    navLabel: 'Features',
+    eyebrow: 'Hand Landmarks & Skeleton',
+    headline: 'YOUR HANDS, REIMAGINED.',
+    body: 'Twenty-one precision hand landmarks tracked continuously in browser space, translating finger articulation and micro-gestures into responsive 3D geometry.',
+    range: [0.17, 0.35],
+    align: 'left',
+  },
+  {
+    id: 'face-body',
+    index: '03',
+    navLabel: 'Tracking',
+    eyebrow: 'Face Mesh & Full-Body Pose',
+    headline: 'EVERY MOVEMENT HAS A STORY.',
+    body: 'High-density facial contour tracking blends seamlessly into articulated full-body pose inference—capturing expression, posture, and momentum in real time.',
+    range: [0.35, 0.53],
+    align: 'right',
+  },
+  {
+    id: 'visual-effects',
+    index: '04',
+    navLabel: 'Effects',
+    eyebrow: 'GPU Particle Synthesis',
+    headline: 'TURN REALITY INTO YOUR PLAYGROUND.',
+    body: 'Choreograph smoke clouds, neon trails, glowing particle swarms, digital clones, distortion waves, and light ribbons directly over your live silhouette.',
+    range: [0.53, 0.72],
+    align: 'left',
+  },
+  {
+    id: 'gesture-interaction',
+    index: '05',
+    navLabel: 'About',
+    eyebrow: 'Contactless Control',
+    headline: 'INTERACT WITHOUT TOUCHING.',
+    body: 'Pinch, sweep, hover, and hold to sculpt floating energy fields, shift effect parameters, and trigger scene transformations without touching a screen.',
+    range: [0.72, 0.88],
+    align: 'right',
+  },
+  {
+    id: 'portal',
+    index: '06',
+    navLabel: 'Studio',
+    eyebrow: 'PlayCam Studio',
+    headline: 'READY TO PLAY?',
+    body: 'Step through into the dedicated studio shell where camera acquisition, vision inference, and real-time effects unite.',
+    range: [0.88, 1.0],
+    align: 'center',
+  },
+] as const;
+
+export interface NavItem {
+  readonly label: string;
+  readonly targetId: LandingSectionId;
+}
+
+export const LANDING_NAV_ITEMS: readonly NavItem[] = [
+  { label: 'Discover', targetId: 'hero' },
+  { label: 'Features', targetId: 'hand-tracking' },
+  { label: 'Effects', targetId: 'visual-effects' },
+  { label: 'About', targetId: 'gesture-interaction' },
+] as const;
+
+export const VISUAL_EFFECT_FORMATIONS: readonly MorphFormationInfo[] = [
+  { id: 'smoke', label: 'Smoke Clouds', description: 'Billowing volumetric drift' },
+  { id: 'trails', label: 'Neon Trails', description: 'Helical velocity arcs' },
+  { id: 'swarm', label: 'Glowing Particles', description: 'Radiant spatial field' },
+  { id: 'clones', label: 'Digital Clones', description: 'Echoed silhouette layers' },
+  { id: 'waves', label: 'Distortion Waves', description: 'Harmonic surface ripple' },
+  { id: 'ribbons', label: 'Light Ribbons', description: 'Flowing orbital bands' },
+] as const;
+
+export function getActiveSectionId(progress: number): LandingSectionId {
+  for (const section of LANDING_SECTIONS) {
+    if (progress >= section.range[0] && progress < section.range[1]) {
+      return section.id;
+    }
+  }
+  return 'portal';
+}
+
+export function getSectionNavTarget(activeId: LandingSectionId): LandingSectionId {
+  if (activeId === 'face-body') return 'hand-tracking';
+  if (activeId === 'portal') return 'gesture-interaction';
+  return activeId;
+}
+
+export function clamp01(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+export function smoothRange(value: number, start: number, end: number): number {
+  const t = clamp01((value - start) / Math.max(end - start, 1e-5));
+  return t * t * (3 - 2 * t);
+}

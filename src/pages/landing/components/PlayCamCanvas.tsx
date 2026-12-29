@@ -1,0 +1,79 @@
+import { Canvas } from '@react-three/fiber';
+import { useEffect, useState, type MutableRefObject } from 'react';
+import * as THREE from 'three';
+import { probeWebGLCapabilities } from '../../../graphics';
+import { LandingSceneController } from '../scenes/LandingSceneController';
+import type { DeviceTier, ScrollState } from '../types';
+
+interface PlayCamCanvasProps {
+  readonly scrollRef: MutableRefObject<ScrollState>;
+  readonly deviceTier: DeviceTier;
+  readonly reducedMotion: boolean;
+}
+
+export default function PlayCamCanvas({
+  scrollRef,
+  deviceTier,
+  reducedMotion,
+}: PlayCamCanvasProps) {
+  const [capabilities] = useState(() => probeWebGLCapabilities());
+  const [contextLost, setContextLost] = useState(false);
+  const [isVisible, setIsVisible] = useState(true);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      const visible = document.visibilityState === 'visible';
+      setIsVisible(visible);
+      scrollRef.current.isActive = visible;
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [scrollRef]);
+
+  if (!capabilities.supported || contextLost || reducedMotion) {
+    return (
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-0 bg-[#06070B] playcam-ambient-field"
+      />
+    );
+  }
+
+  return (
+    <div
+      aria-hidden="true"
+      className="fixed inset-0 z-0 pointer-events-none"
+    >
+      <Canvas
+        dpr={deviceTier === 'mobile' ? [1, 1.5] : [1, capabilities.recommendedPixelRatio]}
+        camera={{ fov: 46, near: 0.1, far: 80, position: [0, 0, deviceTier === 'mobile' ? 7.6 : 6.2] }}
+        frameloop={isVisible ? 'always' : 'demand'}
+        gl={{
+          antialias: capabilities.antialias && deviceTier !== 'mobile',
+          powerPreference: 'high-performance',
+          alpha: false,
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.08,
+        }}
+        onCreated={({ gl }) => {
+          const canvas = gl.domElement;
+          const handleLost = (event: Event) => {
+            event.preventDefault();
+            setContextLost(true);
+          };
+          const handleRestored = () => {
+            setContextLost(false);
+          };
+          canvas.addEventListener('webglcontextlost', handleLost, false);
+          canvas.addEventListener('webglcontextrestored', handleRestored, false);
+        }}
+      >
+        <LandingSceneController
+          scrollRef={scrollRef}
+          deviceTier={deviceTier}
+          transmissionEnabled={capabilities.transmissionEnabled && deviceTier === 'desktop'}
+        />
+      </Canvas>
+    </div>
+  );
+}
