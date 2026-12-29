@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type {
   EffectParameterValue,
+  GestureFrameSnapshot,
   VisionFrame,
   VisionStatusSnapshot,
   VisionTaskKind,
 } from '../core/types';
 import { EffectRenderer, type EffectManager } from '../effects';
+import { GestureEngine } from '../gestures';
 import { renderVisionOverlay } from './overlayRenderer';
 import { VisionEngine } from './VisionEngine';
 
@@ -18,12 +20,15 @@ export interface UseVisionOptions {
   readonly showGrid: boolean;
   readonly effectParams: Readonly<Record<string, EffectParameterValue>>;
   readonly effectManager?: EffectManager | null;
+  readonly gestureEngine?: GestureEngine | null;
+  readonly gesturesEnabled?: boolean;
   readonly confidenceThreshold?: number;
   readonly smoothingAlpha?: number;
 }
 
 export interface UseVisionResult {
   readonly status: VisionStatusSnapshot;
+  readonly gestureSnapshot: GestureFrameSnapshot | null;
   readonly latestFrameRef: RefObject<VisionFrame | null>;
   readonly retryLoad: () => void;
 }
@@ -49,6 +54,8 @@ export function useVision({
   showGrid,
   effectParams,
   effectManager = null,
+  gestureEngine = null,
+  gesturesEnabled = true,
   confidenceThreshold,
   smoothingAlpha,
 }: UseVisionOptions): UseVisionResult {
@@ -68,10 +75,21 @@ export function useVision({
     showGrid,
     effectParams,
     effectManager,
+    gestureEngine,
+    gesturesEnabled,
   });
-  optionsRef.current = { activeTasks, mirrored, showGrid, effectParams, effectManager };
+  optionsRef.current = {
+    activeTasks,
+    mirrored,
+    showGrid,
+    effectParams,
+    effectManager,
+    gestureEngine,
+    gesturesEnabled,
+  };
 
   const [status, setStatus] = useState<VisionStatusSnapshot>(INITIAL_STATUS);
+  const [gestureSnapshot, setGestureSnapshot] = useState<GestureFrameSnapshot | null>(null);
   const [loadNonce, setLoadNonce] = useState(0);
 
   const retryLoad = useCallback(() => {
@@ -139,11 +157,13 @@ export function useVision({
     if (!cameraActive) {
       latestFrameRef.current = null;
       rendererRef.current?.resetClock();
+      optionsRef.current.gestureEngine?.reset();
       if (canvas) {
         const ctx = canvas.getContext('2d');
         ctx?.clearRect(0, 0, canvas.width, canvas.height);
       }
       setStatus(engineRef.current!.getStatus(null));
+      setGestureSnapshot(null);
       return;
     }
 
@@ -188,6 +208,11 @@ export function useVision({
         latestFrameRef.current = frame;
       }
 
+      const gestures =
+        opts.gesturesEnabled && opts.gestureEngine
+          ? opts.gestureEngine.process(latestFrameRef.current, nowMs)
+          : null;
+
       if (opts.effectManager) {
         renderer.renderFrame({
           ctx,
@@ -196,6 +221,7 @@ export function useVision({
           manager: opts.effectManager,
           videoElement: video,
           vision: latestFrameRef.current,
+          gestures,
           mirrored: opts.mirrored,
           nowMs,
         });
@@ -210,9 +236,10 @@ export function useVision({
         });
       }
 
-      if (nowMs - lastStatusPush >= 220) {
+      if (nowMs - lastStatusPush >= 160) {
         lastStatusPush = nowMs;
         setStatus(engine.getStatus(opts.activeTasks.length > 0 ? latestFrameRef.current : null));
+        setGestureSnapshot(gestures);
       }
     };
 
@@ -241,5 +268,5 @@ export function useVision({
     };
   }, [cameraActive, videoRef, overlayCanvasRef]);
 
-  return { status, latestFrameRef, retryLoad };
+  return { status, gestureSnapshot, latestFrameRef, retryLoad };
 }

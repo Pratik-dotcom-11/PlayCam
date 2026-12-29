@@ -2,6 +2,7 @@ import type {
   EffectCategory,
   EffectParameterSchema,
   EffectParameterValue,
+  GestureFrameSnapshot,
   VisionFrame,
   VisionTaskKind,
 } from '../core/types';
@@ -36,6 +37,7 @@ export interface EffectRenderContext {
   readonly deltaSeconds: number;
   readonly videoElement: HTMLVideoElement | null;
   readonly vision: VisionFrame | null;
+  readonly gestures: GestureFrameSnapshot | null;
   readonly params: Readonly<Record<string, EffectParameterValue>>;
   readonly projection: CoverProjection;
   readonly registerCleanup: (fn: () => void) => void;

@@ -151,6 +151,9 @@ export class VisionEngine {
         hands,
         faces,
         poses,
+        segmentationMaskCanvas: activeTasks.includes('pose')
+          ? this.poseTracker.getSegmentationMaskCanvas()
+          : null,
         inferenceMs: performance.now() - start,
       };
     } catch (err) {

@@ -26,9 +26,16 @@ export class PoseTrackerService {
   private state: VisionModelState = 'idle';
   private delegateUsed: 'GPU' | 'CPU' | null = null;
   private readonly smoother: LandmarkSmoother;
+  private maskCanvas: HTMLCanvasElement | null = null;
+  private maskImageData: ImageData | null = null;
+  private hasMask = false;
 
   constructor(alpha = 0.4) {
     this.smoother = new LandmarkSmoother(alpha, LOST_TRACKING_GRACE_FRAMES);
+  }
+
+  public getSegmentationMaskCanvas(): HTMLCanvasElement | null {
+    return this.hasMask ? this.maskCanvas : null;
   }
 
   public getState(): VisionModelState {
@@ -56,6 +63,7 @@ export class PoseTrackerService {
         },
         runningMode: 'VIDEO',
         numPoses: 1,
+        outputSegmentationMasks: true,
         minPoseDetectionConfidence: options.minPoseDetectionConfidence,
         minPosePresenceConfidence: options.minPosePresenceConfidence,
         minTrackingConfidence: options.minTrackingConfidence,
@@ -109,6 +117,53 @@ export class PoseTrackerService {
     if (!this.landmarker || this.state !== 'ready') return [];
 
     const result = this.landmarker.detectForVideo(video, timestampMs);
+
+    // Extract reusable person segmentation mask and ALWAYS close WASM MPMask
+    const rawMask = result.segmentationMasks?.[0];
+    if (rawMask) {
+      try {
+        const mw = rawMask.width;
+        const mh = rawMask.height;
+        if (mw > 0 && mh > 0) {
+          if (!this.maskCanvas) {
+            this.maskCanvas = document.createElement('canvas');
+          }
+          if (this.maskCanvas.width !== mw || this.maskCanvas.height !== mh || !this.maskImageData) {
+            this.maskCanvas.width = mw;
+            this.maskCanvas.height = mh;
+            this.maskImageData = new ImageData(mw, mh);
+          }
+          const mctx = this.maskCanvas.getContext('2d');
+          const data = rawMask.getAsFloat32Array();
+          const pixels = this.maskImageData.data;
+          for (let i = 0; i < data.length; i++) {
+            const p = i * 4;
+            const v = Math.max(0, Math.min(1, data[i]));
+            // Soft feather ramp around 0.42–0.65 for clean hair/edge separation
+            const alpha = Math.max(0, Math.min(1, (v - 0.34) / 0.34));
+            pixels[p] = 255;
+            pixels[p + 1] = 255;
+            pixels[p + 2] = 255;
+            pixels[p + 3] = Math.round(alpha * 255);
+          }
+          mctx?.putImageData(this.maskImageData, 0, 0);
+          this.hasMask = true;
+        }
+      } catch {
+        this.hasMask = false;
+      } finally {
+        for (const m of result.segmentationMasks ?? []) {
+          try {
+            m.close();
+          } catch {
+            // Ignore double-close
+          }
+        }
+      }
+    } else {
+      this.hasMask = false;
+    }
+
     if (!result.landmarks || result.landmarks.length === 0) {
       this.smoother.smoothBatch([]);
       return [];
@@ -149,6 +204,9 @@ export class PoseTrackerService {
     this.landmarker = null;
     this.state = 'idle';
     this.delegateUsed = null;
+    this.maskCanvas = null;
+    this.maskImageData = null;
+    this.hasMask = false;
     this.smoother.reset();
   }
 }

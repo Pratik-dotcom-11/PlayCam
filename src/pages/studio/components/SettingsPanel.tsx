@@ -3,6 +3,7 @@ import type {
   CameraState,
   EffectParameterSchema,
   EffectParameterValue,
+  GestureConfig,
   VisionStatusSnapshot,
   VisionTaskKind,
 } from '../../../core/types';
@@ -18,11 +19,17 @@ interface SettingsPanelProps {
   readonly activeTasks: readonly VisionTaskKind[];
   readonly visionStatus: VisionStatusSnapshot;
   readonly smoothingAlpha: number;
+  readonly gesturesEnabled: boolean;
+  readonly showGestureDebug: boolean;
+  readonly gestureConfig: GestureConfig;
   readonly mobileOpen: boolean;
   readonly onChangeParam: (key: string, value: EffectParameterValue) => void;
   readonly onResetEffect: () => void;
   readonly onToggleTask: (task: VisionTaskKind) => void;
   readonly onChangeSmoothing: (alpha: number) => void;
+  readonly onToggleGestures: () => void;
+  readonly onToggleGestureDebug: () => void;
+  readonly onUpdateGestureConfig: (patch: Partial<GestureConfig>) => void;
   readonly onSelectDevice: (deviceId: string) => void;
   readonly onChangeResolution: (preset: ResolutionPreset) => void;
   readonly onToggleMirror: () => void;
@@ -131,10 +138,16 @@ function PanelBody({
   activeTasks,
   visionStatus,
   smoothingAlpha,
+  gesturesEnabled,
+  showGestureDebug,
+  gestureConfig,
   onChangeParam,
   onResetEffect,
   onToggleTask,
   onChangeSmoothing,
+  onToggleGestures,
+  onToggleGestureDebug,
+  onUpdateGestureConfig,
   onSelectDevice,
   onChangeResolution,
   onToggleMirror,
@@ -280,6 +293,105 @@ function PanelBody({
             </span>
           </div>
         ) : null}
+      </div>
+
+      {/* Gesture Recognition Controls */}
+      <div className="p-4 space-y-3 border-b border-white/[0.08]">
+        <h3 className="font-display text-xs font-semibold text-[#F4F6FA]">
+          Gesture recognition
+        </h3>
+
+        <div className="flex items-center justify-between gap-3">
+          <label htmlFor="toggle-gestures" className="text-xs font-medium text-[#CBD5E1] cursor-pointer">
+            Gesture interactions
+          </label>
+          <button
+            id="toggle-gestures"
+            type="button"
+            role="switch"
+            aria-checked={gesturesEnabled}
+            onClick={onToggleGestures}
+            className={`relative w-10 h-6 rounded-full transition-colors cursor-pointer shrink-0 ${
+              gesturesEnabled ? 'bg-[#22D3EE]' : 'bg-white/15'
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-[#06070B] transition-transform ${
+                gesturesEnabled ? 'translate-x-4' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-3">
+          <label htmlFor="toggle-gesture-debug" className="text-xs font-medium text-[#CBD5E1] cursor-pointer">
+            Gesture debug panel
+          </label>
+          <button
+            id="toggle-gesture-debug"
+            type="button"
+            role="switch"
+            aria-checked={showGestureDebug}
+            onClick={onToggleGestureDebug}
+            className={`relative w-10 h-6 rounded-full transition-colors cursor-pointer shrink-0 ${
+              showGestureDebug ? 'bg-[#22D3EE]' : 'bg-white/15'
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-[#06070B] transition-transform ${
+                showGestureDebug ? 'translate-x-4' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="pt-1 space-y-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <label htmlFor="param-pinch-enter" className="text-xs font-medium text-[#CBD5E1]">
+              Pinch engage threshold
+            </label>
+            <span className="font-mono text-xs tabular-nums text-[#22D3EE]">
+              {gestureConfig.pinchEnter.toFixed(2)}
+            </span>
+          </div>
+          <input
+            id="param-pinch-enter"
+            type="range"
+            min={0.18}
+            max={0.58}
+            step={0.02}
+            value={gestureConfig.pinchEnter}
+            onChange={(e) => onUpdateGestureConfig({ pinchEnter: Number(e.target.value) })}
+            className="w-full accent-[#22D3EE] cursor-pointer"
+          />
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <label htmlFor="param-pinch-exit" className="text-xs font-medium text-[#CBD5E1]">
+              Pinch release threshold
+            </label>
+            <span className="font-mono text-xs tabular-nums text-[#FBBF24]">
+              {gestureConfig.pinchExit.toFixed(2)}
+            </span>
+          </div>
+          <input
+            id="param-pinch-exit"
+            type="range"
+            min={0.26}
+            max={0.78}
+            step={0.02}
+            value={gestureConfig.pinchExit}
+            onChange={(e) => onUpdateGestureConfig({ pinchExit: Number(e.target.value) })}
+            className="w-full accent-[#FBBF24] cursor-pointer"
+          />
+        </div>
+
+        <p className="text-[11px] leading-relaxed text-[#6F7B90]">
+          Pinch attracts particles, Open palm boosts emission, Closed fist collapses, Hand movement steers flow, Arm movement triggers bursts.
+        </p>
       </div>
 
       <div className="p-4 space-y-5 border-b border-white/[0.08]">

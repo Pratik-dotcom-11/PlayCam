@@ -10,11 +10,15 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import type {
   CameraCapabilitySnapshot,
   CameraState,
+  GestureConfig,
+  GestureFrameSnapshot,
   VisionStatusSnapshot,
   VisionTaskKind,
 } from '../../../core/types';
+import { GESTURE_LABELS } from '../../../gestures';
 import { RESOLUTION_PRESETS } from '../catalog';
 import type { ResolutionPreset, StudioEffectItem } from '../types';
+import { GestureDebugPanel } from './GestureDebugPanel';
 
 interface CameraStageProps {
   readonly videoRef: RefObject<HTMLVideoElement | null>;
@@ -27,6 +31,10 @@ interface CameraStageProps {
   readonly activeEffect: StudioEffectItem;
   readonly activeTasks: readonly VisionTaskKind[];
   readonly visionStatus: VisionStatusSnapshot;
+  readonly gestureSnapshot: GestureFrameSnapshot | null;
+  readonly gestureConfig: GestureConfig;
+  readonly showGestureDebug: boolean;
+  readonly onCloseGestureDebug: () => void;
   readonly onRetryModel: () => void;
   readonly onStart: () => void;
   readonly onStop: () => void;
@@ -115,6 +123,10 @@ export function CameraStage({
   activeEffect,
   activeTasks,
   visionStatus,
+  gestureSnapshot,
+  gestureConfig,
+  showGestureDebug,
+  onCloseGestureDebug,
   onRetryModel,
   onStart,
   onStop,
@@ -262,6 +274,14 @@ export function CameraStage({
           </div>
         ) : null}
 
+        {showGestureDebug ? (
+          <GestureDebugPanel
+            snapshot={gestureSnapshot}
+            config={gestureConfig}
+            onClose={onCloseGestureDebug}
+          />
+        ) : null}
+
         {isActive ? (
           <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-lg bg-[#06070B]/80 border border-white/10 text-xs text-[#CBD5E1] whitespace-nowrap max-w-[92%] truncate">
             <span className="text-[#22D3EE] font-medium">{activeEffect.name}</span>
@@ -278,6 +298,14 @@ export function CameraStage({
                 <span>Camera-only effect</span>
               </>
             )}
+            {gestureSnapshot?.primaryGesture ? (
+              <>
+                <span className="mx-2 text-[#475569]" aria-hidden="true">·</span>
+                <span className="text-[#A78BFA] font-medium">
+                  {GESTURE_LABELS[gestureSnapshot.primaryGesture]}
+                </span>
+              </>
+            ) : null}
           </div>
         ) : (
           <div className="relative z-10 max-w-md px-6 text-center">

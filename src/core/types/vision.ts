@@ -68,6 +68,7 @@ export interface VisionFrame {
   readonly hands: readonly HandDetectionResult[];
   readonly faces: readonly FaceDetectionResult[];
   readonly poses: readonly PoseDetectionResult[];
+  readonly segmentationMaskCanvas?: HTMLCanvasElement | null;
   readonly inferenceMs: number;
 }
 

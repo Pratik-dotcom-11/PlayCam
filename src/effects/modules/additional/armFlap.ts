@@ -42,7 +42,7 @@ export const armFlapEffect: PlayCamEffectModule = {
     onCleanup: clearPulses,
   },
   render(ctx, context) {
-    const { vision, projection, params, deltaSeconds } = context;
+    const { vision, gestures, projection, params, deltaSeconds } = context;
     const span = getNumberParam(params, 'span', 1.15);
     const sensitivity = getNumberParam(params, 'sensitivity', 1.0);
 
@@ -79,19 +79,21 @@ export const armFlapEffect: PlayCamEffectModule = {
     const pLW = projection.project(lw.x, lw.y);
     const pRW = projection.project(rw.x, rw.y);
 
-    // Elevation relative to shoulders (positive = raised)
-    const leftLift = (pLS.y - pLW.y) / 140;
-    const rightLift = (pRS.y - pRW.y) / 140;
-    const flapVelL = (prevLeftLift - leftLift) / deltaSeconds;
-    const flapVelR = (prevRightLift - rightLift) / deltaSeconds;
+    // Prefer debounced GestureEngine arm state when active
+    const armState = gestures?.arms;
+    const leftLift = armState?.detected ? armState.leftLift : (pLS.y - pLW.y) / 140;
+    const rightLift = armState?.detected ? armState.rightLift : (pRS.y - pRW.y) / 140;
+    const flapVelL = armState?.detected ? armState.leftSpeed : (prevLeftLift - leftLift) / deltaSeconds;
+    const flapVelR = armState?.detected ? armState.rightSpeed : (prevRightLift - rightLift) / deltaSeconds;
     prevLeftLift = leftLift;
     prevRightLift = rightLift;
 
-    const triggerThreshold = 1.7 / sensitivity;
-    if (flapVelL > triggerThreshold && PULSES.length < 18) {
+    const triggerThreshold = 1.6 / sensitivity;
+    const triggeredByEvent = gestures?.activeEvents.some((e) => e.type === 'arm_movement');
+    if ((triggeredByEvent || flapVelL > triggerThreshold) && PULSES.length < 18) {
       PULSES.push({ active: true, x: pLS.x, y: pLS.y, dir: pLW.x < pLS.x ? -1 : 1, life: 0, maxLife: 0.75, radius: 32 });
     }
-    if (flapVelR > triggerThreshold && PULSES.length < 18) {
+    if ((triggeredByEvent || flapVelR > triggerThreshold) && PULSES.length < 18) {
       PULSES.push({ active: true, x: pRS.x, y: pRS.y, dir: pRW.x < pRS.x ? -1 : 1, life: 0, maxLife: 0.75, radius: 32 });
     }
 

@@ -1,75 +1,110 @@
 import { getNumberParam } from '../../EffectSettings';
 import type { PlayCamEffectModule } from '../../types';
 
-const ball = {
+const state = {
   x: 0,
   y: 0,
   vx: 0,
   vy: 0,
   initialized: false,
+  catches: 0,
+  catchFlash: 0,
+  inCup: false,
 };
 
-function resetBall(): void {
-  ball.vx = 0;
-  ball.vy = 0;
-  ball.initialized = false;
+function resetKendama(): void {
+  state.vx = 0;
+  state.vy = 0;
+  state.initialized = false;
+  state.catches = 0;
+  state.catchFlash = 0;
+  state.inCup = false;
 }
 
 export const kendamaEffect: PlayCamEffectModule = {
   id: 'kendama',
   name: 'KENDAMA',
-  description: 'Physics-simulated energy ball tethered by a glowing elastic string to your fingertip.',
+  description: 'Gesture-controlled virtual kendama with physics tama ball, ken cup silhouette, and catch counter.',
   category: 'gesture',
   group: 'additional',
   iconKey: 'kendama',
   requiredModels: ['hand'],
   renderingMethod: 'canvas2d',
-  activationRequirements: 'Hold your hand up and flick your index finger to swing the tethered ball.',
-  designNote: 'Creative interpretation: damped spring-pendulum physics ball anchored to live index fingertip or wrist landmark.',
+  activationRequirements: 'Flick your hand to swing the tethered ball and catch it on the glowing cup above your index finger.',
+  designNote: 'Combines damped spring-pendulum physics with live wrist/index orientation, cup catch scoring, and pinch-to-boost toss.',
   parameters: [
-    { kind: 'range', key: 'gravity', label: 'Gravity', min: 200, max: 1400, step: 50, defaultValue: 780 },
-    { kind: 'range', key: 'stringLength', label: 'String length', min: 80, max: 220, step: 10, defaultValue: 130 },
-    { kind: 'range', key: 'damping', label: 'Air drag', min: 0.94, max: 0.995, step: 0.005, defaultValue: 0.98 },
+    { kind: 'range', key: 'gravity', label: 'Gravity', min: 240, max: 1300, step: 40, defaultValue: 740 },
+    { kind: 'range', key: 'stringLength', label: 'String length', min: 80, max: 220, step: 10, defaultValue: 132 },
+    { kind: 'range', key: 'damping', label: 'Air drag', min: 0.94, max: 0.995, step: 0.005, defaultValue: 0.982 },
   ],
   lifecycle: {
-    onDeactivate: resetBall,
-    onReset: resetBall,
-    onCleanup: resetBall,
+    onDeactivate: resetKendama,
+    onReset: resetKendama,
+    onCleanup: resetKendama,
   },
   render(ctx, context) {
-    const { vision, projection, params, deltaSeconds, canvasWidth: w, canvasHeight: h } = context;
-    const gravity = getNumberParam(params, 'gravity', 780);
-    const restLen = getNumberParam(params, 'stringLength', 130);
-    const damping = getNumberParam(params, 'damping', 0.98);
+    const { vision, gestures, projection, params, deltaSeconds, canvasWidth: w, canvasHeight: h } = context;
+    const gravity = getNumberParam(params, 'gravity', 740);
+    const restLen = getNumberParam(params, 'stringLength', 132);
+    const damping = getNumberParam(params, 'damping', 0.982);
 
     const tip = vision?.hands[0]?.landmarks[8];
-    const anchor = tip ? projection.project(tip.x, tip.y) : { x: w * 0.5, y: h * 0.34 };
+    const wrist = vision?.hands[0]?.landmarks[0];
+    const anchor = tip ? projection.project(tip.x, tip.y) : { x: w * 0.5, y: h * 0.44 };
+    const handleBase = wrist ? projection.project(wrist.x, wrist.y) : { x: anchor.x, y: anchor.y + 64 };
+    const cup = { x: anchor.x, y: anchor.y - 14 };
 
-    if (!ball.initialized) {
-      ball.x = anchor.x;
-      ball.y = anchor.y + restLen;
-      ball.initialized = true;
+    if (!state.initialized) {
+      state.x = anchor.x;
+      state.y = anchor.y + restLen;
+      state.initialized = true;
+    }
+
+    // Pinch adds a gentle upward toss pulse when ball is below cup
+    const gestureHand = gestures?.hands[0];
+    if (gestureHand?.isPinching && state.y > anchor.y + 10) {
+      state.vy -= 520 * deltaSeconds;
     }
 
     // Spring-tether physics integration
-    const dx = ball.x - anchor.x;
-    const dy = ball.y - anchor.y;
+    const dx = state.x - anchor.x;
+    const dy = state.y - anchor.y;
     const dist = Math.max(0.001, Math.hypot(dx, dy));
     if (dist > restLen) {
       const stretch = dist - restLen;
       const nx = dx / dist;
       const ny = dy / dist;
-      const springK = 36;
-      ball.vx -= nx * stretch * springK * deltaSeconds;
-      ball.vy -= ny * stretch * springK * deltaSeconds;
+      const springK = 38;
+      state.vx -= nx * stretch * springK * deltaSeconds;
+      state.vy -= ny * stretch * springK * deltaSeconds;
     }
 
-    ball.vy += gravity * deltaSeconds;
+    state.vy += gravity * deltaSeconds;
     const drag = Math.pow(damping, deltaSeconds * 60);
-    ball.vx *= drag;
-    ball.vy *= drag;
-    ball.x += ball.vx * deltaSeconds;
-    ball.y += ball.vy * deltaSeconds;
+    state.vx *= drag;
+    state.vy *= drag;
+    state.x += state.vx * deltaSeconds;
+    state.y += state.vy * deltaSeconds;
+
+    // Detect clean downward catch in the cup
+    const cupDist = Math.hypot(state.x - cup.x, state.y - cup.y);
+    if (cupDist < 28 && state.vy > -40 && state.y < cup.y + 14) {
+      if (!state.inCup && Math.abs(state.vy) > 40) {
+        state.catches++;
+        state.catchFlash = 0.65;
+      }
+      state.inCup = true;
+      state.x += (cup.x - state.x) * 0.28;
+      state.y += (cup.y - state.y) * 0.28;
+      state.vy *= 0.4;
+      state.vx *= 0.5;
+    } else if (cupDist > 42) {
+      state.inCup = false;
+    }
+
+    if (state.catchFlash > 0) {
+      state.catchFlash = Math.max(0, state.catchFlash - deltaSeconds);
+    }
 
     // Draw tether string
     ctx.strokeStyle = 'rgba(203, 213, 225, 0.85)';
@@ -77,42 +112,67 @@ export const kendamaEffect: PlayCamEffectModule = {
     ctx.beginPath();
     ctx.moveTo(anchor.x, anchor.y);
     ctx.quadraticCurveTo(
-      (anchor.x + ball.x) * 0.5,
-      Math.max(anchor.y, ball.y) * 0.5 + 18,
-      ball.x,
-      ball.y,
+      (anchor.x + state.x) * 0.5,
+      Math.max(anchor.y, state.y) * 0.5 + 16,
+      state.x,
+      state.y,
     );
     ctx.stroke();
 
-    // Anchor handle ring
-    ctx.strokeStyle = '#22D3EE';
-    ctx.lineWidth = 2.4;
+    // Draw ken handle & cup silhouette
+    ctx.strokeStyle = 'rgba(244, 246, 250, 0.72)';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(anchor.x, anchor.y, 10, 0, Math.PI * 2);
+    ctx.moveTo(handleBase.x, handleBase.y);
+    ctx.lineTo(anchor.x, anchor.y);
     ctx.stroke();
 
-    // Ball body with specular highlight
+    ctx.strokeStyle = state.catchFlash > 0 ? '#34D399' : '#22D3EE';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cup.x, cup.y + 6, 24, 0.2 * Math.PI, 0.8 * Math.PI);
+    ctx.stroke();
+
+    // Catch burst ring
+    if (state.catchFlash > 0) {
+      ctx.strokeStyle = `rgba(52, 211, 153, ${state.catchFlash})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(cup.x, cup.y, 26 + (0.65 - state.catchFlash) * 70, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Tama ball body with specular highlight
     const ballR = 22;
     const grad = ctx.createRadialGradient(
-      ball.x - ballR * 0.32,
-      ball.y - ballR * 0.32,
+      state.x - ballR * 0.32,
+      state.y - ballR * 0.32,
       ballR * 0.12,
-      ball.x,
-      ball.y,
+      state.x,
+      state.y,
       ballR,
     );
     grad.addColorStop(0, '#F8FAFC');
-    grad.addColorStop(0.45, '#22D3EE');
+    grad.addColorStop(0.45, state.inCup ? '#34D399' : '#22D3EE');
     grad.addColorStop(1, '#5B21B6');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(ball.x, ball.y, ballR, 0, Math.PI * 2);
+    ctx.arc(state.x, state.y, ballR, 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle hole ring matching a classic kendama tama
-    ctx.fillStyle = 'rgba(6, 7, 11, 0.65)';
+    ctx.fillStyle = 'rgba(6, 7, 11, 0.68)';
     ctx.beginPath();
-    ctx.arc(ball.x, ball.y + 4, 6, 0, Math.PI * 2);
+    ctx.arc(state.x, state.y + 4, 6, 0, Math.PI * 2);
     ctx.fill();
+
+    // Minimal catch score HUD
+    ctx.fillStyle = 'rgba(6, 7, 11, 0.78)';
+    ctx.beginPath();
+    ctx.roundRect(18, 18, 128, 34, 8);
+    ctx.fill();
+    ctx.font = '600 12px "JetBrains Mono", monospace';
+    ctx.fillStyle = '#22D3EE';
+    ctx.fillText(`CATCHES ${state.catches}`, 30, 39);
   },
 };

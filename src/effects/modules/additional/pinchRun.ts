@@ -46,13 +46,15 @@ export const pinchRunEffect: PlayCamEffectModule = {
     onReset: resetGame,
   },
   render(ctx, context) {
-    const { vision, projection, params, deltaSeconds, canvasWidth: w, canvasHeight: h } = context;
+    const { vision, gestures, projection, params, deltaSeconds, canvasWidth: w, canvasHeight: h } = context;
     const speed = getNumberParam(params, 'speed', 230);
     const gapSize = Math.min(h * 0.55, getNumberParam(params, 'gapSize', 170));
 
-    // Read pinch control (0 = wide open -> drop, 1 = tight pinch -> lift)
+    // Read pinch control using GestureEngine hysteresis-smoothed state when available
     let targetYNorm = 0.62;
     let pinching = false;
+    const gestureHand = gestures?.hands[0];
+
     if (vision?.hands[0]) {
       const lms = vision.hands[0].landmarks;
       const wrist = lms[0];
@@ -60,10 +62,12 @@ export const pinchRunEffect: PlayCamEffectModule = {
       const thumb = lms[4];
       const index = lms[8];
       if (wrist && midMcp && thumb && index) {
-        const palm = Math.max(0.05, Math.hypot(midMcp.x - wrist.x, midMcp.y - wrist.y));
-        const pinchRatio = Math.hypot(thumb.x - index.x, thumb.y - index.y) / palm;
+        const pinchRatio = gestureHand
+          ? gestureHand.pinchRatio
+          : Math.hypot(thumb.x - index.x, thumb.y - index.y) /
+            Math.max(0.05, Math.hypot(midMcp.x - wrist.x, midMcp.y - wrist.y));
         targetYNorm = Math.max(0.12, Math.min(0.88, pinchRatio * 0.95));
-        pinching = pinchRatio < 0.36;
+        pinching = gestureHand ? gestureHand.isPinching : pinchRatio < 0.36;
 
         const pt = projection.project(thumb.x, thumb.y);
         const pi = projection.project(index.x, index.y);

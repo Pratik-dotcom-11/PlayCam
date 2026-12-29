@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCamera } from '../../camera';
-import type { EffectParameterValue, VisionTaskKind } from '../../core/types';
+import type {
+  EffectParameterValue,
+  GestureConfig,
+  VisionTaskKind,
+} from '../../core/types';
 import { createDefaultEffectManager, type EffectManager } from '../../effects';
+import { DEFAULT_GESTURE_CONFIG, GestureEngine } from '../../gestures';
 import { useVision } from '../../vision';
 import { RESOLUTION_PRESETS, STUDIO_EFFECTS } from './catalog';
 import { CameraStage } from './components/CameraStage';
@@ -26,6 +31,12 @@ export function StudioPage() {
   }
   const effectManager = effectManagerRef.current;
 
+  const gestureEngineRef = useRef<GestureEngine | null>(null);
+  if (!gestureEngineRef.current) {
+    gestureEngineRef.current = new GestureEngine();
+  }
+  const gestureEngine = gestureEngineRef.current;
+
   // Start on X-RAY so the live hand skeleton effect is immediately visible
   const defaultEffect = useMemo(
     () => STUDIO_EFFECTS.find((fx) => fx.id === 'xray') ?? STUDIO_EFFECTS[0],
@@ -43,6 +54,9 @@ export function StudioPage() {
     ...defaultEffect.requiredModels,
   ]);
   const [smoothingAlpha, setSmoothingAlpha] = useState(0.42);
+  const [gesturesEnabled, setGesturesEnabled] = useState(true);
+  const [showGestureDebug, setShowGestureDebug] = useState(false);
+  const [gestureConfig, setGestureConfig] = useState<GestureConfig>(DEFAULT_GESTURE_CONFIG);
   const [mirrored, setMirrored] = useState(true);
   const [resolution, setResolution] = useState<ResolutionPreset>(RESOLUTION_PRESETS[1]);
   const [effectsDrawerOpen, setEffectsDrawerOpen] = useState(false);
@@ -62,12 +76,13 @@ export function StudioPage() {
     setActiveParams(effectManager.getSettings(activeEffect.id));
   }, [activeEffect.id, effectManager, resolution.width, resolution.height]);
 
-  // Clean up all effect resources deterministically when leaving Studio
+  // Clean up effect & gesture engine resources deterministically when leaving Studio
   useEffect(() => {
     return () => {
       effectManager.dispose();
+      gestureEngine.dispose();
     };
-  }, [effectManager]);
+  }, [effectManager, gestureEngine]);
 
   const vision = useVision({
     videoRef: camera.videoRef,
@@ -78,6 +93,8 @@ export function StudioPage() {
     showGrid: false,
     effectParams: activeParams,
     effectManager,
+    gestureEngine,
+    gesturesEnabled,
     smoothingAlpha,
   });
 
@@ -116,6 +133,14 @@ export function StudioPage() {
     const defaults = effectManager.resetEffect(activeEffect.id);
     setActiveParams(defaults);
   }, [activeEffect.id, effectManager]);
+
+  const handleUpdateGestureConfig = useCallback(
+    (patch: Partial<GestureConfig>) => {
+      const next = gestureEngine.updateConfig(patch);
+      setGestureConfig(next);
+    },
+    [gestureEngine],
+  );
 
   const handleStartCamera = useCallback(() => {
     void camera.startCamera({
@@ -190,6 +215,10 @@ export function StudioPage() {
           activeEffect={activeEffect}
           activeTasks={activeTasks}
           visionStatus={vision.status}
+          gestureSnapshot={vision.gestureSnapshot}
+          gestureConfig={gestureConfig}
+          showGestureDebug={showGestureDebug}
+          onCloseGestureDebug={() => setShowGestureDebug(false)}
           onRetryModel={vision.retryLoad}
           onStart={handleStartCamera}
           onStop={camera.stopCamera}
@@ -208,11 +237,17 @@ export function StudioPage() {
         activeTasks={activeTasks}
         visionStatus={vision.status}
         smoothingAlpha={smoothingAlpha}
+        gesturesEnabled={gesturesEnabled}
+        showGestureDebug={showGestureDebug}
+        gestureConfig={gestureConfig}
         mobileOpen={settingsSheetOpen}
         onChangeParam={handleChangeParam}
         onResetEffect={handleResetEffect}
         onToggleTask={handleToggleTask}
         onChangeSmoothing={setSmoothingAlpha}
+        onToggleGestures={() => setGesturesEnabled((prev) => !prev)}
+        onToggleGestureDebug={() => setShowGestureDebug((prev) => !prev)}
+        onUpdateGestureConfig={handleUpdateGestureConfig}
         onSelectDevice={handleSwitchDevice}
         onChangeResolution={handleChangeResolution}
         onToggleMirror={() => setMirrored((prev) => !prev)}

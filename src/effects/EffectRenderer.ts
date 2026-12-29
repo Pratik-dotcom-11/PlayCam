@@ -1,4 +1,4 @@
-import type { VisionFrame } from '../core/types';
+import type { GestureFrameSnapshot, VisionFrame } from '../core/types';
 import type { EffectManager } from './EffectManager';
 import type { CoverProjection, PlayCamEffectModule } from './types';
 
@@ -53,6 +53,7 @@ export class EffectRenderer {
     readonly manager: EffectManager;
     readonly videoElement: HTMLVideoElement | null;
     readonly vision: VisionFrame | null;
+    readonly gestures?: GestureFrameSnapshot | null;
     readonly mirrored: boolean;
     readonly nowMs: number;
     readonly effectOverride?: PlayCamEffectModule | null;
@@ -64,6 +65,7 @@ export class EffectRenderer {
       manager,
       videoElement,
       vision,
+      gestures = null,
       mirrored,
       nowMs,
       effectOverride,
@@ -94,6 +96,7 @@ export class EffectRenderer {
         deltaSeconds,
         videoElement,
         vision,
+        gestures,
         params,
         projection,
         registerCleanup: (fn) => manager.cleanup.register(activeEffect.id, fn),

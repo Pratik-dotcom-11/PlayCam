@@ -100,11 +100,23 @@ export const moonEffect: PlayCamEffectModule = {
     },
   },
   render(ctx, context) {
-    const { vision, projection, params, timeSeconds, deltaSeconds, canvasWidth: w, canvasHeight: h } = context;
-    const radius = getNumberParam(params, 'radius', 74);
-    const phase = getNumberParam(params, 'phase', 0.35);
-    const glow = getNumberParam(params, 'glow', 1.0);
+    const { vision, gestures, projection, params, timeSeconds, deltaSeconds, canvasWidth: w, canvasHeight: h } = context;
+    const baseRadius = getNumberParam(params, 'radius', 74);
+    const basePhase = getNumberParam(params, 'phase', 0.35);
+    const baseGlow = getNumberParam(params, 'glow', 1.0);
     const showOrbit = getBooleanParam(params, 'showOrbit', true);
+
+    const primaryHand = gestures?.hands[0] ?? null;
+    const radius = primaryHand?.isPinching ? baseRadius * 1.24 : baseRadius;
+    const phase = primaryHand
+      ? Math.max(-1, Math.min(1, basePhase + primaryHand.rotationDeg / 110))
+      : basePhase;
+    const glow =
+      primaryHand?.activeGesture === 'open_palm'
+        ? baseGlow * 1.42
+        : primaryHand?.activeGesture === 'closed_fist'
+          ? baseGlow * 0.45
+          : baseGlow;
 
     // Determine target position: hand palm > above head > gentle floating orbit
     let targetX = w * 0.5 + Math.cos(timeSeconds * 0.42) * w * 0.16;
@@ -137,9 +149,20 @@ export const moonEffect: PlayCamEffectModule = {
     const ambient = ctx.createRadialGradient(mx, my, radius * 0.4, mx, my, Math.max(w, h) * 0.72);
     ambient.addColorStop(0, `rgba(103, 232, 249, ${0.14 * glow})`);
     ambient.addColorStop(0.38, `rgba(139, 92, 246, ${0.09 * glow})`);
-    ambient.addColorStop(1, 'rgba(6, 7, 16, 0.22)');
+    ambient.addColorStop(1, 'rgba(6, 7, 16, 0.26)');
     ctx.fillStyle = ambient;
     ctx.fillRect(0, 0, w, h);
+
+    // Subtle twinkling background starfield across upper frame
+    for (let i = 0; i < 28; i++) {
+      const sx = (((i * 197.3) % 100) / 100) * w;
+      const sy = (((i * 73.1) % 68) / 100) * h;
+      const twinkle = 0.18 + (Math.sin(timeSeconds * 1.8 + i * 2.1) * 0.5 + 0.5) * 0.45;
+      ctx.fillStyle = `rgba(226, 232, 240, ${twinkle})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, i % 4 === 0 ? 1.7 : 1.0, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Outer corona halo
     const corona = ctx.createRadialGradient(mx, my, radius * 0.85, mx, my, radius * 2.5);
