@@ -129,12 +129,12 @@ export function LandingSceneController({
 
   const counts = useMemo(() => {
     if (deviceTier === 'mobile') {
-      return { ambient: 320, lensOrbit: 80, fxParticles: 600 };
+      return { ambient: 320, lensOrbit: 80, fxParticles: 1200 };
     }
     if (deviceTier === 'tablet') {
-      return { ambient: 560, lensOrbit: 130, fxParticles: 1100 };
+      return { ambient: 560, lensOrbit: 130, fxParticles: 2200 };
     }
-    return { ambient: 900, lensOrbit: 180, fxParticles: 1800 };
+    return { ambient: 900, lensOrbit: 180, fxParticles: 3800 };
   }, [deviceTier]);
 
   useFrame((state, rawDelta) => {

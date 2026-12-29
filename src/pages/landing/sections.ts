@@ -76,12 +76,12 @@ export const LANDING_NAV_ITEMS: readonly NavItem[] = [
 ] as const;
 
 export const VISUAL_EFFECT_FORMATIONS: readonly MorphFormationInfo[] = [
-  { id: 'smoke', label: 'Smoke Clouds', description: 'Billowing volumetric drift' },
-  { id: 'trails', label: 'Neon Trails', description: 'Helical velocity arcs' },
-  { id: 'swarm', label: 'Glowing Particles', description: 'Radiant spatial field' },
-  { id: 'clones', label: 'Digital Clones', description: 'Echoed silhouette layers' },
-  { id: 'waves', label: 'Distortion Waves', description: 'Harmonic surface ripple' },
-  { id: 'ribbons', label: 'Light Ribbons', description: 'Flowing orbital bands' },
+  { id: 'sphere', label: 'Spherical Cloud', description: 'Orbital luminous core' },
+  { id: 'smoke', label: 'Volumetric Smoke', description: 'Turbulent fluid drift' },
+  { id: 'trails', label: 'Neon Trails', description: 'Flowing kinetic ribbons' },
+  { id: 'silhouette', label: 'Human Silhouette', description: '3D anatomical contour' },
+  { id: 'clones', label: 'Motion Clones', description: 'Echoed spectral copies' },
+  { id: 'dissolve', label: 'Luminous Dissolve', description: 'Ascending light field' },
 ] as const;
 
 export function getActiveSectionId(progress: number): LandingSectionId {
