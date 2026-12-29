@@ -1,0 +1,221 @@
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import type {
+  EffectParameterValue,
+  VisionFrame,
+  VisionStatusSnapshot,
+  VisionTaskKind,
+} from '../core/types';
+import { renderVisionOverlay } from './overlayRenderer';
+import { VisionEngine } from './VisionEngine';
+
+export interface UseVisionOptions {
+  readonly videoRef: RefObject<HTMLVideoElement | null>;
+  readonly overlayCanvasRef: RefObject<HTMLCanvasElement | null>;
+  readonly cameraActive: boolean;
+  readonly activeTasks: readonly VisionTaskKind[];
+  readonly mirrored: boolean;
+  readonly showGrid: boolean;
+  readonly effectParams: Readonly<Record<string, EffectParameterValue>>;
+  readonly confidenceThreshold?: number;
+  readonly smoothingAlpha?: number;
+}
+
+export interface UseVisionResult {
+  readonly status: VisionStatusSnapshot;
+  readonly latestFrameRef: RefObject<VisionFrame | null>;
+  readonly retryLoad: () => void;
+}
+
+const INITIAL_STATUS: VisionStatusSnapshot = {
+  modelStates: { hand: 'idle', face: 'idle', pose: 'idle' },
+  delegateUsed: null,
+  handsDetected: 0,
+  facesDetected: 0,
+  posesDetected: 0,
+  headOrientation: null,
+  inferenceMs: null,
+  trackingLost: false,
+  errorMessage: null,
+};
+
+export function useVision({
+  videoRef,
+  overlayCanvasRef,
+  cameraActive,
+  activeTasks,
+  mirrored,
+  showGrid,
+  effectParams,
+  confidenceThreshold,
+  smoothingAlpha,
+}: UseVisionOptions): UseVisionResult {
+  const engineRef = useRef<VisionEngine | null>(null);
+  if (!engineRef.current) {
+    engineRef.current = new VisionEngine();
+  }
+
+  const latestFrameRef = useRef<VisionFrame | null>(null);
+  const optionsRef = useRef({
+    activeTasks,
+    mirrored,
+    showGrid,
+    effectParams,
+  });
+  optionsRef.current = { activeTasks, mirrored, showGrid, effectParams };
+
+  const [status, setStatus] = useState<VisionStatusSnapshot>(INITIAL_STATUS);
+  const [loadNonce, setLoadNonce] = useState(0);
+
+  const retryLoad = useCallback(() => {
+    setLoadNonce((n) => n + 1);
+  }, []);
+
+  // Dispose MediaPipe WASM models cleanly on unmount
+  useEffect(() => {
+    const engine = engineRef.current!;
+    return () => {
+      engine.dispose();
+    };
+  }, []);
+
+  // Update smoothing alpha live when changed
+  useEffect(() => {
+    if (typeof smoothingAlpha === 'number') {
+      engineRef.current?.setSmoothing(smoothingAlpha);
+    }
+  }, [smoothingAlpha]);
+
+  // Update confidence threshold live when changed
+  useEffect(() => {
+    if (typeof confidenceThreshold !== 'number') return;
+    const engine = engineRef.current;
+    if (!engine) return;
+    for (const task of activeTasks) {
+      void engine.setConfidenceThreshold(task, confidenceThreshold);
+    }
+  }, [confidenceThreshold, activeTasks]);
+
+  // Lazily load only the requested MediaPipe task model(s)
+  const taskKey = activeTasks.slice().sort().join(',');
+  useEffect(() => {
+    if (!cameraActive || activeTasks.length === 0) return;
+
+    const engine = engineRef.current!;
+    let cancelled = false;
+
+    const loadAll = async () => {
+      for (const task of activeTasks) {
+        if (cancelled) return;
+        setStatus(engine.getStatus(latestFrameRef.current));
+        try {
+          await engine.ensureTaskLoaded(task);
+        } catch {
+          // Error is recorded in engine status snapshot
+        }
+        if (!cancelled) {
+          setStatus(engine.getStatus(latestFrameRef.current));
+        }
+      }
+    };
+
+    void loadAll();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cameraActive, taskKey, loadNonce]);
+
+  // Inference & overlay rendering loop using requestVideoFrameCallback with rAF fallback
+  useEffect(() => {
+    const canvas = overlayCanvasRef.current;
+    if (!cameraActive) {
+      latestFrameRef.current = null;
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        ctx?.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      setStatus(engineRef.current!.getStatus(null));
+      return;
+    }
+
+    const video = videoRef.current as
+      | (HTMLVideoElement & {
+          requestVideoFrameCallback?: (cb: () => void) => number;
+          cancelVideoFrameCallback?: (h: number) => void;
+        })
+      | null;
+    if (!video || !canvas) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const engine = engineRef.current!;
+    let cancelled = false;
+    let rafId = 0;
+    let vfcId = 0;
+    let lastStatusPush = 0;
+
+    const syncCanvasSize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const targetW = Math.max(1, Math.round(rect.width));
+      const targetH = Math.max(1, Math.round(rect.height));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+      return { width: targetW, height: targetH };
+    };
+
+    const runStep = () => {
+      if (cancelled) return;
+      const { width, height } = syncCanvasSize();
+      const opts = optionsRef.current;
+
+      const frame = engine.processFrame(video, opts.activeTasks, performance.now());
+      if (frame) {
+        latestFrameRef.current = frame;
+      }
+
+      renderVisionOverlay(ctx, width, height, latestFrameRef.current, {
+        mirrored: opts.mirrored,
+        showHands: opts.activeTasks.includes('hand'),
+        showFace: opts.activeTasks.includes('face'),
+        showPose: opts.activeTasks.includes('pose'),
+        showGrid: opts.showGrid,
+        effectParams: opts.effectParams,
+      });
+
+      const now = performance.now();
+      if (now - lastStatusPush >= 220) {
+        lastStatusPush = now;
+        setStatus(engine.getStatus(opts.activeTasks.length > 0 ? latestFrameRef.current : null));
+      }
+    };
+
+    if (typeof video.requestVideoFrameCallback === 'function') {
+      const onVideoFrame = () => {
+        if (cancelled) return;
+        runStep();
+        vfcId = video.requestVideoFrameCallback!(onVideoFrame);
+      };
+      vfcId = video.requestVideoFrameCallback(onVideoFrame);
+      return () => {
+        cancelled = true;
+        video.cancelVideoFrameCallback?.(vfcId);
+      };
+    }
+
+    const onRaf = () => {
+      if (cancelled) return;
+      runStep();
+      rafId = requestAnimationFrame(onRaf);
+    };
+    rafId = requestAnimationFrame(onRaf);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+    };
+  }, [cameraActive, videoRef, overlayCanvasRef]);
+
+  return { status, latestFrameRef, retryLoad };
+}

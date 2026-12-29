@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCamera } from '../../camera';
-import type { EffectParameterValue } from '../../core/types';
+import type { EffectParameterValue, VisionTaskKind } from '../../core/types';
+import { useVision } from '../../vision';
 import {
   buildDefaultEffectSettings,
   getEffectDefaults,
@@ -20,14 +21,35 @@ import type {
   StudioEffectItem,
 } from './types';
 
+function getRecommendedTasksForEffect(effectId: string): VisionTaskKind[] {
+  switch (effectId) {
+    case 'hand-skeleton':
+    case 'neon-trails':
+    case 'energy-orb':
+    case 'gesture-brush':
+      return ['hand'];
+    case 'face-mesh':
+    case 'iris-focus':
+    case 'light-sculpt':
+      return ['face'];
+    case 'body-pose':
+      return ['pose'];
+    default:
+      return [];
+  }
+}
+
 export function StudioPage() {
   const camera = useCamera();
+  const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [activeCategory, setActiveCategory] = useState<StudioEffectCategoryId>('tracking');
   const [activeEffectId, setActiveEffectId] = useState<string>(STUDIO_EFFECTS[0].id);
   const [effectSettings, setEffectSettings] = useState<EffectSettingsMap>(() =>
     buildDefaultEffectSettings(),
   );
+  const [activeTasks, setActiveTasks] = useState<VisionTaskKind[]>(['hand']);
+  const [smoothingAlpha, setSmoothingAlpha] = useState(0.42);
   const [mirrored, setMirrored] = useState(true);
   const [resolution, setResolution] = useState<ResolutionPreset>(RESOLUTION_PRESETS[1]);
   const [effectsDrawerOpen, setEffectsDrawerOpen] = useState(false);
@@ -38,7 +60,24 @@ export function StudioPage() {
     [activeEffectId],
   );
 
-  // Close mobile drawers on Escape for keyboard accessibility
+  const activeParams = effectSettings[activeEffect.id] ?? {};
+  const confidenceThreshold =
+    activeEffect.id === 'body-pose' && typeof activeParams.confidence === 'number'
+      ? activeParams.confidence
+      : undefined;
+
+  const vision = useVision({
+    videoRef: camera.videoRef,
+    overlayCanvasRef,
+    cameraActive: camera.state.status === 'active',
+    activeTasks,
+    mirrored,
+    showGrid: activeEffect.id === 'tracking-grid',
+    effectParams: activeParams,
+    confidenceThreshold,
+    smoothingAlpha,
+  });
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -51,9 +90,18 @@ export function StudioPage() {
   }, []);
 
   const handleSelectEffect = useCallback((effect: StudioEffectItem) => {
-    // Switching effects updates only UI & pipeline state; camera stream stays uninterrupted
     setActiveEffectId(effect.id);
     setActiveCategory(effect.category);
+    const recommended = getRecommendedTasksForEffect(effect.id);
+    if (recommended.length > 0) {
+      setActiveTasks(recommended);
+    }
+  }, []);
+
+  const handleToggleTask = useCallback((task: VisionTaskKind) => {
+    setActiveTasks((prev) =>
+      prev.includes(task) ? prev.filter((item) => item !== task) : [...prev, task],
+    );
   }, []);
 
   const handleChangeParam = useCallback(
@@ -140,12 +188,16 @@ export function StudioPage() {
       <main className="flex-1 min-w-0 min-h-0 p-3 sm:p-4 flex flex-col bg-[#06070B] overflow-hidden">
         <CameraStage
           videoRef={camera.videoRef}
+          overlayCanvasRef={overlayCanvasRef}
           cameraState={camera.state}
           capabilities={camera.capabilities}
           fps={camera.fps}
           mirrored={mirrored}
           resolution={resolution}
           activeEffect={activeEffect}
+          activeTasks={activeTasks}
+          visionStatus={vision.status}
+          onRetryModel={vision.retryLoad}
           onStart={handleStartCamera}
           onStop={camera.stopCamera}
           onToggleMirror={() => setMirrored((prev) => !prev)}
@@ -156,13 +208,18 @@ export function StudioPage() {
 
       <SettingsPanel
         activeEffect={activeEffect}
-        values={effectSettings[activeEffect.id] ?? {}}
+        values={activeParams}
         cameraState={camera.state}
         mirrored={mirrored}
         resolution={resolution}
+        activeTasks={activeTasks}
+        visionStatus={vision.status}
+        smoothingAlpha={smoothingAlpha}
         mobileOpen={settingsSheetOpen}
         onChangeParam={handleChangeParam}
         onResetEffect={handleResetEffect}
+        onToggleTask={handleToggleTask}
+        onChangeSmoothing={setSmoothingAlpha}
         onSelectDevice={handleSwitchDevice}
         onChangeResolution={handleChangeResolution}
         onToggleMirror={() => setMirrored((prev) => !prev)}

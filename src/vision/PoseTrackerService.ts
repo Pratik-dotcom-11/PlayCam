@@ -1,0 +1,154 @@
+import { PoseLandmarker } from '@mediapipe/tasks-vision';
+import { VisionError } from '../core/errors/AppError';
+import type {
+  NormalizedLandmark,
+  PoseDetectionResult,
+  VisionModelState,
+} from '../core/types';
+import {
+  LOST_TRACKING_GRACE_FRAMES,
+  MEDIAPIPE_MODEL_URLS,
+  POSE_LANDMARK_INDICES,
+} from './config';
+import { getVisionFileset } from './filesets';
+import { LandmarkSmoother } from './smoothing';
+
+export interface PoseTrackerOptions {
+  readonly minPoseDetectionConfidence: number;
+  readonly minPosePresenceConfidence: number;
+  readonly minTrackingConfidence: number;
+  readonly smoothingAlpha: number;
+  readonly preferredDelegate: 'GPU' | 'CPU';
+}
+
+export class PoseTrackerService {
+  private landmarker: PoseLandmarker | null = null;
+  private state: VisionModelState = 'idle';
+  private delegateUsed: 'GPU' | 'CPU' | null = null;
+  private readonly smoother: LandmarkSmoother;
+
+  constructor(alpha = 0.4) {
+    this.smoother = new LandmarkSmoother(alpha, LOST_TRACKING_GRACE_FRAMES);
+  }
+
+  public getState(): VisionModelState {
+    return this.state;
+  }
+
+  public getDelegate(): 'GPU' | 'CPU' | null {
+    return this.delegateUsed;
+  }
+
+  public setSmoothing(alpha: number): void {
+    this.smoother.setAlpha(alpha);
+  }
+
+  public async load(options: PoseTrackerOptions): Promise<void> {
+    if (this.landmarker && this.state === 'ready') return;
+    this.state = 'loading';
+    const fileset = await getVisionFileset();
+
+    const tryCreate = async (delegate: 'GPU' | 'CPU') =>
+      PoseLandmarker.createFromOptions(fileset, {
+        baseOptions: {
+          modelAssetPath: MEDIAPIPE_MODEL_URLS.pose,
+          delegate,
+        },
+        runningMode: 'VIDEO',
+        numPoses: 1,
+        minPoseDetectionConfidence: options.minPoseDetectionConfidence,
+        minPosePresenceConfidence: options.minPosePresenceConfidence,
+        minTrackingConfidence: options.minTrackingConfidence,
+      });
+
+    try {
+      this.landmarker = await tryCreate(options.preferredDelegate);
+      this.delegateUsed = options.preferredDelegate;
+      this.state = 'ready';
+    } catch (gpuError) {
+      if (options.preferredDelegate === 'GPU') {
+        try {
+          this.landmarker = await tryCreate('CPU');
+          this.delegateUsed = 'CPU';
+          this.state = 'ready';
+          return;
+        } catch (cpuError) {
+          this.state = 'error';
+          throw new VisionError(
+            'POSE_MODEL_LOAD_FAILED',
+            'Failed to initialize the Pose Landmarker model.',
+            true,
+            cpuError,
+          );
+        }
+      }
+      this.state = 'error';
+      throw new VisionError(
+        'POSE_MODEL_LOAD_FAILED',
+        'Failed to initialize the Pose Landmarker model.',
+        true,
+        gpuError,
+      );
+    }
+  }
+
+  public async updateThresholds(minConfidence: number): Promise<void> {
+    if (!this.landmarker) return;
+    try {
+      await this.landmarker.setOptions({
+        minPoseDetectionConfidence: minConfidence,
+        minPosePresenceConfidence: minConfidence,
+        minTrackingConfidence: Math.max(0.2, minConfidence - 0.05),
+      });
+    } catch {
+      // Ignore transient option update failures
+    }
+  }
+
+  public detect(video: HTMLVideoElement, timestampMs: number): PoseDetectionResult[] {
+    if (!this.landmarker || this.state !== 'ready') return [];
+
+    const result = this.landmarker.detectForVideo(video, timestampMs);
+    if (!result.landmarks || result.landmarks.length === 0) {
+      this.smoother.smoothBatch([]);
+      return [];
+    }
+
+    const smoothedBatches = this.smoother.smoothBatch(
+      result.landmarks.map((pose) =>
+        pose.map((lm) => ({ x: lm.x, y: lm.y, z: lm.z, visibility: lm.visibility })),
+      ),
+    );
+
+    return smoothedBatches.map((landmarks, idx) => {
+      const rawWorld = result.worldLandmarks?.[idx] ?? [];
+      const worldLandmarks: NormalizedLandmark[] = rawWorld.map((lm) => ({
+        x: lm.x,
+        y: lm.y,
+        z: lm.z,
+        visibility: lm.visibility,
+      }));
+
+      return {
+        landmarks,
+        worldLandmarks,
+        arms: {
+          leftShoulder: landmarks[POSE_LANDMARK_INDICES.leftShoulder] ?? null,
+          leftElbow: landmarks[POSE_LANDMARK_INDICES.leftElbow] ?? null,
+          leftWrist: landmarks[POSE_LANDMARK_INDICES.leftWrist] ?? null,
+          rightShoulder: landmarks[POSE_LANDMARK_INDICES.rightShoulder] ?? null,
+          rightElbow: landmarks[POSE_LANDMARK_INDICES.rightElbow] ?? null,
+          rightWrist: landmarks[POSE_LANDMARK_INDICES.rightWrist] ?? null,
+        },
+      };
+    });
+  }
+
+  public dispose(): void {
+    this.landmarker?.close();
+    this.landmarker = null;
+    this.state = 'idle';
+    this.delegateUsed = null;
+    this.smoother.reset();
+  }
+}

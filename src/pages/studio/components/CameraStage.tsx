@@ -7,18 +7,27 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { CameraCapabilitySnapshot, CameraState } from '../../../core/types';
+import type {
+  CameraCapabilitySnapshot,
+  CameraState,
+  VisionStatusSnapshot,
+  VisionTaskKind,
+} from '../../../core/types';
 import { RESOLUTION_PRESETS } from '../catalog';
 import type { ResolutionPreset, StudioEffectItem } from '../types';
 
 interface CameraStageProps {
   readonly videoRef: RefObject<HTMLVideoElement | null>;
+  readonly overlayCanvasRef: RefObject<HTMLCanvasElement | null>;
   readonly cameraState: CameraState;
   readonly capabilities: CameraCapabilitySnapshot;
   readonly fps: number | null;
   readonly mirrored: boolean;
   readonly resolution: ResolutionPreset;
   readonly activeEffect: StudioEffectItem;
+  readonly activeTasks: readonly VisionTaskKind[];
+  readonly visionStatus: VisionStatusSnapshot;
+  readonly onRetryModel: () => void;
   readonly onStart: () => void;
   readonly onStop: () => void;
   readonly onToggleMirror: () => void;
@@ -45,14 +54,68 @@ function getCameraStatusLabel(status: CameraState['status']): string {
   }
 }
 
+function getModelSummary(
+  activeTasks: readonly VisionTaskKind[],
+  visionStatus: VisionStatusSnapshot,
+): { label: string; colorClass: string } {
+  if (activeTasks.length === 0) {
+    return { label: 'Idle', colorClass: 'text-[#9BA5B7]' };
+  }
+  const states = activeTasks.map((t) => visionStatus.modelStates[t]);
+  if (states.some((s) => s === 'loading')) {
+    return { label: 'Loading model…', colorClass: 'text-[#FBBF24]' };
+  }
+  if (states.some((s) => s === 'error')) {
+    return { label: 'Model error', colorClass: 'text-[#F87171]' };
+  }
+  if (states.every((s) => s === 'ready')) {
+    const delegate = visionStatus.delegateUsed ? ` (${visionStatus.delegateUsed})` : '';
+    return { label: `Ready${delegate}`, colorClass: 'text-[#34D399]' };
+  }
+  return { label: 'Standby', colorClass: 'text-[#9BA5B7]' };
+}
+
+function getTrackingSummary(
+  cameraActive: boolean,
+  activeTasks: readonly VisionTaskKind[],
+  visionStatus: VisionStatusSnapshot,
+): { label: string; colorClass: string } {
+  if (!cameraActive || activeTasks.length === 0) {
+    return { label: 'Off', colorClass: 'text-[#9BA5B7]' };
+  }
+  const states = activeTasks.map((t) => visionStatus.modelStates[t]);
+  if (states.some((s) => s === 'loading')) {
+    return { label: 'Initializing', colorClass: 'text-[#FBBF24]' };
+  }
+  if (states.some((s) => s === 'error')) {
+    return { label: 'Error', colorClass: 'text-[#F87171]' };
+  }
+  const found: string[] = [];
+  if (visionStatus.handsDetected > 0) found.push(`${visionStatus.handsDetected} hand`);
+  if (visionStatus.facesDetected > 0) found.push(`${visionStatus.facesDetected} face`);
+  if (visionStatus.posesDetected > 0) found.push(`${visionStatus.posesDetected} body`);
+
+  if (found.length > 0) {
+    return { label: found.join(', '), colorClass: 'text-[#22D3EE]' };
+  }
+  if (visionStatus.trackingLost) {
+    return { label: 'Searching…', colorClass: 'text-[#CBD5E1]' };
+  }
+  return { label: 'Active', colorClass: 'text-[#34D399]' };
+}
+
 export function CameraStage({
   videoRef,
+  overlayCanvasRef,
   cameraState,
   capabilities,
   fps,
   mirrored,
   resolution,
   activeEffect,
+  activeTasks,
+  visionStatus,
+  onRetryModel,
   onStart,
   onStop,
   onToggleMirror,
@@ -91,6 +154,8 @@ export function CameraStage({
   const isActive = cameraState.status === 'active';
   const isStarting = cameraState.status === 'initializing';
   const statusLabel = getCameraStatusLabel(cameraState.status);
+  const modelInfo = getModelSummary(activeTasks, visionStatus);
+  const trackingInfo = getTrackingSummary(isActive, activeTasks, visionStatus);
 
   const cycleDevice = () => {
     const devices = cameraState.availableDevices;
@@ -106,7 +171,7 @@ export function CameraStage({
       aria-label="Live camera workspace"
       className="relative flex-1 min-h-[360px] rounded-2xl border border-white/[0.08] bg-[#04060B] overflow-hidden flex flex-col"
     >
-      {/* Floating status indicators along top edge */}
+      {/* Floating live status bar */}
       <div className="relative z-20 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-b from-[#04060B]/92 via-[#04060B]/60 to-transparent">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           <span className="font-medium text-[#F4F6FA]">
@@ -135,16 +200,24 @@ export function CameraStage({
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#9BA5B7]">
           <span>
-            Tracking: <span className="text-[#CBD5E1]">Off (Phase 3)</span>
+            Tracking: <span className={trackingInfo.colorClass}>{trackingInfo.label}</span>
           </span>
           <span className="text-[#475569]" aria-hidden="true">·</span>
           <span>
-            Model: <span className="text-[#CBD5E1]">Not loaded</span>
+            Model: <span className={modelInfo.colorClass}>{modelInfo.label}</span>
           </span>
+          {isActive && visionStatus.inferenceMs !== null ? (
+            <>
+              <span className="text-[#475569]" aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums text-[#CBD5E1]">
+                {visionStatus.inferenceMs} ms
+              </span>
+            </>
+          ) : null}
         </div>
       </div>
 
-      {/* Central live webcam canvas area */}
+      {/* Central live webcam + real-time landmark overlay canvas */}
       <div className="relative flex-1 flex items-center justify-center overflow-hidden">
         <video
           ref={videoRef}
@@ -156,6 +229,14 @@ export function CameraStage({
           } ${mirrored ? '-scale-x-100' : ''}`}
         />
 
+        <canvas
+          ref={overlayCanvasRef}
+          aria-hidden="true"
+          className={`absolute inset-0 w-full h-full pointer-events-none z-10 transition-opacity duration-200 ${
+            isActive ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+
         {fsNotice ? (
           <div
             role="status"
@@ -165,12 +246,38 @@ export function CameraStage({
           </div>
         ) : null}
 
+        {isActive && visionStatus.errorMessage ? (
+          <div
+            role="alert"
+            className="absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[92%] px-4 py-2 rounded-lg bg-[#090B12]/92 border border-[#F87171]/50 text-xs text-[#FCA5A5] flex items-center gap-3"
+          >
+            <span className="truncate">{visionStatus.errorMessage}</span>
+            <button
+              type="button"
+              onClick={onRetryModel}
+              className="text-[#F4F6FA] underline underline-offset-2 whitespace-nowrap cursor-pointer shrink-0"
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
+
         {isActive ? (
-          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 px-3.5 py-1.5 rounded-lg bg-[#06070B]/80 border border-white/10 text-xs text-[#CBD5E1] whitespace-nowrap max-w-[92%] truncate">
-            Active effect:{' '}
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-lg bg-[#06070B]/80 border border-white/10 text-xs text-[#CBD5E1] whitespace-nowrap max-w-[92%] truncate">
             <span className="text-[#22D3EE] font-medium">{activeEffect.name}</span>
-            <span className="mx-2 text-[#475569]" aria-hidden="true">·</span>
-            <span>Rendering scheduled for {activeEffect.targetPhase}</span>
+            {activeTasks.length > 0 ? (
+              <>
+                <span className="mx-2 text-[#475569]" aria-hidden="true">·</span>
+                <span>
+                  Live tracking: {activeTasks.join(', ')}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="mx-2 text-[#475569]" aria-hidden="true">·</span>
+                <span>Visual pass scheduled for {activeEffect.targetPhase}</span>
+              </>
+            )}
           </div>
         ) : (
           <div className="relative z-10 max-w-md px-6 text-center">
@@ -191,7 +298,7 @@ export function CameraStage({
                     ? 'Camera unavailable'
                     : cameraState.status === 'error'
                       ? 'Could not start camera'
-                      : 'Ready to connect your camera'}
+                      : 'Start your camera to begin tracking'}
             </h1>
 
             <p className="mt-2.5 text-sm leading-relaxed text-[#9BA5B7]">
@@ -199,7 +306,7 @@ export function CameraStage({
                 ? cameraState.errorMessage
                 : !capabilities.supported && capabilities.reason
                   ? capabilities.reason
-                  : 'Click Start Camera to preview your real webcam feed. Computer vision tracking and real-time effect rendering will be integrated starting in Phase 3.'}
+                  : 'Connect your webcam to run real-time MediaPipe Hand, Face, and Pose tracking directly in your browser.'}
             </p>
 
             <div className="mt-6 flex items-center justify-center gap-3">
@@ -217,7 +324,7 @@ export function CameraStage({
         )}
       </div>
 
-      {/* Bottom floating camera controls bar */}
+      {/* Bottom camera toolbar */}
       <div className="relative z-20 p-3 sm:p-4 border-t border-white/[0.08] bg-[#080B12]/95 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
           {isActive ? (

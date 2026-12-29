@@ -1,5 +1,11 @@
 import { RotateCcw, X } from 'lucide-react';
-import type { CameraState, EffectParameterSchema, EffectParameterValue } from '../../../core/types';
+import type {
+  CameraState,
+  EffectParameterSchema,
+  EffectParameterValue,
+  VisionStatusSnapshot,
+  VisionTaskKind,
+} from '../../../core/types';
 import { RESOLUTION_PRESETS } from '../catalog';
 import type { ResolutionPreset, StudioEffectItem } from '../types';
 
@@ -9,14 +15,25 @@ interface SettingsPanelProps {
   readonly cameraState: CameraState;
   readonly mirrored: boolean;
   readonly resolution: ResolutionPreset;
+  readonly activeTasks: readonly VisionTaskKind[];
+  readonly visionStatus: VisionStatusSnapshot;
+  readonly smoothingAlpha: number;
   readonly mobileOpen: boolean;
   readonly onChangeParam: (key: string, value: EffectParameterValue) => void;
   readonly onResetEffect: () => void;
+  readonly onToggleTask: (task: VisionTaskKind) => void;
+  readonly onChangeSmoothing: (alpha: number) => void;
   readonly onSelectDevice: (deviceId: string) => void;
   readonly onChangeResolution: (preset: ResolutionPreset) => void;
   readonly onToggleMirror: () => void;
   readonly onCloseMobile: () => void;
 }
+
+const TRACKER_ITEMS: readonly { readonly id: VisionTaskKind; readonly label: string }[] = [
+  { id: 'hand', label: 'Hand Landmarker' },
+  { id: 'face', label: 'Face Landmarker' },
+  { id: 'pose', label: 'Pose Landmarker' },
+];
 
 function ParameterControl({
   schema,
@@ -111,8 +128,13 @@ function PanelBody({
   cameraState,
   mirrored,
   resolution,
+  activeTasks,
+  visionStatus,
+  smoothingAlpha,
   onChangeParam,
   onResetEffect,
+  onToggleTask,
+  onChangeSmoothing,
   onSelectDevice,
   onChangeResolution,
   onToggleMirror,
@@ -121,6 +143,7 @@ function PanelBody({
   const isModified = activeEffect.parameters.some(
     (schema) => (values[schema.key] ?? schema.defaultValue) !== schema.defaultValue,
   );
+  const orientation = visionStatus.headOrientation;
 
   return (
     <div className="flex flex-col h-full overflow-y-auto">
@@ -135,7 +158,9 @@ function PanelBody({
                 {activeEffect.name}
               </h2>
               <p className="text-[11px] text-[#6F7B90]">
-                Pipeline target: {activeEffect.targetPhase}
+                {activeEffect.targetPhase === 'Phase 3'
+                  ? 'Live MediaPipe tracking'
+                  : `Visual pass: ${activeEffect.targetPhase}`}
               </p>
             </div>
           </div>
@@ -153,9 +178,99 @@ function PanelBody({
         </div>
 
         <p className="mt-3 text-xs leading-relaxed text-[#9BA5B7]">
-          {activeEffect.shortDescription} Parameter values are stored live and will
-          drive the renderer once {activeEffect.targetPhase} connects.
+          {activeEffect.shortDescription}
         </p>
+      </div>
+
+      {/* Live Computer Vision Trackers */}
+      <div className="p-4 space-y-3 border-b border-white/[0.08]">
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="font-display text-xs font-semibold text-[#F4F6FA]">
+            Active trackers
+          </h3>
+          {visionStatus.delegateUsed ? (
+            <span className="font-mono text-[11px] text-[#6F7B90]">
+              {visionStatus.delegateUsed}
+            </span>
+          ) : null}
+        </div>
+
+        <div className="space-y-2">
+          {TRACKER_ITEMS.map((item) => {
+            const enabled = activeTasks.includes(item.id);
+            const modelState = visionStatus.modelStates[item.id];
+            return (
+              <div key={item.id} className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <label
+                    htmlFor={`tracker-${item.id}`}
+                    className="block text-xs font-medium text-[#CBD5E1] cursor-pointer"
+                  >
+                    {item.label}
+                  </label>
+                  <span className="text-[11px] text-[#6F7B90]">
+                    {modelState === 'loading'
+                      ? 'Loading model…'
+                      : modelState === 'error'
+                        ? 'Failed to load'
+                        : modelState === 'ready'
+                          ? enabled
+                            ? 'Ready'
+                            : 'Cached'
+                          : 'Idle'}
+                  </span>
+                </div>
+                <button
+                  id={`tracker-${item.id}`}
+                  type="button"
+                  role="switch"
+                  aria-checked={enabled}
+                  onClick={() => onToggleTask(item.id)}
+                  className={`relative w-10 h-6 rounded-full transition-colors cursor-pointer shrink-0 ${
+                    enabled ? 'bg-[#22D3EE]' : 'bg-white/15'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-[#06070B] transition-transform ${
+                      enabled ? 'translate-x-4' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="pt-2 space-y-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <label htmlFor="param-smoothing" className="text-xs font-medium text-[#CBD5E1]">
+              Landmark smoothing
+            </label>
+            <span className="font-mono text-xs tabular-nums text-[#22D3EE]">
+              {smoothingAlpha.toFixed(2)}
+            </span>
+          </div>
+          <input
+            id="param-smoothing"
+            type="range"
+            min={0.15}
+            max={0.95}
+            step={0.05}
+            value={smoothingAlpha}
+            onChange={(e) => onChangeSmoothing(Number(e.target.value))}
+            className="w-full accent-[#22D3EE] cursor-pointer"
+          />
+        </div>
+
+        {orientation ? (
+          <div className="pt-2 border-t border-white/[0.06] flex items-baseline justify-between text-[11px] text-[#9BA5B7]">
+            <span>Head orientation</span>
+            <span className="font-mono tabular-nums text-[#F4F6FA]">
+              Y {orientation.yaw}° · P {orientation.pitch}° · R {orientation.roll}°
+            </span>
+          </div>
+        ) : null}
       </div>
 
       <div className="p-4 space-y-5 border-b border-white/[0.08]">
@@ -253,26 +368,13 @@ function PanelBody({
 export function SettingsPanel(props: SettingsPanelProps) {
   return (
     <>
-      {/* Desktop right rail */}
       <aside
         aria-label="Effect and camera settings"
         className="hidden lg:flex lg:flex-col w-80 shrink-0 border-l border-white/[0.08] bg-[#080B12] overflow-hidden"
       >
-        <PanelBody
-          activeEffect={props.activeEffect}
-          values={props.values}
-          cameraState={props.cameraState}
-          mirrored={props.mirrored}
-          resolution={props.resolution}
-          onChangeParam={props.onChangeParam}
-          onResetEffect={props.onResetEffect}
-          onSelectDevice={props.onSelectDevice}
-          onChangeResolution={props.onChangeResolution}
-          onToggleMirror={props.onToggleMirror}
-        />
+        <PanelBody {...props} />
       </aside>
 
-      {/* Mobile / tablet bottom sheet */}
       {props.mobileOpen ? (
         <div
           role="dialog"
@@ -285,7 +387,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
             className="absolute inset-0 bg-black/70"
             aria-hidden="true"
           />
-          <aside className="relative z-10 max-h-[78vh] w-full rounded-t-2xl bg-[#080B12] border-t border-white/15 flex flex-col overflow-hidden">
+          <aside className="relative z-10 max-h-[82vh] w-full rounded-t-2xl bg-[#080B12] border-t border-white/15 flex flex-col overflow-hidden">
             <div className="h-14 px-4 border-b border-white/[0.08] flex items-center justify-between shrink-0">
               <span className="font-display text-sm font-semibold text-[#F4F6FA]">
                 Settings
@@ -300,18 +402,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
               </button>
             </div>
             <div className="flex-1 overflow-hidden">
-              <PanelBody
-                activeEffect={props.activeEffect}
-                values={props.values}
-                cameraState={props.cameraState}
-                mirrored={props.mirrored}
-                resolution={props.resolution}
-                onChangeParam={props.onChangeParam}
-                onResetEffect={props.onResetEffect}
-                onSelectDevice={props.onSelectDevice}
-                onChangeResolution={props.onChangeResolution}
-                onToggleMirror={props.onToggleMirror}
-              />
+              <PanelBody {...props} />
             </div>
           </aside>
         </div>

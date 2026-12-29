@@ -1,49 +1,173 @@
-import { VisionError } from '../core/errors/AppError';
-import type { VisionEngineConfig, VisionEngineStatus, VisionFrame } from '../core/types';
-
-export const DEFAULT_VISION_CONFIG: VisionEngineConfig = {
-  tasks: ['hand'],
-  delegate: 'GPU',
-  maxNumHands: 2,
-  minDetectionConfidence: 0.6,
-  minTrackingConfidence: 0.5,
-};
+import { formatAppError } from '../core/errors/AppError';
+import type {
+  VisionEngineConfig,
+  VisionFrame,
+  VisionStatusSnapshot,
+  VisionTaskKind,
+} from '../core/types';
+import { DEFAULT_VISION_CONFIG } from './config';
+import { FaceTrackerService } from './FaceTrackerService';
+import { HandTrackerService } from './HandTrackerService';
+import { PoseTrackerService } from './PoseTrackerService';
 
 /**
- * Decoupled computer vision pipeline interface for MediaPipe Tasks Vision.
- * Kept strictly independent from React UI and Three.js rendering.
- * Model loading and per-frame inference will be implemented in Phase 3.
+ * Decoupled multi-task computer vision coordinator.
+ * Enforces monotonic timestamps and strictly prevents overlapping inference calls.
  */
 export class VisionEngine {
-  private status: VisionEngineStatus = 'idle';
   private readonly config: VisionEngineConfig;
+  private readonly handTracker: HandTrackerService;
+  private readonly faceTracker: FaceTrackerService;
+  private readonly poseTracker: PoseTrackerService;
+
+  private isInferring = false;
+  private lastTimestampMs = -1;
+  private lastVideoTime = -1;
+  private activeError: string | null = null;
 
   constructor(config: Partial<VisionEngineConfig> = {}) {
     this.config = { ...DEFAULT_VISION_CONFIG, ...config };
+    this.handTracker = new HandTrackerService(this.config.smoothingAlpha);
+    this.faceTracker = new FaceTrackerService(this.config.smoothingAlpha);
+    this.poseTracker = new PoseTrackerService(this.config.smoothingAlpha);
   }
 
-  public getStatus(): VisionEngineStatus {
-    return this.status;
+  public getStatus(latestFrame: VisionFrame | null = null): VisionStatusSnapshot {
+    const delegateUsed =
+      this.handTracker.getDelegate() ??
+      this.faceTracker.getDelegate() ??
+      this.poseTracker.getDelegate();
+
+    const handsDetected = latestFrame?.hands.length ?? 0;
+    const facesDetected = latestFrame?.faces.length ?? 0;
+    const posesDetected = latestFrame?.poses.length ?? 0;
+    const totalDetected = handsDetected + facesDetected + posesDetected;
+
+    return {
+      modelStates: {
+        hand: this.handTracker.getState(),
+        face: this.faceTracker.getState(),
+        pose: this.poseTracker.getState(),
+      },
+      delegateUsed,
+      handsDetected,
+      facesDetected,
+      posesDetected,
+      headOrientation: latestFrame?.faces[0]?.headOrientation ?? null,
+      inferenceMs: latestFrame ? Math.round(latestFrame.inferenceMs) : null,
+      trackingLost: latestFrame !== null && totalDetected === 0,
+      errorMessage: this.activeError,
+    };
   }
 
-  public getConfig(): VisionEngineConfig {
-    return this.config;
+  public async ensureTaskLoaded(task: VisionTaskKind): Promise<void> {
+    this.activeError = null;
+    try {
+      if (task === 'hand') {
+        await this.handTracker.load({
+          numHands: this.config.maxNumHands,
+          minHandDetectionConfidence: this.config.minDetectionConfidence,
+          minHandPresenceConfidence: this.config.minPresenceConfidence,
+          minTrackingConfidence: this.config.minTrackingConfidence,
+          smoothingAlpha: this.config.smoothingAlpha,
+          preferredDelegate: this.config.delegate,
+        });
+      } else if (task === 'face') {
+        await this.faceTracker.load({
+          numFaces: this.config.maxNumFaces,
+          minFaceDetectionConfidence: this.config.minDetectionConfidence,
+          minFacePresenceConfidence: this.config.minPresenceConfidence,
+          minTrackingConfidence: this.config.minTrackingConfidence,
+          smoothingAlpha: this.config.smoothingAlpha,
+          preferredDelegate: this.config.delegate,
+        });
+      } else {
+        await this.poseTracker.load({
+          minPoseDetectionConfidence: this.config.minDetectionConfidence,
+          minPosePresenceConfidence: this.config.minPresenceConfidence,
+          minTrackingConfidence: this.config.minTrackingConfidence,
+          smoothingAlpha: this.config.smoothingAlpha,
+          preferredDelegate: this.config.delegate,
+        });
+      }
+    } catch (err) {
+      this.activeError = formatAppError(err);
+      throw err;
+    }
   }
 
-  public async initialize(): Promise<void> {
-    this.status = 'error';
-    throw new VisionError(
-      'PHASE_NOT_IMPLEMENTED',
-      'MediaPipe Tasks Vision initialization is scheduled for Phase 3.',
-      true,
-    );
+  public async setConfidenceThreshold(task: VisionTaskKind, threshold: number): Promise<void> {
+    if (task === 'hand') await this.handTracker.updateThresholds(threshold);
+    else if (task === 'face') await this.faceTracker.updateThresholds(threshold);
+    else await this.poseTracker.updateThresholds(threshold);
   }
 
-  public processFrame(_source: HTMLVideoElement, _timestampMs: number): VisionFrame | null {
-    return null;
+  public setSmoothing(alpha: number): void {
+    this.handTracker.setSmoothing(alpha);
+    this.faceTracker.setSmoothing(alpha);
+    this.poseTracker.setSmoothing(alpha);
+  }
+
+  /**
+   * Executes one non-overlapping inference step for the requested active tasks.
+   * Returns null if video is not ready, frame is duplicated, or inference is busy.
+   */
+  public processFrame(
+    video: HTMLVideoElement,
+    activeTasks: readonly VisionTaskKind[],
+    nowMs = performance.now(),
+  ): VisionFrame | null {
+    if (this.isInferring) return null;
+    if (activeTasks.length === 0) return null;
+    if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) return null;
+    if (video.currentTime === this.lastVideoTime) return null;
+
+    // MediaPipe VIDEO mode requires strictly monotonically increasing timestamps
+    const timestampMs = nowMs > this.lastTimestampMs ? nowMs : this.lastTimestampMs + 1;
+    this.lastTimestampMs = timestampMs;
+    this.lastVideoTime = video.currentTime;
+    this.isInferring = true;
+
+    const start = performance.now();
+    try {
+      const hands =
+        activeTasks.includes('hand') && this.handTracker.getState() === 'ready'
+          ? this.handTracker.detect(video, timestampMs)
+          : [];
+      const faces =
+        activeTasks.includes('face') && this.faceTracker.getState() === 'ready'
+          ? this.faceTracker.detect(video, timestampMs)
+          : [];
+      const poses =
+        activeTasks.includes('pose') && this.poseTracker.getState() === 'ready'
+          ? this.poseTracker.detect(video, timestampMs)
+          : [];
+
+      this.activeError = null;
+      return {
+        timestampMs,
+        videoWidth: video.videoWidth,
+        videoHeight: video.videoHeight,
+        hands,
+        faces,
+        poses,
+        inferenceMs: performance.now() - start,
+      };
+    } catch (err) {
+      this.activeError = formatAppError(err);
+      return null;
+    } finally {
+      this.isInferring = false;
+    }
   }
 
   public dispose(): void {
-    this.status = 'idle';
+    this.handTracker.dispose();
+    this.faceTracker.dispose();
+    this.poseTracker.dispose();
+    this.isInferring = false;
+    this.lastTimestampMs = -1;
+    this.lastVideoTime = -1;
+    this.activeError = null;
   }
 }
