@@ -125,6 +125,7 @@ export function LandingSceneController({
   const { camera, scene } = useThree();
   const keyLightRef = useRef<THREE.DirectionalLight>(null);
   const rimLightRef = useRef<THREE.PointLight>(null);
+  const chromaLightRef = useRef<THREE.PointLight>(null);
 
   const counts = useMemo(() => {
     if (deviceTier === 'mobile') {
@@ -177,11 +178,19 @@ export function LandingSceneController({
     }
 
     if (keyLightRef.current) {
-      keyLightRef.current.position.x = Math.cos(t * 0.25 + p * 3.0) * 6;
-      keyLightRef.current.position.y = 4.5 + Math.sin(p * Math.PI) * 1.5;
+      keyLightRef.current.position.x = Math.cos(t * 0.28 + p * 3.2) * 6.5;
+      keyLightRef.current.position.y = 4.2 + Math.sin(t * 0.2 + p * Math.PI) * 1.4;
+      keyLightRef.current.position.z = 5.4 + Math.sin(t * 0.16) * 1.2;
     }
     if (rimLightRef.current) {
-      rimLightRef.current.intensity = 2.6 + Math.sin(p * Math.PI * 5.0) * 0.9;
+      rimLightRef.current.position.x = -3.4 + Math.sin(t * 0.24) * 1.3;
+      rimLightRef.current.position.y = 1.6 + Math.cos(t * 0.18) * 0.9;
+      rimLightRef.current.intensity = 2.2 + Math.sin(p * Math.PI * 5.0) * 0.65;
+    }
+    if (chromaLightRef.current) {
+      chromaLightRef.current.position.x = 3.8 + Math.cos(t * 0.34) * 1.5;
+      chromaLightRef.current.position.y = -1.8 + Math.sin(t * 0.27) * 1.1;
+      chromaLightRef.current.intensity = p < 0.2 ? 2.4 : 1.5;
     }
   });
 
@@ -192,21 +201,30 @@ export function LandingSceneController({
       <StudioEnvironment isSoftwareRenderer={isSoftwareRenderer} />
       <SoftwareFramePacer active={isSoftwareRenderer} />
 
-      <hemisphereLight args={['#B8DCFF', '#0C1020', 0.55]} />
+      <hemisphereLight args={['#C9E1F8', '#090C15', 0.62]} />
       <directionalLight
         ref={keyLightRef}
-        position={[5, 5, 6]}
-        intensity={1.75}
-        color="#FFF5E6"
+        position={[5.5, 4.5, 6]}
+        intensity={2.05}
+        color="#FFF4E0"
       />
-      <directionalLight position={[-6, 2, -4]} intensity={0.9} color="#67E8F9" />
+      <directionalLight position={[-6.5, 2.5, -4]} intensity={1.15} color="#CBDDF2" />
+      <directionalLight position={[0, -5, 4]} intensity={0.45} color="#8BA6C7" />
       <pointLight
         ref={rimLightRef}
-        position={[-2.5, 1.5, 3]}
-        intensity={2.6}
+        position={[-3.2, 1.6, 3.2]}
+        intensity={2.2}
         distance={16}
         decay={2}
-        color="#8B5CF6"
+        color="#9B8EF2"
+      />
+      <pointLight
+        ref={chromaLightRef}
+        position={[3.8, -1.8, 3.6]}
+        intensity={2.4}
+        distance={15}
+        decay={2}
+        color="#6FD4EC"
       />
 
       <AmbientParticles scrollRef={scrollRef} count={counts.ambient} />

@@ -35,6 +35,74 @@ export function ChapterOverlays({
         const isEffects = section.id === 'visual-effects';
         const isPortal = section.id === 'portal';
 
+        if (isHero) {
+          return (
+            <section
+              key={section.id}
+              id={section.id}
+              data-section-id={section.id}
+              aria-labelledby={`heading-${section.id}`}
+              className="relative w-full min-h-[108vh] flex flex-col justify-end md:justify-center px-6 sm:px-10 pt-24 pb-16 sm:pb-20"
+            >
+              {/* Edgeless atmospheric scrim guarantees WCAG AA contrast without a card box */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#06070B]/85 via-[#06070B]/35 to-transparent md:w-[68%]"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-[55%] bg-gradient-to-t from-[#06070B]/88 via-[#06070B]/35 to-transparent md:hidden"
+              />
+
+              <div className="relative mx-auto w-full max-w-[1380px]">
+                <div
+                  data-chapter-card={section.id}
+                  className="flex flex-col items-start max-w-xl pointer-events-auto"
+                >
+                  <p className="text-xs sm:text-[13px] font-medium text-[#A3AEBF] tracking-[0.06em] mb-4">
+                    <span className="font-mono tabular-nums text-[#7DD3FC] mr-2.5">
+                      {section.index}
+                    </span>
+                    <span aria-hidden="true" className="text-[#566175] mr-2.5">
+                      ·
+                    </span>
+                    {section.eyebrow}
+                  </p>
+
+                  <h1
+                    id={`heading-${section.id}`}
+                    className="font-display text-[clamp(2.65rem,5.4vw,4.65rem)] leading-[1.03] font-semibold tracking-[-0.03em] text-[#F4F6FA] text-balance"
+                  >
+                    {section.headline}
+                  </h1>
+
+                  <p className="mt-5 text-base sm:text-[18px] leading-[1.6] text-[#C8D1DF] max-w-[44ch]">
+                    {section.body}
+                  </p>
+
+                  <div className="mt-9 flex flex-wrap items-center gap-6">
+                    <Link
+                      to={ROUTES.studio}
+                      className="px-6 py-3 min-h-[46px] inline-flex items-center gap-2.5 rounded-full bg-[#F4F6FA] text-[#06070B] text-sm font-semibold hover:bg-[#D8EEFB] transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <span>Enter PlayCam</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => onExplore('hand-tracking')}
+                      className="py-2 min-h-[44px] inline-flex items-center gap-2 text-sm font-medium text-[#C8D1DF] hover:text-[#F4F6FA] border-b border-white/20 hover:border-white/70 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <span>Scroll to open lens</span>
+                      <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          );
+        }
+
         return (
           <section
             key={section.id}
@@ -42,24 +110,20 @@ export function ChapterOverlays({
             data-section-id={section.id}
             aria-labelledby={`heading-${section.id}`}
             className={`relative w-full flex flex-col justify-center px-5 sm:px-8 ${
-              isHero
-                ? 'min-h-[110vh] pt-24 pb-20'
-                : isEffects
-                  ? 'min-h-[135vh] py-28'
-                  : isPortal
-                    ? 'min-h-[115vh] py-28'
-                    : 'min-h-[115vh] py-24'
+              isEffects
+                ? 'min-h-[135vh] py-28'
+                : isPortal
+                  ? 'min-h-[115vh] py-28'
+                  : 'min-h-[115vh] py-24'
             }`}
           >
             <div className="mx-auto w-full max-w-[1380px]">
               <div
                 data-chapter-card={section.id}
                 className={`flex flex-col max-w-xl rounded-2xl p-6 sm:p-8 pointer-events-auto will-change-transform ${
-                  isHero
-                    ? 'bg-gradient-to-r from-[#06070B]/88 via-[#06070B]/70 to-[#06070B]/30 border border-white/[0.06]'
-                    : isPortal
-                      ? 'bg-[#06070B]/78 border border-white/[0.1]'
-                      : 'bg-[#06070B]/74 border border-white/[0.08]'
+                  isPortal
+                    ? 'bg-[#06070B]/78 border border-white/[0.1]'
+                    : 'bg-[#06070B]/74 border border-white/[0.08]'
                 } ${getAlignmentClasses(section.align)}`}
               >
                 <p className="text-xs font-medium text-[#9BA5B7] tracking-wide mb-3">
@@ -69,21 +133,12 @@ export function ChapterOverlays({
                   {section.eyebrow}
                 </p>
 
-                {isHero ? (
-                  <h1
-                    id={`heading-${section.id}`}
-                    className="font-display text-[clamp(2.35rem,5vw,4.15rem)] leading-[1.06] font-bold tracking-tight text-[#F4F6FA]"
-                  >
-                    {section.headline}
-                  </h1>
-                ) : (
-                  <h2
-                    id={`heading-${section.id}`}
-                    className="font-display text-[clamp(1.9rem,3.6vw,3.15rem)] leading-[1.1] font-semibold tracking-tight text-[#F4F6FA]"
-                  >
-                    {section.headline}
-                  </h2>
-                )}
+                <h2
+                  id={`heading-${section.id}`}
+                  className="font-display text-[clamp(1.9rem,3.6vw,3.15rem)] leading-[1.1] font-semibold tracking-tight text-[#F4F6FA] text-balance"
+                >
+                  {section.headline}
+                </h2>
 
                 <p className="mt-4 text-base sm:text-lg leading-relaxed text-[#CBD5E1] max-w-[56ch]">
                   {section.body}
@@ -101,26 +156,6 @@ export function ChapterOverlays({
                         {formation.description}
                       </span>
                     </span>
-                  </div>
-                ) : null}
-
-                {isHero ? (
-                  <div className="mt-8 flex flex-wrap items-center gap-4">
-                    <Link
-                      to={ROUTES.studio}
-                      className="px-5 py-3 min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#22D3EE] text-[#06070B] text-sm font-semibold hover:bg-[#67E8F9] transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <span>ENTER PLAYCAM</span>
-                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => onExplore('hand-tracking')}
-                      className="px-5 py-3 min-h-[44px] inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#090B12]/70 text-[#F4F6FA] text-sm font-medium hover:border-[#22D3EE] hover:text-[#22D3EE] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <span>EXPLORE THE EXPERIENCE</span>
-                      <ArrowDown className="w-4 h-4" aria-hidden="true" />
-                    </button>
                   </div>
                 ) : null}
 

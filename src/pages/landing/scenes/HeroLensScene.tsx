@@ -1,9 +1,19 @@
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { disposeObject3D } from '../../../graphics';
 import { smoothRange } from '../sections';
 import type { ScrollState } from '../types';
+import {
+  createApertureBladeGeometry,
+  createChromaticGlassShaderMaterial,
+  createLensHoodGeometry,
+  createMeniscusLensGeometry,
+  createOpticalTextures,
+  createRearMountGeometry,
+  createSteppedBarrelGeometry,
+  createVolumetricBeamMaterial,
+} from './heroLensAssets';
 
 interface HeroLensSceneProps {
   readonly scrollRef: MutableRefObject<ScrollState>;
@@ -11,375 +21,721 @@ interface HeroLensSceneProps {
   readonly orbitCount: number;
 }
 
-const IRIS_BLADE_COUNT = 8;
-const GRIP_TICK_COUNT = 24;
+const IRIS_BLADE_COUNT = 10;
+const GRIP_RIB_COUNT = 72;
+const SCREW_COUNT = 12;
 
-const _tickMat4 = new THREE.Matrix4();
-const _tickPos = new THREE.Vector3();
-const _tickQuat = new THREE.Quaternion();
-const _tickScale = new THREE.Vector3(1, 1, 1);
+const _mat4 = new THREE.Matrix4();
+const _pos = new THREE.Vector3();
+const _quat = new THREE.Quaternion();
+const _scale = new THREE.Vector3(1, 1, 1);
 const _zAxis = new THREE.Vector3(0, 0, 1);
+const _euler = new THREE.Euler();
 
 export function HeroLensScene({
   scrollRef,
   transmissionEnabled,
   orbitCount,
 }: HeroLensSceneProps) {
+  const { gl } = useThree();
+
   const rootRef = useRef<THREE.Group>(null);
-  const frontGlassRef = useRef<THREE.Mesh>(null);
-  const outerBarrelRef = useRef<THREE.Mesh>(null);
-  const gripRingRef = useRef<THREE.InstancedMesh>(null);
+  const hoodGroupRef = useRef<THREE.Group>(null);
+  const gripGroupRef = useRef<THREE.Group>(null);
+  const dialGroupRef = useRef<THREE.Group>(null);
+  const frontGlassGroupRef = useRef<THREE.Group>(null);
+  const innerBaffleGroupRef = useRef<THREE.Group>(null);
   const irisGroupRef = useRef<THREE.Group>(null);
-  const midLensRef = useRef<THREE.Mesh>(null);
-  const rearLensRef = useRef<THREE.Mesh>(null);
-  const coreRingRef = useRef<THREE.Mesh>(null);
-  const innerPulseRef = useRef<THREE.Mesh>(null);
-  const rearBarrelRef = useRef<THREE.Mesh>(null);
-  const orbitRef = useRef<THREE.Points>(null);
+  const midLensGroupRef = useRef<THREE.Group>(null);
+  const rearLensGroupRef = useRef<THREE.Group>(null);
+  const rearMountGroupRef = useRef<THREE.Group>(null);
+  const chamberGroupRef = useRef<THREE.Group>(null);
+  const chamberLightRef = useRef<THREE.PointLight>(null);
+  const outerParticlesRef = useRef<THREE.Points>(null);
+  const innerParticlesRef = useRef<THREE.Points>(null);
+
+  const gripRibMeshRef = useRef<THREE.InstancedMesh>(null);
+  const screwMeshRef = useRef<THREE.InstancedMesh>(null);
+  const bladePivotRefs = useRef<Array<THREE.Mesh | null>>([]);
+
+  const textures = useMemo(() => {
+    const set = createOpticalTextures();
+    const maxAniso = Math.min(8, gl.capabilities.getMaxAnisotropy());
+    set.dialColor.anisotropy = maxAniso;
+    set.frontCapEngraving.anisotropy = maxAniso;
+    set.brushed.bumpMap.anisotropy = Math.min(4, maxAniso);
+    set.sensorGrid.anisotropy = Math.min(4, maxAniso);
+    return set;
+  }, [gl]);
 
   const materials = useMemo(() => {
-    const titanium = new THREE.MeshStandardMaterial({
-      color: '#171C28',
-      metalness: 0.92,
-      roughness: 0.24,
+    // Dark bead-blasted / satin anodized titanium housing
+    const anodizedDark = new THREE.MeshPhysicalMaterial({
+      color: '#131720',
+      metalness: 0.88,
+      roughness: 0.34,
+      bumpMap: textures.brushed.bumpMap,
+      bumpScale: 0.006,
+      roughnessMap: textures.brushed.roughnessMap,
+      clearcoat: 0.18,
+      clearcoatRoughness: 0.45,
+      envMapIntensity: 1.45,
+    });
+
+    // Satin brushed gunmetal alloy for mid-rings & stepped bezels
+    const brushedGunmetal = new THREE.MeshPhysicalMaterial({
+      color: '#343D4F',
+      metalness: 0.94,
+      roughness: 0.22,
+      bumpMap: textures.brushed.bumpMap,
+      bumpScale: 0.009,
+      roughnessMap: textures.brushed.roughnessMap,
+      envMapIntensity: 1.9,
+    });
+
+    // High-contrast machined platinum/silver chamfer accents
+    const satinPlatinum = new THREE.MeshPhysicalMaterial({
+      color: '#A8B3C5',
+      metalness: 0.98,
+      roughness: 0.14,
+      envMapIntensity: 2.35,
+    });
+
+    // Tactile diamond-knurled matte titanium focus ring
+    const knurledMetal = new THREE.MeshStandardMaterial({
+      color: '#1B212D',
+      metalness: 0.82,
+      roughness: 0.46,
+      bumpMap: textures.knurlBump,
+      bumpScale: 0.028,
       envMapIntensity: 1.35,
     });
 
-    const brushedAlloy = new THREE.MeshStandardMaterial({
-      color: '#2A3347',
-      metalness: 0.95,
-      roughness: 0.16,
-      envMapIntensity: 1.65,
+    // Printed aperture & distance engraving barrel sleeve
+    const dialSleeve = new THREE.MeshPhysicalMaterial({
+      map: textures.dialColor,
+      metalness: 0.65,
+      roughness: 0.32,
+      clearcoat: 0.25,
+      clearcoatRoughness: 0.4,
+      envMapIntensity: 1.3,
     });
 
-    const irisBlade = new THREE.MeshStandardMaterial({
-      color: '#111520',
-      metalness: 0.85,
-      roughness: 0.34,
+    // Front face etched optics nameplate ring
+    const frontEngraving = new THREE.MeshStandardMaterial({
+      map: textures.frontCapEngraving,
+      transparent: true,
+      opacity: 0.88,
+      roughness: 0.38,
+      metalness: 0.5,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+
+    // Precision matte-black DLC-coated iris blades
+    const irisBlade = new THREE.MeshPhysicalMaterial({
+      color: '#12161F',
+      metalness: 0.82,
+      roughness: 0.32,
+      clearcoat: 0.2,
+      clearcoatRoughness: 0.5,
+      envMapIntensity: 1.25,
+    });
+
+    // Matte light-trap baffle interior
+    const baffleMatte = new THREE.MeshStandardMaterial({
+      color: '#0A0D13',
+      metalness: 0.35,
+      roughness: 0.82,
+      envMapIntensity: 0.45,
+    });
+
+    // Multi-coated sapphire optical glass (single-pass PBR with iridescence — zero lag)
+    const frontOpticalGlass = new THREE.MeshPhysicalMaterial({
+      color: '#D8EEFB',
+      metalness: 0.05,
+      roughness: 0.035,
+      transparent: true,
+      opacity: transmissionEnabled ? 0.32 : 0.26,
+      ior: 1.72,
+      reflectivity: 1.0,
+      iridescence: 0.92,
+      iridescenceIOR: 1.44,
+      iridescenceThicknessRange: [180, 520],
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      envMapIntensity: 2.5,
+      depthWrite: false,
       side: THREE.DoubleSide,
     });
 
-    // Single-pass physical optical glass: delivers crisp sapphire reflections &
-    // iridescence without triggering 3 expensive full-scene transmission passes per frame.
-    const opticalGlass = new THREE.MeshPhysicalMaterial({
-      color: '#9EE6FF',
-      metalness: 0.08,
-      roughness: 0.04,
+    const innerOpticalGlass = new THREE.MeshPhysicalMaterial({
+      color: '#C7E7FA',
+      metalness: 0.06,
+      roughness: 0.05,
       transparent: true,
-      opacity: transmissionEnabled ? 0.34 : 0.28,
-      ior: 1.68,
-      reflectivity: 1.0,
-      iridescence: 0.65,
-      iridescenceIOR: 1.35,
+      opacity: transmissionEnabled ? 0.26 : 0.22,
+      ior: 1.64,
+      iridescence: 0.78,
+      iridescenceIOR: 1.38,
+      iridescenceThicknessRange: [220, 480],
       clearcoat: 1.0,
       clearcoatRoughness: 0.04,
-      envMapIntensity: 2.1,
+      envMapIntensity: 2.15,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
 
-    const cyanEmissive = new THREE.MeshStandardMaterial({
-      color: '#22D3EE',
-      emissive: '#22D3EE',
-      emissiveIntensity: 1.55,
-      roughness: 0.2,
-      metalness: 0.2,
-      toneMapped: false,
+    // Subtle thin-film Fresnel chromatic coating shell
+    const chromaticCoat = createChromaticGlassShaderMaterial();
+
+    // Soft volumetric light cone projecting from the opened inner chamber
+    const volumetricBeam = createVolumetricBeamMaterial();
+
+    // Restrained optical trim ring inside the aperture recess
+    const opticalAccent = new THREE.MeshStandardMaterial({
+      color: '#A5E3F5',
+      emissive: '#67D3EE',
+      emissiveIntensity: 0.45,
+      roughness: 0.25,
+      metalness: 0.4,
     });
 
-    const violetEmissive = new THREE.MeshStandardMaterial({
-      color: '#8B5CF6',
-      emissive: '#8B5CF6',
-      emissiveIntensity: 1.35,
-      roughness: 0.2,
-      metalness: 0.2,
-      toneMapped: false,
+    // Illuminated silicon image sensor wafer at the heart of the lens
+    const sensorCore = new THREE.MeshPhysicalMaterial({
+      map: textures.sensorGrid,
+      emissiveMap: textures.sensorGrid,
+      emissive: '#8ED8F5',
+      emissiveIntensity: 0.75,
+      metalness: 0.78,
+      roughness: 0.14,
+      iridescence: 0.85,
+      iridescenceIOR: 1.5,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 2.0,
     });
 
-    const pulseCore = new THREE.MeshBasicMaterial({
-      color: '#67E8F9',
+    // Warm/cool bokeh dust motes outside the lens
+    const outerParticlesMat = new THREE.PointsMaterial({
+      size: 0.11,
+      map: textures.particleBokeh,
+      vertexColors: true,
       transparent: true,
-      opacity: 0.6,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.56,
       depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true,
+    });
+
+    // Illuminated micro-motes inside the inner chamber
+    const innerParticlesMat = new THREE.PointsMaterial({
+      size: 0.085,
+      map: textures.particleBokeh,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true,
     });
 
     return {
-      titanium,
-      brushedAlloy,
+      anodizedDark,
+      brushedGunmetal,
+      satinPlatinum,
+      knurledMetal,
+      dialSleeve,
+      frontEngraving,
       irisBlade,
-      opticalGlass,
-      cyanEmissive,
-      violetEmissive,
-      pulseCore,
+      baffleMatte,
+      frontOpticalGlass,
+      innerOpticalGlass,
+      chromaticCoat,
+      volumetricBeam,
+      opticalAccent,
+      sensorCore,
+      outerParticlesMat,
+      innerParticlesMat,
     };
-  }, [transmissionEnabled]);
+  }, [textures, transmissionEnabled]);
 
   const geometries = useMemo(() => {
-    const outerBarrel = new THREE.CylinderGeometry(1.78, 1.84, 1.35, 48, 1, true);
-    outerBarrel.rotateX(Math.PI / 2);
+    const lensHood = createLensHoodGeometry();
+    const steppedBarrel = createSteppedBarrelGeometry();
+    const rearMount = createRearMountGeometry();
 
-    const rearBarrel = new THREE.CylinderGeometry(1.62, 1.48, 0.9, 48, 1, true);
-    rearBarrel.rotateX(Math.PI / 2);
+    // Knurled focus grip cylinder band
+    const gripBand = new THREE.CylinderGeometry(1.94, 1.94, 0.44, 72, 1, true);
+    gripBand.rotateX(Math.PI / 2);
 
-    const bezelRing = new THREE.TorusGeometry(1.72, 0.095, 18, 72);
-    const cyanRing = new THREE.TorusGeometry(1.56, 0.028, 14, 72);
-    const violetRing = new THREE.TorusGeometry(1.18, 0.024, 14, 64);
-    const gripTick = new THREE.BoxGeometry(0.06, 0.14, 0.56);
+    // Individual machined grip rib for instanced focus ring (72 ribs = 1 draw call)
+    const gripRib = new THREE.BoxGeometry(0.032, 0.044, 0.38);
 
-    const frontGlass = new THREE.SphereGeometry(1.42, 36, 20, 0, Math.PI * 2, 0, Math.PI * 0.42);
-    frontGlass.rotateX(Math.PI / 2);
+    // Engraved aperture/focal scale cylinder sleeve
+    const dialCylinder = new THREE.CylinderGeometry(1.912, 1.912, 0.3, 84, 1, true);
+    dialCylinder.rotateX(Math.PI / 2);
 
-    const midGlass = new THREE.CylinderGeometry(1.12, 1.12, 0.14, 36);
-    midGlass.rotateX(Math.PI / 2);
+    // Machined chamfered trim & retention rings
+    const hoodRim = new THREE.TorusGeometry(2.02, 0.022, 16, 84);
+    const platinumTrimFront = new THREE.TorusGeometry(1.88, 0.026, 16, 84);
+    const platinumTrimMid = new THREE.TorusGeometry(1.76, 0.016, 14, 72);
+    const innerTrimRing = new THREE.TorusGeometry(1.38, 0.018, 14, 72);
+    const rearMountRing = new THREE.TorusGeometry(1.52, 0.03, 14, 64);
 
-    const rearGlass = new THREE.CylinderGeometry(0.92, 0.92, 0.16, 36);
-    rearGlass.rotateX(Math.PI / 2);
+    // Front etched nameplate face disc (ring)
+    const engravingRing = new THREE.RingGeometry(1.42, 1.84, 84);
 
-    const pulseGeo = new THREE.SphereGeometry(0.28, 18, 16);
+    // Recessed stepped optical baffle ring
+    const baffleRing = new THREE.TorusGeometry(1.48, 0.075, 16, 72);
 
-    const bladeShape = new THREE.Shape();
-    bladeShape.moveTo(0, 0);
-    bladeShape.lineTo(0.88, 0.14);
-    bladeShape.lineTo(0.76, 0.58);
-    bladeShape.lineTo(0.18, 0.34);
-    bladeShape.closePath();
-    const bladeGeo = new THREE.ShapeGeometry(bladeShape);
+    // Tiny hex socket screw head (12 instances = 1 draw call)
+    const screwHead = new THREE.CylinderGeometry(0.028, 0.028, 0.035, 6);
+    screwHead.rotateX(Math.PI / 2);
 
-    const orbitGeo = new THREE.BufferGeometry();
-    const positions = new Float32Array(orbitCount * 3);
-    const colors = new Float32Array(orbitCount * 3);
-    const c1 = new THREE.Color('#22D3EE');
-    const c2 = new THREE.Color('#8B5CF6');
+    // Optical glass elements with genuine meniscus/biconvex curvature
+    const frontMeniscus = createMeniscusLensGeometry(1.42, 0.34, 0.14, 0.16);
+    const midDoublet = createMeniscusLensGeometry(1.18, 0.16, -0.1, 0.14);
+    const rearTriplet = createMeniscusLensGeometry(0.98, 0.12, -0.06, 0.14);
+
+    // Subtle brass/gunmetal glass spacer rings
+    const frontLensSeat = new THREE.TorusGeometry(1.42, 0.032, 14, 72);
+    const midLensSeat = new THREE.TorusGeometry(1.19, 0.028, 14, 64);
+    const rearLensSeat = new THREE.TorusGeometry(0.99, 0.028, 14, 64);
+
+    // Beveled curved aperture iris blade (10 instances sharing 1 geometry)
+    const apertureBlade = createApertureBladeGeometry();
+
+    // Inner silicon sensor chamber backing & glass prism wafer
+    const chamberWall = new THREE.CylinderGeometry(1.06, 0.92, 0.68, 48, 1, true);
+    chamberWall.rotateX(Math.PI / 2);
+    const sensorPlane = new THREE.CircleGeometry(0.88, 64);
+    const sensorBezel = new THREE.TorusGeometry(0.88, 0.035, 14, 64);
+
+    // Soft open volumetric light shaft cone projecting forward from inner chamber
+    const lightCone = new THREE.CylinderGeometry(0.55, 1.82, 3.6, 48, 1, true);
+    lightCone.rotateX(Math.PI / 2);
+
+    // Outer optical dust & bokeh motes
+    const outerGeo = new THREE.BufferGeometry();
+    const oPos = new Float32Array(orbitCount * 3);
+    const oCol = new Float32Array(orbitCount * 3);
+    const cSilver = new THREE.Color('#DCEAF8');
+    const cCyan = new THREE.Color('#7DD3FC');
+    const cViolet = new THREE.Color('#A79AF5');
+    const cWarm = new THREE.Color('#F5E6CC');
     const scratch = new THREE.Color();
 
     for (let i = 0; i < orbitCount; i++) {
-      const angle = (i / orbitCount) * Math.PI * 2;
-      const radius = 2.15 + Math.sin(i * 7.3) * 0.55;
-      positions[i * 3] = Math.cos(angle) * radius;
-      positions[i * 3 + 1] = Math.sin(angle) * radius;
-      positions[i * 3 + 2] = Math.cos(i * 3.17) * 0.95;
+      const rSeed1 = Math.sin(i * 12.9898 + 1.37) * 43758.5453;
+      const rSeed2 = Math.sin(i * 78.233 + 5.19) * 43758.5453;
+      const rSeed3 = Math.sin(i * 45.164 + 9.41) * 43758.5453;
+      const u = rSeed1 - Math.floor(rSeed1);
+      const v = rSeed2 - Math.floor(rSeed2);
+      const w = rSeed3 - Math.floor(rSeed3);
 
-      scratch.lerpColors(c1, c2, (Math.sin(i * 2.1) + 1) * 0.5);
-      colors[i * 3] = scratch.r;
-      colors[i * 3 + 1] = scratch.g;
-      colors[i * 3 + 2] = scratch.b;
+      const angle = u * Math.PI * 2;
+      const radius = 2.25 + v * 2.1;
+      oPos[i * 3] = Math.cos(angle) * radius;
+      oPos[i * 3 + 1] = Math.sin(angle) * radius * 0.85;
+      oPos[i * 3 + 2] = (w - 0.5) * 3.4;
+
+      const pick = i % 7;
+      if (pick === 0 || pick === 1 || pick === 2) scratch.copy(cSilver);
+      else if (pick === 3 || pick === 4) scratch.copy(cCyan);
+      else if (pick === 5) scratch.copy(cViolet);
+      else scratch.copy(cWarm);
+
+      oCol[i * 3] = scratch.r;
+      oCol[i * 3 + 1] = scratch.g;
+      oCol[i * 3 + 2] = scratch.b;
     }
+    outerGeo.setAttribute('position', new THREE.BufferAttribute(oPos, 3));
+    outerGeo.setAttribute('color', new THREE.BufferAttribute(oCol, 3));
 
-    orbitGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    orbitGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    // Inner illuminated chamber motes revealed when iris opens
+    const innerCount = Math.max(36, Math.round(orbitCount * 0.45));
+    const innerGeo = new THREE.BufferGeometry();
+    const iPos = new Float32Array(innerCount * 3);
+    const iCol = new Float32Array(innerCount * 3);
+    for (let i = 0; i < innerCount; i++) {
+      const s1 = Math.sin(i * 31.71 + 2.4) * 43758.5453;
+      const s2 = Math.sin(i * 91.13 + 7.2) * 43758.5453;
+      const s3 = Math.sin(i * 19.37 + 3.8) * 43758.5453;
+      const u = s1 - Math.floor(s1);
+      const v = s2 - Math.floor(s2);
+      const w = s3 - Math.floor(s3);
 
-    const orbitMat = new THREE.PointsMaterial({
-      size: 0.055,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.78,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
+      const angle = u * Math.PI * 2;
+      const radius = 0.14 + Math.sqrt(v) * 0.78;
+      iPos[i * 3] = Math.cos(angle) * radius;
+      iPos[i * 3 + 1] = Math.sin(angle) * radius;
+      iPos[i * 3 + 2] = -0.35 + w * 1.45;
+
+      scratch.lerpColors(cSilver, i % 3 === 0 ? cViolet : cCyan, v * 0.75);
+      iCol[i * 3] = scratch.r;
+      iCol[i * 3 + 1] = scratch.g;
+      iCol[i * 3 + 2] = scratch.b;
+    }
+    innerGeo.setAttribute('position', new THREE.BufferAttribute(iPos, 3));
+    innerGeo.setAttribute('color', new THREE.BufferAttribute(iCol, 3));
 
     return {
-      outerBarrel,
-      rearBarrel,
-      bezelRing,
-      cyanRing,
-      violetRing,
-      gripTick,
-      frontGlass,
-      midGlass,
-      rearGlass,
-      pulseGeo,
-      bladeGeo,
-      orbitGeo,
-      orbitMat,
+      lensHood,
+      steppedBarrel,
+      rearMount,
+      gripBand,
+      gripRib,
+      dialCylinder,
+      hoodRim,
+      platinumTrimFront,
+      platinumTrimMid,
+      innerTrimRing,
+      rearMountRing,
+      engravingRing,
+      baffleRing,
+      screwHead,
+      frontMeniscus,
+      midDoublet,
+      rearTriplet,
+      frontLensSeat,
+      midLensSeat,
+      rearLensSeat,
+      apertureBlade,
+      chamberWall,
+      sensorPlane,
+      sensorBezel,
+      lightCone,
+      outerGeo,
+      innerGeo,
     };
   }, [orbitCount]);
 
-  // Populate single instanced mesh for all 24 knurled grip ticks (1 draw call instead of 24)
+  // Populate 72 machined grip ribs around the focus ring (1 draw call)
   useEffect(() => {
-    const inst = gripRingRef.current;
+    const inst = gripRibMeshRef.current;
     if (!inst) return;
-    for (let idx = 0; idx < GRIP_TICK_COUNT; idx++) {
-      const angle = (idx / GRIP_TICK_COUNT) * Math.PI * 2;
-      _tickPos.set(Math.cos(angle) * 1.84, Math.sin(angle) * 1.84, 0);
-      _tickQuat.setFromAxisAngle(_zAxis, angle);
-      _tickMat4.compose(_tickPos, _tickQuat, _tickScale);
-      inst.setMatrixAt(idx, _tickMat4);
+    for (let i = 0; i < GRIP_RIB_COUNT; i++) {
+      const angle = (i / GRIP_RIB_COUNT) * Math.PI * 2;
+      _pos.set(Math.cos(angle) * 1.945, Math.sin(angle) * 1.945, 0);
+      _quat.setFromAxisAngle(_zAxis, angle);
+      _scale.set(1, 1, 1);
+      _mat4.compose(_pos, _quat, _scale);
+      inst.setMatrixAt(i, _mat4);
     }
     inst.instanceMatrix.needsUpdate = true;
     inst.computeBoundingSphere();
   }, []);
 
+  // Populate 12 recessed hex socket screws on the front bezel flange (1 draw call)
+  useEffect(() => {
+    const inst = screwMeshRef.current;
+    if (!inst) return;
+    for (let i = 0; i < SCREW_COUNT; i++) {
+      const angle = (i / SCREW_COUNT) * Math.PI * 2;
+      _pos.set(Math.cos(angle) * 1.62, Math.sin(angle) * 1.62, 0.255);
+      _euler.set(0, 0, angle);
+      _quat.setFromEuler(_euler);
+      _scale.set(1, 1, 1);
+      _mat4.compose(_pos, _quat, _scale);
+      inst.setMatrixAt(i, _mat4);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    inst.computeBoundingSphere();
+  }, []);
+
+  // Cleanly dispose textures, materials, and geometries on unmount
   useEffect(() => {
     const root = rootRef.current;
     return () => {
       if (root) disposeObject3D(root);
+      textures.all.forEach((t) => t.dispose());
       Object.values(materials).forEach((m) => m.dispose());
-      Object.values(geometries).forEach((g) => {
-        if ('dispose' in g && typeof g.dispose === 'function') {
-          g.dispose();
-        }
-      });
+      Object.values(geometries).forEach((g) => g.dispose());
     };
-  }, [materials, geometries]);
+  }, [textures, materials, geometries]);
 
   useFrame((state, rawDelta) => {
     const root = rootRef.current;
     if (!root) return;
+
     const delta = Math.min(rawDelta, 0.05);
     const p = scrollRef.current.progress;
     const t = state.clock.elapsedTime;
 
-    const fadeOut = 1 - smoothRange(p, 0.145, 0.21);
-    const explode = smoothRange(p, 0.02, 0.16);
-    const pushForward = smoothRange(p, 0.0, 0.19);
+    // Choreographed scroll timeline matching hero chapter range [0.0 .. 0.21]
+    const approach = smoothRange(p, 0.0, 0.165);
+    const openProgress = smoothRange(p, 0.015, 0.145);
+    const fadeOut = 1 - smoothRange(p, 0.155, 0.215);
 
-    root.visible = fadeOut > 0.01;
+    root.visible = fadeOut > 0.008;
     if (!root.visible) return;
 
-    const isNarrow = state.viewport.width < 6.5;
-    const targetX = isNarrow ? 0 : THREE.MathUtils.lerp(1.65, 0.0, explode);
-    const targetY = isNarrow ? 0.55 : THREE.MathUtils.lerp(0.05, 0.0, explode);
-    const targetZ = THREE.MathUtils.lerp(-0.4, 2.75, pushForward);
+    const isNarrow = state.viewport.width < 6.8;
+    const targetX = isNarrow ? 0 : THREE.MathUtils.lerp(1.58, 0.0, openProgress);
+    const targetY = isNarrow ? 0.85 : THREE.MathUtils.lerp(0.02, 0.0, openProgress);
+    // Gradual cinematic push straight toward the viewer
+    const targetZ = THREE.MathUtils.lerp(isNarrow ? -0.9 : -0.35, 3.05, approach);
 
-    root.position.x = THREE.MathUtils.damp(root.position.x, targetX, 4.5, delta);
+    root.position.x = THREE.MathUtils.damp(root.position.x, targetX, 3.8, delta);
     root.position.y = THREE.MathUtils.damp(
       root.position.y,
-      targetY + Math.sin(t * 0.65) * 0.08,
-      4.5,
+      targetY + Math.sin(t * 0.55) * 0.06,
+      3.8,
       delta,
     );
-    root.position.z = THREE.MathUtils.damp(root.position.z, targetZ, 4.2, delta);
+    root.position.z = THREE.MathUtils.damp(root.position.z, targetZ, 3.6, delta);
 
-    const targetScale = (isNarrow ? 0.72 : 1.0) * (1 + explode * 0.35) * (0.7 + fadeOut * 0.3);
-    root.scale.setScalar(THREE.MathUtils.damp(root.scale.x, targetScale, 4.5, delta));
+    const baseScale = isNarrow ? 0.66 : 0.96;
+    const targetScale = baseScale * (1 + approach * 0.34) * (0.78 + fadeOut * 0.22);
+    root.scale.setScalar(THREE.MathUtils.damp(root.scale.x, targetScale, 3.8, delta));
 
-    const pointerTiltX = scrollRef.current.pointerY * 0.16;
-    const pointerTiltY = scrollRef.current.pointerX * 0.22;
+    // Slow cinematic 3/4 rotation turning head-on as the lens opens toward the viewer
+    const pointerTiltY = scrollRef.current.pointerX * 0.18;
+    const pointerTiltX = scrollRef.current.pointerY * 0.14;
+    const baseYaw = THREE.MathUtils.lerp(-0.46, 0.0, openProgress);
+    const basePitch = THREE.MathUtils.lerp(0.14, 0.0, openProgress);
+
     root.rotation.y = THREE.MathUtils.damp(
       root.rotation.y,
-      -0.38 + Math.sin(t * 0.35) * 0.14 + explode * 0.45 + pointerTiltY,
-      3.5,
+      baseYaw + Math.sin(t * 0.26) * 0.08 + pointerTiltY * (1 - openProgress * 0.45),
+      3.2,
       delta,
     );
     root.rotation.x = THREE.MathUtils.damp(
       root.rotation.x,
-      0.14 + Math.cos(t * 0.28) * 0.06 - explode * 0.18 + pointerTiltX,
-      3.5,
+      basePitch + Math.cos(t * 0.22) * 0.04 + pointerTiltX * (1 - openProgress * 0.45),
+      3.2,
+      delta,
+    );
+    root.rotation.z = THREE.MathUtils.damp(
+      root.rotation.z,
+      Math.sin(t * 0.18) * 0.025,
+      3.0,
       delta,
     );
 
-    if (frontGlassRef.current) {
-      frontGlassRef.current.position.z = THREE.MathUtils.damp(
-        frontGlassRef.current.position.z,
-        -0.42 + explode * 1.45,
-        5.5,
+    // Telescope optical groups apart along Z while counter-rotating rings mechanically
+    if (hoodGroupRef.current) {
+      hoodGroupRef.current.position.z = THREE.MathUtils.damp(
+        hoodGroupRef.current.position.z,
+        0.58 + openProgress * 1.15,
+        4.6,
         delta,
       );
+      hoodGroupRef.current.rotation.z = t * 0.04 - openProgress * 0.48;
     }
-    if (outerBarrelRef.current) {
-      outerBarrelRef.current.position.z = THREE.MathUtils.damp(
-        outerBarrelRef.current.position.z,
-        0.15 + explode * 0.3,
-        5.5,
+
+    if (frontGlassGroupRef.current) {
+      frontGlassGroupRef.current.position.z = THREE.MathUtils.damp(
+        frontGlassGroupRef.current.position.z,
+        0.34 + openProgress * 0.85,
+        4.8,
         delta,
       );
+      frontGlassGroupRef.current.rotation.z = -t * 0.03 + openProgress * 0.22;
     }
-    if (gripRingRef.current) {
-      gripRingRef.current.rotation.z = t * 0.14 + explode * 0.9;
-      gripRingRef.current.position.z = THREE.MathUtils.damp(
-        gripRingRef.current.position.z,
-        0.15 + explode * 0.38,
-        5.5,
+
+    if (gripGroupRef.current) {
+      gripGroupRef.current.position.z = THREE.MathUtils.damp(
+        gripGroupRef.current.position.z,
+        0.04 + openProgress * 0.34,
+        4.6,
         delta,
       );
+      gripGroupRef.current.rotation.z = -t * 0.09 + openProgress * 1.05;
     }
+
+    if (dialGroupRef.current) {
+      dialGroupRef.current.position.z = THREE.MathUtils.damp(
+        dialGroupRef.current.position.z,
+        -0.36 + openProgress * 0.08,
+        4.6,
+        delta,
+      );
+      dialGroupRef.current.rotation.z = t * 0.05 - openProgress * 0.82;
+    }
+
+    if (innerBaffleGroupRef.current) {
+      innerBaffleGroupRef.current.position.z = THREE.MathUtils.damp(
+        innerBaffleGroupRef.current.position.z,
+        0.18 + openProgress * 0.24,
+        4.8,
+        delta,
+      );
+      innerBaffleGroupRef.current.rotation.z = t * 0.07 + openProgress * 0.65;
+    }
+
+    // 10-blade hinged cinema iris genuinely dilating open as scroll progresses
     if (irisGroupRef.current) {
       irisGroupRef.current.position.z = THREE.MathUtils.damp(
         irisGroupRef.current.position.z,
-        0.02 - explode * 0.12,
-        5.5,
+        0.02 - openProgress * 0.12,
+        4.8,
         delta,
       );
-      irisGroupRef.current.rotation.z = -t * 0.22 + explode * 1.2;
-      const irisScale = 0.95 + Math.sin(t * 1.1) * 0.04 + explode * 0.16;
-      irisGroupRef.current.scale.setScalar(irisScale);
+      irisGroupRef.current.rotation.z = -t * 0.08 + openProgress * 0.55;
+
+      // Subtle breathing idle aperture around ~22% open, smoothly dilating to 100% open
+      const idleBreath = Math.sin(t * 0.9) * 0.035;
+      const openFactor = THREE.MathUtils.clamp(0.14 + idleBreath + openProgress * 0.86, 0, 1);
+      const bladeAngle = THREE.MathUtils.lerp(-0.1, -0.82, openFactor);
+      const pivots = bladePivotRefs.current;
+      for (let i = 0; i < pivots.length; i++) {
+        const blade = pivots[i];
+        if (blade) {
+          blade.rotation.z = THREE.MathUtils.damp(blade.rotation.z, bladeAngle, 6.2, delta);
+        }
+      }
     }
-    if (midLensRef.current) {
-      midLensRef.current.position.z = THREE.MathUtils.damp(
-        midLensRef.current.position.z,
-        -0.24 - explode * 0.65,
-        5.5,
-        delta,
-      );
-    }
-    if (coreRingRef.current) {
-      coreRingRef.current.position.z = THREE.MathUtils.damp(
-        coreRingRef.current.position.z,
-        -0.08 - explode * 0.35,
-        5.5,
-        delta,
-      );
-    }
-    if (rearLensRef.current) {
-      rearLensRef.current.position.z = THREE.MathUtils.damp(
-        rearLensRef.current.position.z,
-        -0.65 - explode * 1.18,
-        5.5,
-        delta,
-      );
-    }
-    if (rearBarrelRef.current) {
-      rearBarrelRef.current.position.z = THREE.MathUtils.damp(
-        rearBarrelRef.current.position.z,
-        -0.85 - explode * 1.55,
-        5.5,
+
+    if (midLensGroupRef.current) {
+      midLensGroupRef.current.position.z = THREE.MathUtils.damp(
+        midLensGroupRef.current.position.z,
+        -0.28 - openProgress * 0.42,
+        4.8,
         delta,
       );
     }
 
-    if (innerPulseRef.current) {
-      innerPulseRef.current.position.z = Math.sin(t * 1.7) * (0.95 + explode * 0.8);
-      const pulseScale = 0.72 + (Math.cos(t * 2.4) + 1) * 0.28 + explode * 0.4;
-      innerPulseRef.current.scale.setScalar(pulseScale);
+    if (rearLensGroupRef.current) {
+      rearLensGroupRef.current.position.z = THREE.MathUtils.damp(
+        rearLensGroupRef.current.position.z,
+        -0.56 - openProgress * 0.82,
+        4.8,
+        delta,
+      );
     }
 
-    if (orbitRef.current) {
-      orbitRef.current.rotation.z = t * 0.18 + explode * 0.75;
-      orbitRef.current.rotation.x = Math.sin(t * 0.22) * 0.12;
-      geometries.orbitMat.opacity = 0.75 * fadeOut;
+    if (rearMountGroupRef.current) {
+      rearMountGroupRef.current.position.z = THREE.MathUtils.damp(
+        rearMountGroupRef.current.position.z,
+        -0.84 - openProgress * 1.12,
+        4.6,
+        delta,
+      );
+      rearMountGroupRef.current.rotation.z = -openProgress * 0.35;
     }
 
-    materials.cyanEmissive.emissiveIntensity = (1.35 + Math.sin(t * 1.8) * 0.25) * fadeOut;
-    materials.violetEmissive.emissiveIntensity = (1.2 + Math.cos(t * 1.4) * 0.25) * fadeOut;
-    materials.pulseCore.opacity = 0.6 * fadeOut;
-    materials.opticalGlass.opacity = (transmissionEnabled ? 0.34 : 0.28) * fadeOut;
+    if (chamberGroupRef.current) {
+      chamberGroupRef.current.position.z = THREE.MathUtils.damp(
+        chamberGroupRef.current.position.z,
+        -0.68 - openProgress * 0.34,
+        4.5,
+        delta,
+      );
+    }
+
+    // Illuminated inner chamber ramps alive as the iris opens
+    const innerReveal = (0.28 + openProgress * 0.95) * fadeOut;
+    materials.sensorCore.emissiveIntensity = (0.52 + openProgress * 1.15) * fadeOut;
+    materials.opticalAccent.emissiveIntensity = (0.28 + openProgress * 0.82) * fadeOut;
+
+    if (chamberLightRef.current) {
+      chamberLightRef.current.intensity = (1.6 + openProgress * 7.5) * fadeOut;
+    }
+
+    materials.chromaticCoat.uniforms.uTime.value = t;
+    materials.chromaticCoat.uniforms.uOpen.value = openProgress;
+    materials.chromaticCoat.uniforms.uOpacity.value = (0.3 + openProgress * 0.14) * fadeOut;
+
+    materials.volumetricBeam.uniforms.uTime.value = t;
+    materials.volumetricBeam.uniforms.uIntensity.value =
+      smoothRange(openProgress, 0.12, 0.9) * fadeOut;
+
+    materials.frontOpticalGlass.opacity = (transmissionEnabled ? 0.32 : 0.26) * fadeOut;
+    materials.innerOpticalGlass.opacity = (transmissionEnabled ? 0.26 : 0.22) * fadeOut;
+    materials.frontEngraving.opacity = 0.88 * fadeOut;
+
+    if (outerParticlesRef.current) {
+      outerParticlesRef.current.rotation.z = t * 0.045 + openProgress * 0.28;
+      outerParticlesRef.current.rotation.y = Math.sin(t * 0.16) * 0.12;
+      materials.outerParticlesMat.opacity = 0.54 * fadeOut;
+    }
+
+    if (innerParticlesRef.current) {
+      innerParticlesRef.current.rotation.z = -t * 0.16 - openProgress * 0.7;
+      innerParticlesRef.current.position.z = -0.35 + openProgress * 0.9;
+      materials.innerParticlesMat.opacity = Math.min(0.85, innerReveal * 0.75);
+    }
   });
 
   return (
-    <group ref={rootRef} name="hero_optical_lens">
-      <mesh ref={outerBarrelRef} geometry={geometries.outerBarrel} material={materials.titanium} />
-
-      <mesh position={[0, 0, 0.82]} geometry={geometries.bezelRing} material={materials.brushedAlloy} />
-      <mesh position={[0, 0, 0.86]} geometry={geometries.cyanRing} material={materials.cyanEmissive} />
-
-      <instancedMesh
-        ref={gripRingRef}
-        args={[geometries.gripTick, materials.brushedAlloy, GRIP_TICK_COUNT]}
+    <group ref={rootRef} name="hero_cinema_lens">
+      {/* Main machined stepped anodized barrel */}
+      <mesh
+        geometry={geometries.steppedBarrel}
+        material={materials.anodizedDark}
+        castShadow={false}
+        receiveShadow={false}
       />
 
-      <mesh ref={rearBarrelRef} geometry={geometries.rearBarrel} material={materials.titanium} />
-      <mesh ref={coreRingRef} geometry={geometries.violetRing} material={materials.violetEmissive} />
+      {/* Ring 1: Flared chamfered cinema hood & front trim */}
+      <group ref={hoodGroupRef} position={[0, 0, 0.58]}>
+        <mesh geometry={geometries.lensHood} material={materials.anodizedDark} />
+        <mesh position={[0, 0, 0.4]} geometry={geometries.hoodRim} material={materials.brushedGunmetal} />
+        <mesh position={[0, 0, -0.33]} geometry={geometries.platinumTrimFront} material={materials.satinPlatinum} />
+      </group>
 
-      <group ref={irisGroupRef}>
+      {/* Ring 2: Tactile diamond-knurled focus ring + 72 instanced machined grip ribs */}
+      <group ref={gripGroupRef} position={[0, 0, 0.04]}>
+        <mesh geometry={geometries.gripBand} material={materials.knurledMetal} />
+        <instancedMesh
+          ref={gripRibMeshRef}
+          args={[geometries.gripRib, materials.brushedGunmetal, GRIP_RIB_COUNT]}
+        />
+        <mesh position={[0, 0, 0.23]} geometry={geometries.platinumTrimFront} material={materials.satinPlatinum} />
+        <mesh position={[0, 0, -0.23]} geometry={geometries.platinumTrimMid} material={materials.brushedGunmetal} />
+      </group>
+
+      {/* Ring 3: Engraved aperture & focal scale sleeve */}
+      <group ref={dialGroupRef} position={[0, 0, -0.36]}>
+        <mesh geometry={geometries.dialCylinder} material={materials.dialSleeve} />
+        <mesh position={[0, 0, 0.16]} geometry={geometries.platinumTrimFront} material={materials.satinPlatinum} />
+      </group>
+
+      {/* Ring 4: Front bezel engraving, baffle collar & 12 recessed hex micro-screws */}
+      <group ref={innerBaffleGroupRef} position={[0, 0, 0.18]}>
+        <mesh position={[0, 0, 0.23]} geometry={geometries.baffleRing} material={materials.baffleMatte} />
+        <mesh position={[0, 0, 0.29]} geometry={geometries.engravingRing} material={materials.frontEngraving} />
+        <mesh position={[0, 0, 0.27]} geometry={geometries.innerTrimRing} material={materials.opticalAccent} />
+        <instancedMesh
+          ref={screwMeshRef}
+          args={[geometries.screwHead, materials.satinPlatinum, SCREW_COUNT]}
+        />
+      </group>
+
+      {/* Front aspheric convex meniscus glass + restrained Fresnel chromatic coating */}
+      <group ref={frontGlassGroupRef} position={[0, 0, 0.34]}>
+        <mesh geometry={geometries.frontLensSeat} material={materials.brushedGunmetal} />
+        <mesh
+          geometry={geometries.frontMeniscus}
+          material={materials.frontOpticalGlass}
+          renderOrder={4}
+        />
+        <mesh
+          geometry={geometries.frontMeniscus}
+          material={materials.chromaticCoat}
+          scale={[1.005, 1.005, 1.005]}
+          renderOrder={5}
+        />
+      </group>
+
+      {/* Ring 5: 10-blade hinged cinema iris diaphragm */}
+      <group ref={irisGroupRef} position={[0, 0, 0.02]}>
         {Array.from({ length: IRIS_BLADE_COUNT }, (_, idx) => {
           const angle = (idx / IRIS_BLADE_COUNT) * Math.PI * 2;
           return (
             <group key={idx} rotation={[0, 0, angle]}>
               <mesh
-                position={[0.42, -0.1, 0]}
-                rotation={[0, 0, 0.42]}
-                geometry={geometries.bladeGeo}
+                ref={(el) => {
+                  bladePivotRefs.current[idx] = el;
+                }}
+                position={[1.18, 0, idx * 0.002]}
+                rotation={[0, 0, -0.22]}
+                geometry={geometries.apertureBlade}
                 material={materials.irisBlade}
               />
             </group>
@@ -387,27 +743,65 @@ export function HeroLensScene({
         })}
       </group>
 
-      <mesh
-        ref={rearLensRef}
-        geometry={geometries.rearGlass}
-        material={materials.opticalGlass}
-        renderOrder={1}
-      />
-      <mesh
-        ref={midLensRef}
-        geometry={geometries.midGlass}
-        material={materials.opticalGlass}
-        renderOrder={2}
-      />
-      <mesh
-        ref={frontGlassRef}
-        geometry={geometries.frontGlass}
-        material={materials.opticalGlass}
-        renderOrder={3}
-      />
+      {/* Inner doublet glass group */}
+      <group ref={midLensGroupRef} position={[0, 0, -0.28]}>
+        <mesh geometry={geometries.midLensSeat} material={materials.brushedGunmetal} />
+        <mesh
+          geometry={geometries.midDoublet}
+          material={materials.innerOpticalGlass}
+          renderOrder={3}
+        />
+      </group>
 
-      <mesh ref={innerPulseRef} geometry={geometries.pulseGeo} material={materials.pulseCore} />
-      <points ref={orbitRef} geometry={geometries.orbitGeo} material={geometries.orbitMat} />
+      {/* Rear triplet glass group */}
+      <group ref={rearLensGroupRef} position={[0, 0, -0.56]}>
+        <mesh geometry={geometries.rearLensSeat} material={materials.satinPlatinum} />
+        <mesh
+          geometry={geometries.rearTriplet}
+          material={materials.innerOpticalGlass}
+          renderOrder={2}
+        />
+      </group>
+
+      {/* Ring 6: Rear bayonet mount */}
+      <group ref={rearMountGroupRef} position={[0, 0, -0.84]}>
+        <mesh geometry={geometries.rearMount} material={materials.brushedGunmetal} />
+        <mesh position={[0, 0, -0.34]} geometry={geometries.rearMountRing} material={materials.satinPlatinum} />
+      </group>
+
+      {/* Illuminated inner optical environment revealed as the iris opens */}
+      <group ref={chamberGroupRef} position={[0, 0, -0.68]}>
+        <mesh geometry={geometries.chamberWall} material={materials.baffleMatte} />
+        <mesh position={[0, 0, -0.28]} geometry={geometries.sensorPlane} material={materials.sensorCore} />
+        <mesh position={[0, 0, -0.26]} geometry={geometries.sensorBezel} material={materials.satinPlatinum} />
+        <mesh position={[0, 0, 0.02]} geometry={geometries.sensorBezel} scale={0.72} material={materials.opticalAccent} />
+        <mesh
+          position={[0, 0, 1.42]}
+          geometry={geometries.lightCone}
+          material={materials.volumetricBeam}
+          renderOrder={6}
+        />
+        <pointLight
+          ref={chamberLightRef}
+          position={[0, 0, 0.1]}
+          color="#BAE6FD"
+          intensity={1.8}
+          distance={7}
+          decay={2}
+        />
+      </group>
+
+      {/* Floating bokeh dust motes (outer atmosphere + illuminated inner chamber) */}
+      <points
+        ref={outerParticlesRef}
+        geometry={geometries.outerGeo}
+        material={materials.outerParticlesMat}
+      />
+      <points
+        ref={innerParticlesRef}
+        geometry={geometries.innerGeo}
+        material={materials.innerParticlesMat}
+      />
     </group>
   );
 }
