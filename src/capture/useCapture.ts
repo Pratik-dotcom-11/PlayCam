@@ -76,19 +76,24 @@ export function useCapture({
     window.clearInterval(timerRef.current);
 
     const recorder = recorderRef.current;
+    const activeStream = streamRef.current;
+    recorderRef.current = null;
+    streamRef.current = null;
+
     if (recorder && recorder.state !== 'inactive') {
       try {
         recorder.stop();
       } catch {
-        // Ignore stop errors if already ended
+        if (activeStream) {
+          for (const track of activeStream.getTracks()) {
+            track.stop();
+          }
+        }
       }
-    }
-    recorderRef.current = null;
-    if (streamRef.current) {
-      for (const track of streamRef.current.getTracks()) {
+    } else if (activeStream) {
+      for (const track of activeStream.getTracks()) {
         track.stop();
       }
-      streamRef.current = null;
     }
     setIsRecording(false);
     setRecordingSeconds(0);
@@ -201,6 +206,9 @@ export function useCapture({
       };
 
       recorder.onstop = () => {
+        for (const track of stream.getTracks()) {
+          track.stop();
+        }
         if (chunksRef.current.length === 0) {
           flashMessage({ kind: 'error', text: 'No video frames were captured.' });
           return;

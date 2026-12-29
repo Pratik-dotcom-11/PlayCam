@@ -4,6 +4,7 @@ import type { PlayCamEffectModule } from '../../types';
 
 let bgPlateCanvas: HTMLCanvasElement | null = null;
 let bgCaptured = false;
+let prevCaptureBg = false;
 let workCanvas: HTMLCanvasElement | null = null;
 let edgeCanvas: HTMLCanvasElement | null = null;
 let autoCaptureDelay = 0;
@@ -19,6 +20,7 @@ function ensureWork(canvas: HTMLCanvasElement | null, w: number, h: number): HTM
 
 function resetPlate(): void {
   bgCaptured = false;
+  prevCaptureBg = false;
   autoCaptureDelay = 0;
 }
 
@@ -27,6 +29,7 @@ function cleanupCloak(): void {
   workCanvas = null;
   edgeCanvas = null;
   bgCaptured = false;
+  prevCaptureBg = false;
   autoCaptureDelay = 0;
 }
 
@@ -69,12 +72,14 @@ export const cloakEffect: PlayCamEffectModule = {
     const mode = getStringParam(params, 'mode', 'dissolve');
     const strength = getNumberParam(params, 'strength', 0.88);
     const shimmer = getNumberParam(params, 'shimmer', 1.0);
-    const recapture = getBooleanParam(params, 'captureBg', false);
+    const captureToggle = getBooleanParam(params, 'captureBg', false);
+    const triggerRecapture = captureToggle && !prevCaptureBg;
+    prevCaptureBg = captureToggle;
 
-    // Capture a clean background plate on first ready frame or when toggled
-    if (!bgCaptured || recapture) {
+    // Capture a clean background plate on first ready frame or once on toggle rising edge
+    if (!bgCaptured || triggerRecapture) {
       autoCaptureDelay += deltaSeconds;
-      if (recapture || autoCaptureDelay > 0.25) {
+      if (triggerRecapture || autoCaptureDelay > 0.25) {
         bgPlateCanvas = ensureWork(bgPlateCanvas, w, h);
         const bctx = bgPlateCanvas.getContext('2d');
         if (bctx) {

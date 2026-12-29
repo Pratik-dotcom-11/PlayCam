@@ -40,7 +40,11 @@ export function LandingPage() {
   const [showIntro, setShowIntro] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     if (prefersReducedMotion()) return false;
-    return sessionStorage.getItem(INTRO_SEEN_KEY) !== '1';
+    try {
+      return sessionStorage.getItem(INTRO_SEEN_KEY) !== '1';
+    } catch {
+      return false;
+    }
   });
   // Defer WebGL mount briefly while the opening intro plays so both run at 60fps
   const [mountCanvas, setMountCanvas] = useState<boolean>(() => !showIntro);
