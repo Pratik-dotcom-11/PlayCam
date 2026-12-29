@@ -1,7 +1,6 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
-import { disposeObject3D } from '../../../graphics';
 import { smoothRange } from '../sections';
 import type { ScrollState } from '../types';
 import {
@@ -50,7 +49,6 @@ export function HeroLensScene({
   const rearLensGroupRef = useRef<THREE.Group>(null);
   const rearMountGroupRef = useRef<THREE.Group>(null);
   const chamberGroupRef = useRef<THREE.Group>(null);
-  const chamberLightRef = useRef<THREE.PointLight>(null);
   const outerParticlesRef = useRef<THREE.Points>(null);
   const innerParticlesRef = useRef<THREE.Points>(null);
 
@@ -448,9 +446,7 @@ export function HeroLensScene({
 
   // Cleanly dispose textures, materials, and geometries on unmount
   useEffect(() => {
-    const root = rootRef.current;
     return () => {
-      if (root) disposeObject3D(root);
       textures.all.forEach((t) => t.dispose());
       Object.values(materials).forEach((m) => m.dispose());
       Object.values(geometries).forEach((g) => g.dispose());
@@ -633,10 +629,6 @@ export function HeroLensScene({
     materials.sensorCore.emissiveIntensity = (0.52 + openProgress * 1.15) * fadeOut;
     materials.opticalAccent.emissiveIntensity = (0.28 + openProgress * 0.82) * fadeOut;
 
-    if (chamberLightRef.current) {
-      chamberLightRef.current.intensity = (1.6 + openProgress * 7.5) * fadeOut;
-    }
-
     materials.chromaticCoat.uniforms.uTime.value = t;
     materials.chromaticCoat.uniforms.uOpen.value = openProgress;
     materials.chromaticCoat.uniforms.uOpacity.value = (0.3 + openProgress * 0.14) * fadeOut;
@@ -780,14 +772,6 @@ export function HeroLensScene({
           geometry={geometries.lightCone}
           material={materials.volumetricBeam}
           renderOrder={6}
-        />
-        <pointLight
-          ref={chamberLightRef}
-          position={[0, 0, 0.1]}
-          color="#BAE6FD"
-          intensity={1.8}
-          distance={7}
-          decay={2}
         />
       </group>
 

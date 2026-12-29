@@ -18,6 +18,8 @@ export class FaceTrackerService {
   private landmarker: FaceLandmarker | null = null;
   private state: VisionModelState = 'idle';
   private delegateUsed: 'GPU' | 'CPU' | null = null;
+  private loadPromise: Promise<void> | null = null;
+  private loadToken = 0;
   private readonly smoother: LandmarkSmoother;
 
   constructor(alpha = 0.45) {
@@ -38,53 +40,78 @@ export class FaceTrackerService {
 
   public async load(options: FaceTrackerOptions): Promise<void> {
     if (this.landmarker && this.state === 'ready') return;
+    if (this.loadPromise) return this.loadPromise;
+
+    const token = ++this.loadToken;
     this.state = 'loading';
-    const fileset = await getVisionFileset();
 
-    const tryCreate = async (delegate: 'GPU' | 'CPU') =>
-      FaceLandmarker.createFromOptions(fileset, {
-        baseOptions: {
-          modelAssetPath: MEDIAPIPE_MODEL_URLS.face,
-          delegate,
-        },
-        runningMode: 'VIDEO',
-        numFaces: options.numFaces,
-        minFaceDetectionConfidence: options.minFaceDetectionConfidence,
-        minFacePresenceConfidence: options.minFacePresenceConfidence,
-        minTrackingConfidence: options.minTrackingConfidence,
-        outputFaceBlendshapes: true,
-        outputFacialTransformationMatrixes: true,
-      });
+    const runLoad = async () => {
+      const fileset = await getVisionFileset();
+      if (token !== this.loadToken) return;
 
-    try {
-      this.landmarker = await tryCreate(options.preferredDelegate);
-      this.delegateUsed = options.preferredDelegate;
-      this.state = 'ready';
-    } catch (gpuError) {
-      if (options.preferredDelegate === 'GPU') {
-        try {
-          this.landmarker = await tryCreate('CPU');
-          this.delegateUsed = 'CPU';
-          this.state = 'ready';
+      const tryCreate = async (delegate: 'GPU' | 'CPU') =>
+        FaceLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath: MEDIAPIPE_MODEL_URLS.face,
+            delegate,
+          },
+          runningMode: 'VIDEO',
+          numFaces: options.numFaces,
+          minFaceDetectionConfidence: options.minFaceDetectionConfidence,
+          minFacePresenceConfidence: options.minFacePresenceConfidence,
+          minTrackingConfidence: options.minTrackingConfidence,
+          outputFaceBlendshapes: true,
+          outputFacialTransformationMatrixes: true,
+        });
+
+      const commit = (instance: FaceLandmarker, delegate: 'GPU' | 'CPU') => {
+        if (token !== this.loadToken) {
+          instance.close();
           return;
-        } catch (cpuError) {
-          this.state = 'error';
-          throw new VisionError(
-            'FACE_MODEL_LOAD_FAILED',
-            'Failed to initialize the Face Landmarker model.',
-            true,
-            cpuError,
-          );
         }
+        this.landmarker = instance;
+        this.delegateUsed = delegate;
+        this.state = 'ready';
+      };
+
+      try {
+        const instance = await tryCreate(options.preferredDelegate);
+        commit(instance, options.preferredDelegate);
+      } catch (gpuError) {
+        if (token !== this.loadToken) return;
+        if (options.preferredDelegate === 'GPU') {
+          try {
+            const instance = await tryCreate('CPU');
+            commit(instance, 'CPU');
+            return;
+          } catch (cpuError) {
+            if (token !== this.loadToken) return;
+            this.state = 'error';
+            throw new VisionError(
+              'FACE_MODEL_LOAD_FAILED',
+              'Failed to initialize the Face Landmarker model.',
+              true,
+              cpuError,
+            );
+          }
+        }
+        this.state = 'error';
+        throw new VisionError(
+          'FACE_MODEL_LOAD_FAILED',
+          'Failed to initialize the Face Landmarker model.',
+          true,
+          gpuError,
+        );
       }
-      this.state = 'error';
-      throw new VisionError(
-        'FACE_MODEL_LOAD_FAILED',
-        'Failed to initialize the Face Landmarker model.',
-        true,
-        gpuError,
-      );
-    }
+    };
+
+    const promise = runLoad().finally(() => {
+      if (this.loadPromise === promise) {
+        this.loadPromise = null;
+      }
+    });
+    this.loadPromise = promise;
+    return promise;
   }
 
   public async updateThresholds(minConfidence: number): Promise<void> {
@@ -138,6 +165,8 @@ export class FaceTrackerService {
   }
 
   public dispose(): void {
+    this.loadToken += 1;
+    this.loadPromise = null;
     this.landmarker?.close();
     this.landmarker = null;
     this.state = 'idle';

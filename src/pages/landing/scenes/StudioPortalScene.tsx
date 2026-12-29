@@ -41,7 +41,6 @@ export function StudioPortalScene({ scrollRef }: StudioPortalSceneProps) {
   const innerRingBRef = useRef<THREE.Mesh>(null);
   const innerRingCRef = useRef<THREE.Mesh>(null);
   const innerRingDRef = useRef<THREE.Mesh>(null);
-  const portalLightRef = useRef<THREE.PointLight>(null);
 
   const dialTexture = useMemo(() => {
     const tex = createPortalDialTexture();
@@ -295,10 +294,6 @@ export function StudioPortalScene({ scrollRef }: StudioPortalSceneProps) {
     materials.particleMat.uniforms.uTime.value = t;
     materials.particleMat.uniforms.uOpacity.value = enter * 0.88;
     materials.particleMat.uniforms.uOpen.value = openProgress;
-
-    if (portalLightRef.current) {
-      portalLightRef.current.intensity = (2.8 + openProgress * 8.5) * enter;
-    }
   });
 
   return (
@@ -332,16 +327,6 @@ export function StudioPortalScene({ scrollRef }: StudioPortalSceneProps) {
 
       {/* Continuous GPU inward particle attraction swarm */}
       <points geometry={geometries.swarmGeo} material={materials.particleMat} frustumCulled={false} renderOrder={5} />
-
-      {/* Inner portal light illuminating metallic bevels & iris vanes as it opens */}
-      <pointLight
-        ref={portalLightRef}
-        position={[0, 0, 0.35]}
-        color="#A5E3FA"
-        intensity={4.0}
-        distance={14}
-        decay={2}
-      />
     </group>
   );
 }

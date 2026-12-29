@@ -133,6 +133,8 @@ export type CameraStateListener = (state: CameraState) => void;
  */
 export class CameraService {
   private stream: MediaStream | null = null;
+  private startSeq = 0;
+  private disposed = false;
   private listeners = new Set<CameraStateListener>();
   private state: CameraState = {
     status: 'idle',
@@ -205,6 +207,7 @@ export class CameraService {
       throw new CameraError('UNSUPPORTED', message, false);
     }
 
+    const reqId = ++this.startSeq;
     const merged: CameraConstraintsConfig = { ...DEFAULT_CAMERA_CONSTRAINTS, ...config };
     this.stopTracksOnly();
     this.emitState({ status: 'initializing', errorMessage: null });
@@ -224,11 +227,28 @@ export class CameraService {
         audio: false,
       });
 
+      if (this.disposed || reqId !== this.startSeq) {
+        for (const track of stream.getTracks()) {
+          track.stop();
+        }
+        return stream;
+      }
+
       this.stream = stream;
       const track = stream.getVideoTracks()[0];
       const settings = track?.getSettings();
 
       const devices = await this.listVideoDevices().catch(() => this.state.availableDevices);
+      if (this.disposed || reqId !== this.startSeq) {
+        if (this.stream === stream) {
+          this.stopTracksOnly();
+        } else {
+          for (const t of stream.getTracks()) {
+            t.stop();
+          }
+        }
+        return stream;
+      }
 
       this.emitState({
         status: 'active',
@@ -249,6 +269,9 @@ export class CameraService {
 
       return stream;
     } catch (err) {
+      if (this.disposed || reqId !== this.startSeq) {
+        throw mapMediaError(err).error;
+      }
       // If a specific deviceId caused OverconstrainedError, retry with default camera
       if (merged.deviceId && err instanceof DOMException && err.name === 'OverconstrainedError') {
         return this.start({ ...merged, deviceId: undefined });
@@ -293,6 +316,7 @@ export class CameraService {
   }
 
   public stop(): void {
+    this.startSeq += 1;
     this.stopTracksOnly();
     this.emitState({
       status: 'idle',
@@ -303,6 +327,8 @@ export class CameraService {
   }
 
   public dispose(): void {
+    this.disposed = true;
+    this.startSeq += 1;
     this.stopTracksOnly();
     this.listeners.clear();
   }

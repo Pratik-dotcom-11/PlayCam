@@ -25,6 +25,8 @@ export class PoseTrackerService {
   private landmarker: PoseLandmarker | null = null;
   private state: VisionModelState = 'idle';
   private delegateUsed: 'GPU' | 'CPU' | null = null;
+  private loadPromise: Promise<void> | null = null;
+  private loadToken = 0;
   private readonly smoother: LandmarkSmoother;
   private maskCanvas: HTMLCanvasElement | null = null;
   private maskImageData: ImageData | null = null;
@@ -52,52 +54,77 @@ export class PoseTrackerService {
 
   public async load(options: PoseTrackerOptions): Promise<void> {
     if (this.landmarker && this.state === 'ready') return;
+    if (this.loadPromise) return this.loadPromise;
+
+    const token = ++this.loadToken;
     this.state = 'loading';
-    const fileset = await getVisionFileset();
 
-    const tryCreate = async (delegate: 'GPU' | 'CPU') =>
-      PoseLandmarker.createFromOptions(fileset, {
-        baseOptions: {
-          modelAssetPath: MEDIAPIPE_MODEL_URLS.pose,
-          delegate,
-        },
-        runningMode: 'VIDEO',
-        numPoses: 1,
-        outputSegmentationMasks: true,
-        minPoseDetectionConfidence: options.minPoseDetectionConfidence,
-        minPosePresenceConfidence: options.minPosePresenceConfidence,
-        minTrackingConfidence: options.minTrackingConfidence,
-      });
+    const runLoad = async () => {
+      const fileset = await getVisionFileset();
+      if (token !== this.loadToken) return;
 
-    try {
-      this.landmarker = await tryCreate(options.preferredDelegate);
-      this.delegateUsed = options.preferredDelegate;
-      this.state = 'ready';
-    } catch (gpuError) {
-      if (options.preferredDelegate === 'GPU') {
-        try {
-          this.landmarker = await tryCreate('CPU');
-          this.delegateUsed = 'CPU';
-          this.state = 'ready';
+      const tryCreate = async (delegate: 'GPU' | 'CPU') =>
+        PoseLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath: MEDIAPIPE_MODEL_URLS.pose,
+            delegate,
+          },
+          runningMode: 'VIDEO',
+          numPoses: 1,
+          outputSegmentationMasks: true,
+          minPoseDetectionConfidence: options.minPoseDetectionConfidence,
+          minPosePresenceConfidence: options.minPosePresenceConfidence,
+          minTrackingConfidence: options.minTrackingConfidence,
+        });
+
+      const commit = (instance: PoseLandmarker, delegate: 'GPU' | 'CPU') => {
+        if (token !== this.loadToken) {
+          instance.close();
           return;
-        } catch (cpuError) {
-          this.state = 'error';
-          throw new VisionError(
-            'POSE_MODEL_LOAD_FAILED',
-            'Failed to initialize the Pose Landmarker model.',
-            true,
-            cpuError,
-          );
         }
+        this.landmarker = instance;
+        this.delegateUsed = delegate;
+        this.state = 'ready';
+      };
+
+      try {
+        const instance = await tryCreate(options.preferredDelegate);
+        commit(instance, options.preferredDelegate);
+      } catch (gpuError) {
+        if (token !== this.loadToken) return;
+        if (options.preferredDelegate === 'GPU') {
+          try {
+            const instance = await tryCreate('CPU');
+            commit(instance, 'CPU');
+            return;
+          } catch (cpuError) {
+            if (token !== this.loadToken) return;
+            this.state = 'error';
+            throw new VisionError(
+              'POSE_MODEL_LOAD_FAILED',
+              'Failed to initialize the Pose Landmarker model.',
+              true,
+              cpuError,
+            );
+          }
+        }
+        this.state = 'error';
+        throw new VisionError(
+          'POSE_MODEL_LOAD_FAILED',
+          'Failed to initialize the Pose Landmarker model.',
+          true,
+          gpuError,
+        );
       }
-      this.state = 'error';
-      throw new VisionError(
-        'POSE_MODEL_LOAD_FAILED',
-        'Failed to initialize the Pose Landmarker model.',
-        true,
-        gpuError,
-      );
-    }
+    };
+
+    const promise = runLoad().finally(() => {
+      if (this.loadPromise === promise) {
+        this.loadPromise = null;
+      }
+    });
+    this.loadPromise = promise;
+    return promise;
   }
 
   public async updateThresholds(minConfidence: number): Promise<void> {
@@ -200,6 +227,8 @@ export class PoseTrackerService {
   }
 
   public dispose(): void {
+    this.loadToken += 1;
+    this.loadPromise = null;
     this.landmarker?.close();
     this.landmarker = null;
     this.state = 'idle';

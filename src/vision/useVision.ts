@@ -111,11 +111,12 @@ export function useVision({
     }
   }, [smoothingAlpha]);
 
-  // Update confidence threshold live when changed
+  // Update confidence threshold live when changed and persist for future lazy-loaded models
   useEffect(() => {
     if (typeof confidenceThreshold !== 'number') return;
     const engine = engineRef.current;
     if (!engine) return;
+    engine.setDefaultConfidence(confidenceThreshold);
     for (const task of activeTasks) {
       void engine.setConfidenceThreshold(task, confidenceThreshold);
     }
@@ -156,6 +157,7 @@ export function useVision({
     const canvas = overlayCanvasRef.current;
     if (!cameraActive) {
       latestFrameRef.current = null;
+      engineRef.current?.resetVideoClock();
       rendererRef.current?.resetClock();
       optionsRef.current.gestureEngine?.reset();
       if (canvas) {
@@ -247,7 +249,9 @@ export function useVision({
       const onVideoFrame = () => {
         if (cancelled) return;
         runStep();
-        vfcId = video.requestVideoFrameCallback!(onVideoFrame);
+        if (!cancelled) {
+          vfcId = video.requestVideoFrameCallback!(onVideoFrame);
+        }
       };
       vfcId = video.requestVideoFrameCallback(onVideoFrame);
       return () => {
@@ -259,7 +263,9 @@ export function useVision({
     const onRaf = () => {
       if (cancelled) return;
       runStep();
-      rafId = requestAnimationFrame(onRaf);
+      if (!cancelled) {
+        rafId = requestAnimationFrame(onRaf);
+      }
     };
     rafId = requestAnimationFrame(onRaf);
     return () => {

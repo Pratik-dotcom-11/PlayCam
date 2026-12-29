@@ -1,5 +1,5 @@
 import { Canvas } from '@react-three/fiber';
-import { useEffect, useState, type MutableRefObject } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { probeWebGLCapabilities } from '../../../graphics';
 import { LandingSceneController } from '../scenes/LandingSceneController';
@@ -19,6 +19,7 @@ export default function PlayCamCanvas({
   const [capabilities] = useState(() => probeWebGLCapabilities());
   const [contextLost, setContextLost] = useState(false);
   const [isVisible, setIsVisible] = useState(true);
+  const cleanupContextListenersRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const onVisibilityChange = () => {
@@ -27,7 +28,11 @@ export default function PlayCamCanvas({
       scrollRef.current.isActive = visible;
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      cleanupContextListenersRef.current?.();
+      cleanupContextListenersRef.current = null;
+    };
   }, [scrollRef]);
 
   if (!capabilities.supported || contextLost || reducedMotion) {
@@ -72,6 +77,7 @@ export default function PlayCamCanvas({
           toneMappingExposure: 1.08,
         }}
         onCreated={({ gl }) => {
+          cleanupContextListenersRef.current?.();
           const canvas = gl.domElement;
           const handleLost = (event: Event) => {
             event.preventDefault();
@@ -82,6 +88,10 @@ export default function PlayCamCanvas({
           };
           canvas.addEventListener('webglcontextlost', handleLost, false);
           canvas.addEventListener('webglcontextrestored', handleRestored, false);
+          cleanupContextListenersRef.current = () => {
+            canvas.removeEventListener('webglcontextlost', handleLost, false);
+            canvas.removeEventListener('webglcontextrestored', handleRestored, false);
+          };
         }}
       >
         <LandingSceneController

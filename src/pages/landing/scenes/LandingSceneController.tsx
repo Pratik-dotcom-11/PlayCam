@@ -27,6 +27,8 @@ const _bgPortal = new THREE.Color('#04060D');
 const _bgCurrent = new THREE.Color('#06070B');
 
 const _lookTarget = new THREE.Vector3(0, 0, 0);
+const _heroAccentColor = new THREE.Color('#BAE6FD');
+const _portalAccentColor = new THREE.Color('#A5E3FA');
 
 function StudioEnvironment({ isSoftwareRenderer }: { readonly isSoftwareRenderer: boolean }) {
   const { gl, scene, camera } = useThree();
@@ -126,6 +128,7 @@ export function LandingSceneController({
   const keyLightRef = useRef<THREE.DirectionalLight>(null);
   const rimLightRef = useRef<THREE.PointLight>(null);
   const chromaLightRef = useRef<THREE.PointLight>(null);
+  const accentLightRef = useRef<THREE.PointLight>(null);
 
   const counts = useMemo(() => {
     if (deviceTier === 'mobile') {
@@ -202,6 +205,30 @@ export function LandingSceneController({
       chromaLightRef.current.position.y = -1.8 + Math.sin(t * 0.27) * 1.1;
       chromaLightRef.current.intensity = p < 0.2 ? 2.4 : 1.5;
     }
+    if (accentLightRef.current) {
+      if (p < 0.22) {
+        const openP = Math.max(0, Math.min(1, (p - 0.015) / 0.13));
+        const fadeOut = 1 - Math.max(0, Math.min(1, (p - 0.155) / 0.06));
+        const isNarrow = state.viewport.width < 6.8;
+        accentLightRef.current.color.copy(_heroAccentColor);
+        accentLightRef.current.position.set(
+          isNarrow ? 0 : THREE.MathUtils.lerp(1.58, 0.0, openP),
+          isNarrow ? 0.85 : 0.0,
+          THREE.MathUtils.lerp(isNarrow ? -1.5 : -0.9, 2.0, Math.max(0, Math.min(1, p / 0.165))),
+        );
+        accentLightRef.current.distance = 8;
+        accentLightRef.current.intensity = (1.6 + openP * 7.5) * fadeOut;
+      } else if (p > 0.81) {
+        const enter = Math.max(0, Math.min(1, (p - 0.82) / 0.085));
+        const openP = Math.max(0, Math.min(1, (p - 0.885) / 0.11));
+        accentLightRef.current.color.copy(_portalAccentColor);
+        accentLightRef.current.position.set(0, 0, -2.0 + openP * 1.45);
+        accentLightRef.current.distance = 14;
+        accentLightRef.current.intensity = (2.8 + openP * 8.5) * enter;
+      } else {
+        accentLightRef.current.intensity = 0;
+      }
+    }
   });
 
   return (
@@ -235,6 +262,14 @@ export function LandingSceneController({
         distance={15}
         decay={2}
         color="#6FD4EC"
+      />
+      <pointLight
+        ref={accentLightRef}
+        position={[1.58, 0, -0.5]}
+        intensity={1.6}
+        distance={8}
+        decay={2}
+        color="#BAE6FD"
       />
 
       <AmbientParticles scrollRef={scrollRef} count={counts.ambient} />

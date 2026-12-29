@@ -83,7 +83,9 @@ export function useCamera(): UseCameraResult {
         if (cancelled) return;
         frames += 1;
         flush(performance.now());
-        vfcHandle = video.requestVideoFrameCallback!(onFrame);
+        if (!cancelled) {
+          vfcHandle = video.requestVideoFrameCallback!(onFrame);
+        }
       };
       vfcHandle = video.requestVideoFrameCallback(onFrame);
       return () => {
@@ -100,7 +102,9 @@ export function useCamera(): UseCameraResult {
         lastTime = video.currentTime;
       }
       flush(now);
-      rafHandle = requestAnimationFrame(measureRaf);
+      if (!cancelled) {
+        rafHandle = requestAnimationFrame(measureRaf);
+      }
     };
 
     rafHandle = requestAnimationFrame(measureRaf);

@@ -91,7 +91,16 @@ export function StudioPage() {
     const h = canvas?.height || resolution.height;
     effectManager.activate(activeEffect.id, w, h);
     setActiveParams(effectManager.getSettings(activeEffect.id));
-  }, [activeEffect.id, effectManager, resolution.width, resolution.height]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeEffect.id, effectManager]);
+
+  // Keep active effect dimensions synchronized when camera resolution changes without resetting state
+  useEffect(() => {
+    const canvas = overlayCanvasRef.current;
+    const w = canvas?.width || resolution.width;
+    const h = canvas?.height || resolution.height;
+    effectManager.resize(w, h);
+  }, [effectManager, resolution.width, resolution.height]);
 
   // Clean up effect & gesture engine resources deterministically when leaving Studio
   useEffect(() => {

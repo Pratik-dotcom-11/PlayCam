@@ -23,10 +23,12 @@ export class VisionEngine {
   private isInferring = false;
   private lastTimestampMs = -1;
   private lastVideoTime = -1;
+  private configuredConfidence: number;
   private activeError: string | null = null;
 
   constructor(config: Partial<VisionEngineConfig> = {}) {
     this.config = { ...DEFAULT_VISION_CONFIG, ...config };
+    this.configuredConfidence = this.config.minDetectionConfidence;
     this.handTracker = new HandTrackerService(this.config.smoothingAlpha);
     this.faceTracker = new FaceTrackerService(this.config.smoothingAlpha);
     this.poseTracker = new PoseTrackerService(this.config.smoothingAlpha);
@@ -62,33 +64,38 @@ export class VisionEngine {
 
   public async ensureTaskLoaded(task: VisionTaskKind): Promise<void> {
     this.activeError = null;
+    const minConfidence = this.configuredConfidence;
+    const minTracking = Math.max(0.2, minConfidence - 0.05);
     try {
       if (task === 'hand') {
         await this.handTracker.load({
           numHands: this.config.maxNumHands,
-          minHandDetectionConfidence: this.config.minDetectionConfidence,
-          minHandPresenceConfidence: this.config.minPresenceConfidence,
-          minTrackingConfidence: this.config.minTrackingConfidence,
+          minHandDetectionConfidence: minConfidence,
+          minHandPresenceConfidence: minConfidence,
+          minTrackingConfidence: minTracking,
           smoothingAlpha: this.config.smoothingAlpha,
           preferredDelegate: this.config.delegate,
         });
+        await this.handTracker.updateThresholds(this.configuredConfidence);
       } else if (task === 'face') {
         await this.faceTracker.load({
           numFaces: this.config.maxNumFaces,
-          minFaceDetectionConfidence: this.config.minDetectionConfidence,
-          minFacePresenceConfidence: this.config.minPresenceConfidence,
-          minTrackingConfidence: this.config.minTrackingConfidence,
+          minFaceDetectionConfidence: minConfidence,
+          minFacePresenceConfidence: minConfidence,
+          minTrackingConfidence: minTracking,
           smoothingAlpha: this.config.smoothingAlpha,
           preferredDelegate: this.config.delegate,
         });
+        await this.faceTracker.updateThresholds(this.configuredConfidence);
       } else {
         await this.poseTracker.load({
-          minPoseDetectionConfidence: this.config.minDetectionConfidence,
-          minPosePresenceConfidence: this.config.minPresenceConfidence,
-          minTrackingConfidence: this.config.minTrackingConfidence,
+          minPoseDetectionConfidence: minConfidence,
+          minPosePresenceConfidence: minConfidence,
+          minTrackingConfidence: minTracking,
           smoothingAlpha: this.config.smoothingAlpha,
           preferredDelegate: this.config.delegate,
         });
+        await this.poseTracker.updateThresholds(this.configuredConfidence);
       }
     } catch (err) {
       this.activeError = formatAppError(err);
@@ -96,10 +103,23 @@ export class VisionEngine {
     }
   }
 
+  public setDefaultConfidence(threshold: number): void {
+    this.configuredConfidence = threshold;
+  }
+
   public async setConfidenceThreshold(task: VisionTaskKind, threshold: number): Promise<void> {
+    this.configuredConfidence = threshold;
     if (task === 'hand') await this.handTracker.updateThresholds(threshold);
     else if (task === 'face') await this.faceTracker.updateThresholds(threshold);
     else await this.poseTracker.updateThresholds(threshold);
+  }
+
+  /**
+   * Resets duplicate-frame tracking when a camera stream stops or restarts
+   * while preserving strictly monotonic timestamps for MediaPipe VIDEO mode.
+   */
+  public resetVideoClock(): void {
+    this.lastVideoTime = -1;
   }
 
   public setSmoothing(alpha: number): void {

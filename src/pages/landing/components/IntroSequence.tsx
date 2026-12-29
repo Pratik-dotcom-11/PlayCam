@@ -65,14 +65,29 @@ function easeOutExpo(t: number): number {
 export function IntroSequence({ onComplete }: IntroSequenceProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const completedRef = useRef(false);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
+  const finishTimerRef = useRef<number | null>(null);
   const [fading, setFading] = useState(false);
 
   const finish = () => {
     if (completedRef.current) return;
     completedRef.current = true;
     setFading(true);
-    window.setTimeout(onComplete, 340);
+    finishTimerRef.current = window.setTimeout(() => {
+      finishTimerRef.current = null;
+      onCompleteRef.current();
+    }, 340);
   };
+
+  useEffect(() => {
+    return () => {
+      if (finishTimerRef.current !== null) {
+        window.clearTimeout(finishTimerRef.current);
+        finishTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
