@@ -15,6 +15,8 @@ interface SettingsPanelProps {
   readonly values: Record<string, EffectParameterValue>;
   readonly cameraState: CameraState;
   readonly mirrored: boolean;
+  readonly brightness: number;
+  readonly trackingSensitivity: number;
   readonly resolution: ResolutionPreset;
   readonly activeTasks: readonly VisionTaskKind[];
   readonly visionStatus: VisionStatusSnapshot;
@@ -27,6 +29,9 @@ interface SettingsPanelProps {
   readonly onResetEffect: () => void;
   readonly onToggleTask: (task: VisionTaskKind) => void;
   readonly onChangeSmoothing: (alpha: number) => void;
+  readonly onChangeTrackingSensitivity: (threshold: number) => void;
+  readonly onChangeBrightness: (brightness: number) => void;
+  readonly onRestartCamera: () => void;
   readonly onToggleGestures: () => void;
   readonly onToggleGestureDebug: () => void;
   readonly onUpdateGestureConfig: (patch: Partial<GestureConfig>) => void;
@@ -134,6 +139,8 @@ function PanelBody({
   values,
   cameraState,
   mirrored,
+  brightness,
+  trackingSensitivity,
   resolution,
   activeTasks,
   visionStatus,
@@ -145,6 +152,9 @@ function PanelBody({
   onResetEffect,
   onToggleTask,
   onChangeSmoothing,
+  onChangeTrackingSensitivity,
+  onChangeBrightness,
+  onRestartCamera,
   onToggleGestures,
   onToggleGestureDebug,
   onUpdateGestureConfig,
@@ -281,6 +291,27 @@ function PanelBody({
             step={0.05}
             value={smoothingAlpha}
             onChange={(e) => onChangeSmoothing(Number(e.target.value))}
+            className="w-full accent-[#22D3EE] cursor-pointer"
+          />
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <label htmlFor="param-tracking-sensitivity" className="text-xs font-medium text-[#CBD5E1]">
+              Tracking confidence
+            </label>
+            <span className="font-mono text-xs tabular-nums text-[#22D3EE]">
+              {trackingSensitivity.toFixed(2)}
+            </span>
+          </div>
+          <input
+            id="param-tracking-sensitivity"
+            type="range"
+            min={0.25}
+            max={0.85}
+            step={0.05}
+            value={trackingSensitivity}
+            onChange={(e) => onChangeTrackingSensitivity(Number(e.target.value))}
             className="w-full accent-[#22D3EE] cursor-pointer"
           />
         </div>
@@ -459,6 +490,27 @@ function PanelBody({
           </select>
         </div>
 
+        <div className="space-y-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <label htmlFor="panel-brightness" className="text-xs text-[#CBD5E1]">
+              Brightness (software)
+            </label>
+            <span className="font-mono text-xs tabular-nums text-[#22D3EE]">
+              {Math.round(brightness * 100)}%
+            </span>
+          </div>
+          <input
+            id="panel-brightness"
+            type="range"
+            min={0.5}
+            max={1.6}
+            step={0.05}
+            value={brightness}
+            onChange={(e) => onChangeBrightness(Number(e.target.value))}
+            className="w-full accent-[#22D3EE] cursor-pointer"
+          />
+        </div>
+
         <div className="flex items-center justify-between gap-3 pt-1">
           <label htmlFor="panel-mirror-toggle" className="text-xs text-[#CBD5E1] cursor-pointer">
             Mirror preview
@@ -481,6 +533,19 @@ function PanelBody({
             />
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={onRestartCamera}
+          disabled={cameraState.status !== 'active' && cameraState.status !== 'error'}
+          className="w-full px-3 py-2 min-h-[38px] rounded-lg border border-white/10 bg-[#0E1119] text-xs font-medium text-[#CBD5E1] hover:border-[#22D3EE] hover:text-[#F4F6FA] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+        >
+          Restart camera stream
+        </button>
+
+        <p className="pt-1 text-[11px] leading-relaxed text-[#6F7B90]">
+          Camera processing is 100% local in your browser. Tracks stop automatically when you exit Studio.
+        </p>
       </div>
     </div>
   );

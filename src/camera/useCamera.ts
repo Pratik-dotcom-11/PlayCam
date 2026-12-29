@@ -9,6 +9,7 @@ export interface UseCameraResult {
   readonly fps: number | null;
   readonly startCamera: (config?: Partial<CameraConstraintsConfig>) => Promise<void>;
   readonly stopCamera: () => void;
+  readonly restartCamera: (config?: Partial<CameraConstraintsConfig>) => Promise<void>;
   readonly switchDevice: (deviceId: string, config?: Partial<CameraConstraintsConfig>) => Promise<void>;
   readonly applyResolution: (width: number, height: number) => Promise<void>;
   readonly refreshDevices: () => Promise<void>;
@@ -140,6 +141,21 @@ export function useCamera(): UseCameraResult {
     setFps(null);
   }, [attachStream]);
 
+  const restartCamera = useCallback(
+    async (config?: Partial<CameraConstraintsConfig>) => {
+      serviceRef.current!.stop();
+      attachStream(null);
+      setFps(null);
+      try {
+        const stream = await serviceRef.current!.start(config);
+        attachStream(stream);
+      } catch {
+        attachStream(null);
+      }
+    },
+    [attachStream],
+  );
+
   const switchDevice = useCallback(
     async (deviceId: string, config?: Partial<CameraConstraintsConfig>) => {
       try {
@@ -179,6 +195,7 @@ export function useCamera(): UseCameraResult {
     fps,
     startCamera,
     stopCamera,
+    restartCamera,
     switchDevice,
     applyResolution,
     refreshDevices,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCamera } from '../../camera';
+import { useCapture } from '../../capture';
 import type {
   EffectParameterValue,
   GestureConfig,
@@ -13,6 +14,7 @@ import { CameraStage } from './components/CameraStage';
 import { EffectDock } from './components/EffectDock';
 import { EffectSidebar } from './components/EffectSidebar';
 import { SettingsPanel } from './components/SettingsPanel';
+import { StudioHelpModal } from './components/StudioHelpModal';
 import { StudioTopBar } from './components/StudioTopBar';
 import { StudioLayout } from './StudioLayout';
 import type {
@@ -20,6 +22,8 @@ import type {
   StudioEffectCategoryId,
   StudioEffectItem,
 } from './types';
+
+const ONBOARD_STORAGE_KEY = 'playcam_studio_onboarded_v1';
 
 export function StudioPage() {
   const camera = useCamera();
@@ -54,6 +58,8 @@ export function StudioPage() {
     ...defaultEffect.requiredModels,
   ]);
   const [smoothingAlpha, setSmoothingAlpha] = useState(0.42);
+  const [trackingSensitivity, setTrackingSensitivity] = useState(0.55);
+  const [brightness, setBrightness] = useState(1.0);
   const [gesturesEnabled, setGesturesEnabled] = useState(true);
   const [showGestureDebug, setShowGestureDebug] = useState(false);
   const [gestureConfig, setGestureConfig] = useState<GestureConfig>(DEFAULT_GESTURE_CONFIG);
@@ -61,11 +67,22 @@ export function StudioPage() {
   const [resolution, setResolution] = useState<ResolutionPreset>(RESOLUTION_PRESETS[1]);
   const [effectsDrawerOpen, setEffectsDrawerOpen] = useState(false);
   const [settingsSheetOpen, setSettingsSheetOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [fullscreenNonce, setFullscreenNonce] = useState(0);
+  const [showFirstUseGuide, setShowFirstUseGuide] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(ONBOARD_STORAGE_KEY) !== '1';
+    } catch {
+      return true;
+    }
+  });
 
   const activeEffect = useMemo(
     () => STUDIO_EFFECTS.find((fx) => fx.id === activeEffectId) ?? defaultEffect,
     [activeEffectId, defaultEffect],
   );
+
+  const isCameraActive = camera.state.status === 'active';
 
   // Activate the selected effect inside EffectManager (never restarts camera)
   useEffect(() => {
@@ -87,7 +104,7 @@ export function StudioPage() {
   const vision = useVision({
     videoRef: camera.videoRef,
     overlayCanvasRef,
-    cameraActive: camera.state.status === 'active',
+    cameraActive: isCameraActive,
     activeTasks,
     mirrored,
     showGrid: false,
@@ -95,18 +112,26 @@ export function StudioPage() {
     effectManager,
     gestureEngine,
     gesturesEnabled,
+    confidenceThreshold: trackingSensitivity,
     smoothingAlpha,
   });
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setEffectsDrawerOpen(false);
-        setSettingsSheetOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+  const capture = useCapture({
+    videoRef: camera.videoRef,
+    overlayCanvasRef,
+    mirrored,
+    brightness,
+    activeEffectId: activeEffect.id,
+    cameraActive: isCameraActive,
+  });
+
+  const handleDismissGuide = useCallback(() => {
+    setShowFirstUseGuide(false);
+    try {
+      window.localStorage.setItem(ONBOARD_STORAGE_KEY, '1');
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
   }, []);
 
   const handleSelectEffect = useCallback((effect: StudioEffectItem) => {
@@ -114,6 +139,16 @@ export function StudioPage() {
     setActiveCategory(effect.category);
     setActiveTasks([...effect.requiredModels]);
   }, []);
+
+  const handleStepEffect = useCallback(
+    (delta: number) => {
+      const idx = STUDIO_EFFECTS.findIndex((fx) => fx.id === activeEffectId);
+      const safeIdx = idx >= 0 ? idx : 0;
+      const next = STUDIO_EFFECTS[(safeIdx + delta + STUDIO_EFFECTS.length) % STUDIO_EFFECTS.length];
+      handleSelectEffect(next);
+    },
+    [activeEffectId, handleSelectEffect],
+  );
 
   const handleToggleTask = useCallback((task: VisionTaskKind) => {
     setActiveTasks((prev) =>
@@ -151,6 +186,15 @@ export function StudioPage() {
     });
   }, [camera, resolution, mirrored]);
 
+  const handleRestartCamera = useCallback(() => {
+    void camera.restartCamera({
+      idealWidth: resolution.width,
+      idealHeight: resolution.height,
+      mirrored,
+      deviceId: camera.state.activeDeviceId ?? undefined,
+    });
+  }, [camera, resolution, mirrored]);
+
   const handleSwitchDevice = useCallback(
     (deviceId: string) => {
       void camera.switchDevice(deviceId, {
@@ -165,18 +209,66 @@ export function StudioPage() {
   const handleChangeResolution = useCallback(
     (preset: ResolutionPreset) => {
       setResolution(preset);
-      if (camera.state.status === 'active') {
+      if (isCameraActive) {
         void camera.applyResolution(preset.width, preset.height);
       }
     },
-    [camera],
+    [camera, isCameraActive],
   );
+
+  // Studio keyboard shortcuts (ignored when typing/adjusting form inputs)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+        if (event.key === 'Escape') {
+          (event.target as HTMLElement).blur();
+        }
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        setEffectsDrawerOpen(false);
+        setSettingsSheetOpen(false);
+        setHelpOpen(false);
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+      const lower = event.key.toLowerCase();
+      if (event.key === '?') {
+        event.preventDefault();
+        setHelpOpen((prev) => !prev);
+      } else if (event.code === 'Space') {
+        event.preventDefault();
+        if (isCameraActive) camera.stopCamera();
+        else handleStartCamera();
+      } else if (lower === 'm') {
+        setMirrored((prev) => !prev);
+      } else if (lower === 'd') {
+        setShowGestureDebug((prev) => !prev);
+      } else if (lower === 's') {
+        void capture.takeScreenshot();
+      } else if (lower === 'r') {
+        capture.toggleRecording();
+      } else if (lower === 'f') {
+        setFullscreenNonce((n) => n + 1);
+      } else if (event.key === '[') {
+        handleStepEffect(-1);
+      } else if (event.key === ']') {
+        handleStepEffect(1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isCameraActive, camera, capture, handleStartCamera, handleStepEffect]);
 
   return (
     <StudioLayout
       topBar={
         <StudioTopBar
           activeEffectName={activeEffect.name}
+          isRecording={capture.isRecording}
           onOpenEffects={() => {
             setSettingsSheetOpen(false);
             setEffectsDrawerOpen(true);
@@ -185,6 +277,7 @@ export function StudioPage() {
             setEffectsDrawerOpen(false);
             setSettingsSheetOpen(true);
           }}
+          onOpenHelp={() => setHelpOpen(true)}
         />
       }
       dock={
@@ -211,6 +304,7 @@ export function StudioPage() {
           capabilities={camera.capabilities}
           fps={camera.fps}
           mirrored={mirrored}
+          brightness={brightness}
           resolution={resolution}
           activeEffect={activeEffect}
           activeTasks={activeTasks}
@@ -218,13 +312,25 @@ export function StudioPage() {
           gestureSnapshot={vision.gestureSnapshot}
           gestureConfig={gestureConfig}
           showGestureDebug={showGestureDebug}
+          isRecording={capture.isRecording}
+          recordingSeconds={capture.recordingSeconds}
+          maxRecordingSeconds={capture.maxRecordingSeconds}
+          recordingSupported={capture.recordingSupported}
+          recordingFormatLabel={capture.formatLabel}
+          captureMessage={capture.statusMessage}
+          showFirstUseGuide={showFirstUseGuide}
+          fullscreenTriggerNonce={fullscreenNonce}
+          onDismissGuide={handleDismissGuide}
           onCloseGestureDebug={() => setShowGestureDebug(false)}
           onRetryModel={vision.retryLoad}
           onStart={handleStartCamera}
           onStop={camera.stopCamera}
+          onRestart={handleRestartCamera}
           onToggleMirror={() => setMirrored((prev) => !prev)}
           onSwitchDevice={handleSwitchDevice}
           onChangeResolution={handleChangeResolution}
+          onScreenshot={() => void capture.takeScreenshot()}
+          onToggleRecording={capture.toggleRecording}
         />
       </main>
 
@@ -233,6 +339,8 @@ export function StudioPage() {
         values={activeParams}
         cameraState={camera.state}
         mirrored={mirrored}
+        brightness={brightness}
+        trackingSensitivity={trackingSensitivity}
         resolution={resolution}
         activeTasks={activeTasks}
         visionStatus={vision.status}
@@ -245,6 +353,9 @@ export function StudioPage() {
         onResetEffect={handleResetEffect}
         onToggleTask={handleToggleTask}
         onChangeSmoothing={setSmoothingAlpha}
+        onChangeTrackingSensitivity={setTrackingSensitivity}
+        onChangeBrightness={setBrightness}
+        onRestartCamera={handleRestartCamera}
         onToggleGestures={() => setGesturesEnabled((prev) => !prev)}
         onToggleGestureDebug={() => setShowGestureDebug((prev) => !prev)}
         onUpdateGestureConfig={handleUpdateGestureConfig}
@@ -253,6 +364,8 @@ export function StudioPage() {
         onToggleMirror={() => setMirrored((prev) => !prev)}
         onCloseMobile={() => setSettingsSheetOpen(false)}
       />
+
+      <StudioHelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
     </StudioLayout>
   );
 }
