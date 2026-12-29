@@ -95,7 +95,7 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
     [],
   );
 
-  const orbGeo = useMemo(() => new THREE.IcosahedronGeometry(0.95, 32), []);
+  const orbGeo = useMemo(() => new THREE.SphereGeometry(0.95, 32, 24), []);
   const orbMat = useMemo(
     () =>
       new THREE.ShaderMaterial({

@@ -280,6 +280,20 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
     }
   });
 
+  const bodyJointInstRef = useRef<THREE.InstancedMesh>(null);
+
+  useEffect(() => {
+    const inst = bodyJointInstRef.current;
+    if (!inst) return;
+    const mat4 = new THREE.Matrix4();
+    BODY_JOINTS.forEach(([x, y, z], idx) => {
+      mat4.makeTranslation(x, y, z);
+      inst.setMatrixAt(idx, mat4);
+    });
+    inst.instanceMatrix.needsUpdate = true;
+    inst.computeBoundingSphere();
+  }, []);
+
   return (
     <group ref={rootRef} name="face_body_tracking" visible={false}>
       <group ref={headGroupRef}>
@@ -295,14 +309,10 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
 
       <group ref={bodyGroupRef}>
         <lineSegments geometry={bodyLinesGeo} material={bodyLinesMat} />
-        {BODY_JOINTS.map(([x, y, z], idx) => (
-          <mesh
-            key={idx}
-            position={[x, y, z]}
-            geometry={bodyJointGeo}
-            material={bodyJointMat}
-          />
-        ))}
+        <instancedMesh
+          ref={bodyJointInstRef}
+          args={[bodyJointGeo, bodyJointMat, BODY_JOINTS.length]}
+        />
         <mesh position={[0, 1.55, 0]} geometry={bodyHeadGeo} material={bodyHeadMat} />
       </group>
     </group>

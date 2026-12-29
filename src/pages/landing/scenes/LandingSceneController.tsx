@@ -15,6 +15,7 @@ interface LandingSceneControllerProps {
   readonly scrollRef: MutableRefObject<ScrollState>;
   readonly deviceTier: DeviceTier;
   readonly transmissionEnabled: boolean;
+  readonly isSoftwareRenderer: boolean;
 }
 
 const _bgHero = new THREE.Color('#06070B');
@@ -27,20 +28,90 @@ const _bgCurrent = new THREE.Color('#06070B');
 
 const _lookTarget = new THREE.Vector3(0, 0, 0);
 
-function StudioEnvironment() {
-  const { gl, scene } = useThree();
+function StudioEnvironment({ isSoftwareRenderer }: { readonly isSoftwareRenderer: boolean }) {
+  const { gl, scene, camera } = useThree();
 
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl);
     const envScene = new RoomEnvironment();
     const renderTarget = pmrem.fromScene(envScene, 0.04);
     scene.environment = renderTarget.texture;
+    envScene.dispose();
+
+    // Pre-warm shaders once on hardware GPUs to prevent first-scroll compilation hitches
+    if (!isSoftwareRenderer) {
+      try {
+        gl.compile(scene, camera);
+      } catch {
+        // Ignore non-fatal compile pre-warm warnings
+      }
+    }
+
     return () => {
       scene.environment = null;
       renderTarget.dispose();
       pmrem.dispose();
     };
-  }, [gl, scene]);
+  }, [gl, scene, camera, isSoftwareRenderer]);
+
+  return null;
+}
+
+/**
+ * Paces software WebGL (SwiftShader/llvmpipe) via GPU fenceSync so the main thread
+ * stays completely responsive to scroll and input events without hangs.
+ */
+function SoftwareFramePacer({ active }: { readonly active: boolean }) {
+  const { gl, invalidate } = useThree();
+
+  useEffect(() => {
+    if (!active) return;
+    let timerId = 0;
+    let cancelled = false;
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      const ctx = gl.getContext() as WebGL2RenderingContext;
+      if (ctx && typeof ctx.fenceSync === 'function') {
+        const sync = ctx.fenceSync(ctx.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        ctx.flush();
+        const poll = () => {
+          if (cancelled) {
+            if (sync) ctx.deleteSync(sync);
+            return;
+          }
+          const status = sync ? ctx.getSyncParameter(sync, ctx.SYNC_STATUS) : ctx.SIGNALED;
+          if (status === ctx.UNSIGNALED) {
+            timerId = window.setTimeout(poll, 8);
+          } else {
+            if (sync) ctx.deleteSync(sync);
+            timerId = window.setTimeout(() => {
+              if (!cancelled) {
+                invalidate();
+                scheduleNext();
+              }
+            }, 50);
+          }
+        };
+        timerId = window.setTimeout(poll, 8);
+      } else {
+        timerId = window.setTimeout(() => {
+          if (!cancelled) {
+            invalidate();
+            scheduleNext();
+          }
+        }, 65);
+      }
+    };
+
+    invalidate();
+    scheduleNext();
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timerId);
+    };
+  }, [active, gl, invalidate]);
 
   return null;
 }
@@ -49,6 +120,7 @@ export function LandingSceneController({
   scrollRef,
   deviceTier,
   transmissionEnabled,
+  isSoftwareRenderer,
 }: LandingSceneControllerProps) {
   const { camera, scene } = useThree();
   const keyLightRef = useRef<THREE.DirectionalLight>(null);
@@ -56,38 +128,35 @@ export function LandingSceneController({
 
   const counts = useMemo(() => {
     if (deviceTier === 'mobile') {
-      return { ambient: 380, lensOrbit: 90, fxParticles: 720 };
+      return { ambient: 320, lensOrbit: 80, fxParticles: 600 };
     }
     if (deviceTier === 'tablet') {
-      return { ambient: 680, lensOrbit: 150, fxParticles: 1350 };
+      return { ambient: 560, lensOrbit: 130, fxParticles: 1100 };
     }
-    return { ambient: 1100, lensOrbit: 220, fxParticles: 2400 };
+    return { ambient: 900, lensOrbit: 180, fxParticles: 1800 };
   }, [deviceTier]);
 
   useFrame((state, rawDelta) => {
+    if (!scrollRef.current.isActive) return;
     const delta = Math.min(rawDelta, 0.05);
     const { progress: p, pointerX, pointerY } = scrollRef.current;
     const t = state.clock.elapsedTime;
 
-    // Choreographed camera position across the 6 narrative chapters
-    const targetCamX =
-      Math.sin(p * Math.PI * 2.0) * 0.55 + pointerX * 0.35;
-    const targetCamY =
-      Math.cos(p * Math.PI * 1.5) * 0.25 + pointerY * 0.22;
+    const targetCamX = Math.sin(p * Math.PI * 2.0) * 0.55 + pointerX * 0.35;
+    const targetCamY = Math.cos(p * Math.PI * 1.5) * 0.25 + pointerY * 0.22;
     const baseZ = deviceTier === 'mobile' ? 7.6 : 6.2;
     const targetCamZ =
       p > 0.9
         ? THREE.MathUtils.lerp(baseZ - 0.5, 2.2, (p - 0.9) / 0.1)
         : baseZ + Math.sin(p * Math.PI * 3.0) * 0.55;
 
-    camera.position.x = THREE.MathUtils.damp(camera.position.x, targetCamX, 3.0, delta);
-    camera.position.y = THREE.MathUtils.damp(camera.position.y, targetCamY, 3.0, delta);
-    camera.position.z = THREE.MathUtils.damp(camera.position.z, targetCamZ, 2.8, delta);
+    camera.position.x = THREE.MathUtils.damp(camera.position.x, targetCamX, 4.2, delta);
+    camera.position.y = THREE.MathUtils.damp(camera.position.y, targetCamY, 4.2, delta);
+    camera.position.z = THREE.MathUtils.damp(camera.position.z, targetCamZ, 4.0, delta);
 
     _lookTarget.set(pointerX * 0.15, pointerY * 0.1, 0);
     camera.lookAt(_lookTarget);
 
-    // Smooth cinematic background + fog color transitions
     if (p < 0.2) {
       _bgCurrent.lerpColors(_bgHero, _bgHand, p / 0.2);
     } else if (p < 0.4) {
@@ -107,7 +176,6 @@ export function LandingSceneController({
       scene.fog.color.copy(_bgCurrent);
     }
 
-    // Subtle dynamic lighting choreography
     if (keyLightRef.current) {
       keyLightRef.current.position.x = Math.cos(t * 0.25 + p * 3.0) * 6;
       keyLightRef.current.position.y = 4.5 + Math.sin(p * Math.PI) * 1.5;
@@ -121,9 +189,9 @@ export function LandingSceneController({
     <>
       <color attach="background" args={['#06070B']} />
       <fogExp2 attach="fog" args={['#06070B', 0.045]} />
-      <StudioEnvironment />
+      <StudioEnvironment isSoftwareRenderer={isSoftwareRenderer} />
+      <SoftwareFramePacer active={isSoftwareRenderer} />
 
-      {/* Warm/cool balanced studio lighting rig */}
       <hemisphereLight args={['#B8DCFF', '#0C1020', 0.55]} />
       <directionalLight
         ref={keyLightRef}

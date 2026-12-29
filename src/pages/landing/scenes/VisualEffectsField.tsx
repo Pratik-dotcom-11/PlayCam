@@ -47,8 +47,8 @@ const VERTEX_SHADER = `
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    float baseSize = 18.0 + sin(aSeed * 43.1 + uTime * 2.0) * 6.0;
-    gl_PointSize = clamp((baseSize * uPixelRatio) / max(-mvPosition.z, 1.2), 1.5, 16.0);
+    float baseSize = 16.0 + sin(aSeed * 43.1 + uTime * 2.0) * 4.5;
+    gl_PointSize = clamp((baseSize * uPixelRatio) / max(-mvPosition.z, 1.2), 1.5, 11.0);
 
     vMixColor = fract(aSeed * 1.7 + uMorph * 0.18 + pos.y * 0.12);
     vAlpha = uOpacity * (0.55 + 0.45 * sin(aSeed * 19.0 + uTime * 1.6));
@@ -164,7 +164,7 @@ export function VisualEffectsField({ scrollRef, count }: VisualEffectsFieldProps
         uTime: { value: 0 },
         uMorph: { value: 0 },
         uOpacity: { value: 0 },
-        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 1.5) },
         uColorCyan: { value: new THREE.Color('#22D3EE') },
         uColorViolet: { value: new THREE.Color('#8B5CF6') },
         uColorHighlight: { value: new THREE.Color('#F4F6FA') },

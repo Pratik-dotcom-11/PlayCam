@@ -206,15 +206,16 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
 
     if (gridRef.current) {
       gridRef.current.position.y = -1.6 + flattenToGrid * 1.1;
+      const targetOpacity = visibility * (0.18 + flattenToGrid * 0.52);
       const gMat = gridRef.current.material;
       if (Array.isArray(gMat)) {
-        gMat.forEach((m) => {
-          m.transparent = true;
-          m.opacity = visibility * (0.18 + flattenToGrid * 0.52);
-        });
+        for (let i = 0; i < gMat.length; i++) {
+          if (!gMat[i].transparent) gMat[i].transparent = true;
+          gMat[i].opacity = targetOpacity;
+        }
       } else {
-        gMat.transparent = true;
-        gMat.opacity = visibility * (0.18 + flattenToGrid * 0.52);
+        if (!gMat.transparent) gMat.transparent = true;
+        gMat.opacity = targetOpacity;
       }
     }
   });

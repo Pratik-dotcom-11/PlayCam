@@ -30,7 +30,6 @@
     background-color: var(--color-obsidian);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }

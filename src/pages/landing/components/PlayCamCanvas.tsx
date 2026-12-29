@@ -39,19 +39,35 @@ export default function PlayCamCanvas({
     );
   }
 
+  const maxDpr = capabilities.isSoftwareRenderer
+    ? 1
+    : deviceTier === 'mobile'
+      ? 1.15
+      : deviceTier === 'tablet'
+        ? 1.25
+        : Math.min(capabilities.recommendedPixelRatio, 1.5);
+
+  const frameloop = !isVisible || capabilities.isSoftwareRenderer ? 'demand' : 'always';
+
   return (
     <div
       aria-hidden="true"
       className="fixed inset-0 z-0 pointer-events-none"
     >
       <Canvas
-        dpr={deviceTier === 'mobile' ? [1, 1.5] : [1, capabilities.recommendedPixelRatio]}
-        camera={{ fov: 46, near: 0.1, far: 80, position: [0, 0, deviceTier === 'mobile' ? 7.6 : 6.2] }}
-        frameloop={isVisible ? 'always' : 'demand'}
+        dpr={[1, maxDpr]}
+        camera={{
+          fov: 46,
+          near: 0.1,
+          far: 80,
+          position: [0, 0, deviceTier === 'mobile' ? 7.6 : 6.2],
+        }}
+        frameloop={frameloop}
         gl={{
-          antialias: capabilities.antialias && deviceTier !== 'mobile',
+          antialias: capabilities.antialias && deviceTier === 'desktop',
           powerPreference: 'high-performance',
           alpha: false,
+          stencil: false,
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.08,
         }}
@@ -72,6 +88,7 @@ export default function PlayCamCanvas({
           scrollRef={scrollRef}
           deviceTier={deviceTier}
           transmissionEnabled={capabilities.transmissionEnabled && deviceTier === 'desktop'}
+          isSoftwareRenderer={capabilities.isSoftwareRenderer}
         />
       </Canvas>
     </div>

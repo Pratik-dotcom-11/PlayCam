@@ -54,7 +54,7 @@ export function ChapterOverlays({
             <div className="mx-auto w-full max-w-[1380px]">
               <div
                 data-chapter-card={section.id}
-                className={`flex flex-col max-w-xl rounded-2xl p-6 sm:p-8 pointer-events-auto ${
+                className={`flex flex-col max-w-xl rounded-2xl p-6 sm:p-8 pointer-events-auto will-change-transform ${
                   isHero
                     ? 'bg-gradient-to-r from-[#06070B]/88 via-[#06070B]/70 to-[#06070B]/30 border border-white/[0.06]'
                     : isPortal

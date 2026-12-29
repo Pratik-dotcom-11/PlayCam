@@ -42,10 +42,18 @@ export function LandingPage() {
     if (prefersReducedMotion()) return false;
     return sessionStorage.getItem(INTRO_SEEN_KEY) !== '1';
   });
+  // Defer WebGL mount briefly while the opening intro plays so both run at 60fps
+  const [mountCanvas, setMountCanvas] = useState<boolean>(() => !showIntro);
   const [activeSection, setActiveSection] = useState<LandingSectionId>('hero');
   const [scrolled, setScrolled] = useState(false);
   const [activeFormationIndex, setActiveFormationIndex] = useState(0);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (mountCanvas) return;
+    const timer = window.setTimeout(() => setMountCanvas(true), 1250);
+    return () => window.clearTimeout(timer);
+  }, [mountCanvas]);
 
   const handleIntroComplete = useCallback(() => {
     try {
@@ -53,6 +61,7 @@ export function LandingPage() {
     } catch {
       // Ignore storage quota / privacy mode errors
     }
+    setMountCanvas(true);
     setShowIntro(false);
   }, []);
 
@@ -65,7 +74,6 @@ export function LandingPage() {
     });
   }, []);
 
-  // Track responsive tier & reduced-motion changes
   useEffect(() => {
     const handleResize = () => setDeviceTier(detectDeviceTier());
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -73,7 +81,7 @@ export function LandingPage() {
       setReducedMotion(event.matches);
     };
 
-    window.addEventListener('resize', handleResize);
+    window.addEventListener('resize', handleResize, { passive: true });
     media.addEventListener('change', handleMotionChange);
     return () => {
       window.removeEventListener('resize', handleResize);
@@ -81,7 +89,6 @@ export function LandingPage() {
     };
   }, []);
 
-  // Subtle pointer parallax for 3D scene depth
   useEffect(() => {
     if (reducedMotion || deviceTier === 'mobile') return;
     const handlePointerMove = (event: PointerEvent) => {
@@ -92,7 +99,6 @@ export function LandingPage() {
     return () => window.removeEventListener('pointermove', handlePointerMove);
   }, [reducedMotion, deviceTier]);
 
-  // GSAP ScrollTrigger master choreography driving the continuous 3D world + reverse scroll
   useEffect(() => {
     const trackEl = trackRef.current;
     if (!trackEl) return;
@@ -102,7 +108,8 @@ export function LandingPage() {
         trigger: trackEl,
         start: 'top top',
         end: 'bottom bottom',
-        scrub: reducedMotion ? false : 0.65,
+        // Zero scrub lag here: Three.js damp() performs silky single-stage interpolation
+        scrub: true,
         onUpdate: (self) => {
           const p = self.progress;
           scrollRef.current.progress = p;
@@ -111,7 +118,9 @@ export function LandingPage() {
             progressBarRef.current.style.transform = `scaleX(${p})`;
           }
 
-          setScrolled(p > 0.015);
+          const isScrolled = p > 0.015;
+          setScrolled((prev) => (prev === isScrolled ? prev : isScrolled));
+
           const nextSection = getActiveSectionId(p);
           setActiveSection((prev) => (prev === nextSection ? prev : nextSection));
 
@@ -126,23 +135,23 @@ export function LandingPage() {
         },
       });
 
-      // Subtle scrubbed physical translation on narrative cards for layered depth
       if (!reducedMotion) {
         const cards = trackEl.querySelectorAll<HTMLElement>('[data-chapter-card]');
         cards.forEach((card) => {
           if (card.dataset.chapterCard === 'hero') return;
           gsap.fromTo(
             card,
-            { y: 28, opacity: 0.5 },
+            { y: 24, opacity: 0.55 },
             {
               y: 0,
               opacity: 1,
-              ease: 'power2.out',
+              ease: 'none',
+              force3D: true,
               scrollTrigger: {
                 trigger: card.closest('section'),
                 start: 'top 86%',
-                end: 'center 55%',
-                scrub: 0.45,
+                end: 'center 58%',
+                scrub: true,
               },
             },
           );
@@ -165,35 +174,39 @@ export function LandingPage() {
         onNavigate={handleNavigate}
       />
 
-      {/* Minimal top scroll progress hairline */}
       <div
         aria-hidden="true"
         className="fixed top-16 left-0 right-0 h-[1.5px] z-40 pointer-events-none bg-transparent"
       >
         <div
           ref={progressBarRef}
-          className="h-full w-full bg-gradient-to-r from-[#22D3EE] to-[#8B5CF6] origin-left"
+          className="h-full w-full bg-gradient-to-r from-[#22D3EE] to-[#8B5CF6] origin-left will-change-transform"
           style={{ transform: 'scaleX(0)' }}
         />
       </div>
 
-      {/* Continuous pinned WebGL 3D environment */}
-      <Suspense
-        fallback={
-          <div
-            aria-hidden="true"
-            className="fixed inset-0 z-0 bg-[#06070B] playcam-ambient-field"
+      {mountCanvas ? (
+        <Suspense
+          fallback={
+            <div
+              aria-hidden="true"
+              className="fixed inset-0 z-0 bg-[#06070B] playcam-ambient-field"
+            />
+          }
+        >
+          <PlayCamCanvas
+            scrollRef={scrollRef}
+            deviceTier={deviceTier}
+            reducedMotion={reducedMotion}
           />
-        }
-      >
-        <PlayCamCanvas
-          scrollRef={scrollRef}
-          deviceTier={deviceTier}
-          reducedMotion={reducedMotion}
+        </Suspense>
+      ) : (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-0 bg-[#06070B] playcam-ambient-field"
         />
-      </Suspense>
+      )}
 
-      {/* Scroll narrative driving GSAP ScrollTrigger */}
       <main ref={trackRef} className="relative z-10">
         <ChapterOverlays
           activeFormationIndex={activeFormationIndex}
