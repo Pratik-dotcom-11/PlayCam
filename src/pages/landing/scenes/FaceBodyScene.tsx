@@ -464,6 +464,10 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
     materials.headHolo.uniforms.uOpacity.value = Math.max(headAlpha, bodyAlpha * 0.88);
     materials.faceLinesMat.opacity = headAlpha * 0.72;
     materials.facePtsMat.uniforms.uOpacity.value = headAlpha * 0.96;
+    const liveDpr = state.gl.getPixelRatio();
+    if (materials.facePtsMat.uniforms.uPixelRatio.value !== liveDpr) {
+      materials.facePtsMat.uniforms.uPixelRatio.value = liveDpr;
+    }
     materials.outerHaloMat.opacity = headAlpha * 0.86;
     materials.innerHaloMat.opacity = headAlpha * 0.46;
 

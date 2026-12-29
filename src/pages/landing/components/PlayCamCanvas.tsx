@@ -97,6 +97,8 @@ export default function PlayCamCanvas({
         <LandingSceneController
           scrollRef={scrollRef}
           deviceTier={deviceTier}
+          qualityTier={capabilities.qualityTier}
+          maxDpr={maxDpr}
           transmissionEnabled={capabilities.transmissionEnabled && deviceTier === 'desktop'}
           isSoftwareRenderer={capabilities.isSoftwareRenderer}
         />

@@ -411,7 +411,7 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
 
       // Joint node core
       const jointReady = smoothRange(assemble, i * 0.02, Math.min(1, i * 0.02 + 0.45));
-      const isTip = HAND_FINGERTIP_INDICES.includes(i);
+      const isTip = i === 4 || i === 8 || i === 12 || i === 16 || i === 20;
       const pulse = isTip ? 0.94 + Math.sin(t * 3.1 + i * 0.6) * 0.14 : 1.0;
       const r = HAND_JOINT_RADII[i] * (0.35 + jointReady * 0.65) * pulse;
 

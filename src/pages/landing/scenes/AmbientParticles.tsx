@@ -161,6 +161,10 @@ export function AmbientParticles({ scrollRef, count }: AmbientParticlesProps) {
 
     material.uniforms.uTime.value = t;
     material.uniforms.uScroll.value = p;
+    const liveDpr = state.gl.getPixelRatio();
+    if (material.uniforms.uPixelRatio.value !== liveDpr) {
+      material.uniforms.uPixelRatio.value = liveDpr;
+    }
     pts.rotation.y = THREE.MathUtils.damp(
       pts.rotation.y,
       t * 0.018 + p * 0.95 + scrollRef.current.pointerX * 0.06,

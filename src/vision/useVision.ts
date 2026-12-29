@@ -238,10 +238,59 @@ export function useVision({
         });
       }
 
-      if (nowMs - lastStatusPush >= 160) {
+      if (nowMs - lastStatusPush >= 200) {
         lastStatusPush = nowMs;
-        setStatus(engine.getStatus(opts.activeTasks.length > 0 ? latestFrameRef.current : null));
-        setGestureSnapshot(gestures);
+        const nextStatus = engine.getStatus(
+          opts.activeTasks.length > 0 ? latestFrameRef.current : null,
+        );
+        setStatus((prev) => {
+          const sameModels =
+            prev.modelStates.hand === nextStatus.modelStates.hand &&
+            prev.modelStates.face === nextStatus.modelStates.face &&
+            prev.modelStates.pose === nextStatus.modelStates.pose;
+          const sameCounts =
+            prev.handsDetected === nextStatus.handsDetected &&
+            prev.facesDetected === nextStatus.facesDetected &&
+            prev.posesDetected === nextStatus.posesDetected;
+          const sameMeta =
+            prev.delegateUsed === nextStatus.delegateUsed &&
+            prev.trackingLost === nextStatus.trackingLost &&
+            prev.errorMessage === nextStatus.errorMessage;
+          const sameMs =
+            prev.inferenceMs === nextStatus.inferenceMs ||
+            (prev.inferenceMs !== null &&
+              nextStatus.inferenceMs !== null &&
+              Math.abs(prev.inferenceMs - nextStatus.inferenceMs) < 3);
+          const sameHead =
+            prev.headOrientation === nextStatus.headOrientation ||
+            (prev.headOrientation !== null &&
+              nextStatus.headOrientation !== null &&
+              Math.abs(prev.headOrientation.yaw - nextStatus.headOrientation.yaw) < 2 &&
+              Math.abs(prev.headOrientation.pitch - nextStatus.headOrientation.pitch) < 2 &&
+              Math.abs(prev.headOrientation.roll - nextStatus.headOrientation.roll) < 2);
+          return sameModels && sameCounts && sameMeta && sameMs && sameHead ? prev : nextStatus;
+        });
+
+        setGestureSnapshot((prev) => {
+          if (!prev && !gestures) return prev;
+          if (
+            prev &&
+            gestures &&
+            prev.primaryGesture === null &&
+            gestures.primaryGesture === null &&
+            !prev.isPinching &&
+            !gestures.isPinching &&
+            prev.activeEvents.length === 0 &&
+            gestures.activeEvents.length === 0 &&
+            prev.hands.length === 0 &&
+            gestures.hands.length === 0 &&
+            prev.arms.confidence === 0 &&
+            gestures.arms.confidence === 0
+          ) {
+            return prev;
+          }
+          return gestures;
+        });
       }
     };
 

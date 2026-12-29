@@ -403,6 +403,10 @@ export function VisualEffectsField({ scrollRef, count }: VisualEffectsFieldProps
     material.uniforms.uTime.value = t;
     material.uniforms.uMorph.value = mVal;
     material.uniforms.uOpacity.value = visibility * 0.96;
+    const liveDpr = state.gl.getPixelRatio();
+    if (material.uniforms.uPixelRatio.value !== liveDpr) {
+      material.uniforms.uPixelRatio.value = liveDpr;
+    }
 
     // Backlit volumetric core halo shifts hue across the 6 continuous stages
     auraMat.uniforms.uTime.value = t;

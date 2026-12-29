@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
+import type { RenderQualityTier } from '../../../core/types';
 import type { DeviceTier, ScrollState } from '../types';
 import { AmbientParticles } from './AmbientParticles';
 import { FaceBodyScene } from './FaceBodyScene';
@@ -15,6 +16,8 @@ import { VisualEffectsField } from './VisualEffectsField';
 interface LandingSceneControllerProps {
   readonly scrollRef: MutableRefObject<ScrollState>;
   readonly deviceTier: DeviceTier;
+  readonly qualityTier: RenderQualityTier;
+  readonly maxDpr: number;
   readonly transmissionEnabled: boolean;
   readonly isSoftwareRenderer: boolean;
 }
@@ -181,29 +184,66 @@ function SoftwareFramePacer({ active }: { readonly active: boolean }) {
 export function LandingSceneController({
   scrollRef,
   deviceTier,
+  qualityTier,
+  maxDpr,
   transmissionEnabled,
   isSoftwareRenderer,
 }: LandingSceneControllerProps) {
-  const { camera, scene } = useThree();
+  const { camera, scene, gl } = useThree();
   const keyLightRef = useRef<THREE.DirectionalLight>(null);
   const rimLightRef = useRef<THREE.PointLight>(null);
   const chromaLightRef = useRef<THREE.PointLight>(null);
   const accentLightRef = useRef<THREE.PointLight>(null);
   const prevProgressRef = useRef(0);
   const camRollRef = useRef(0);
+  const frameEmaRef = useRef(16.6);
+  const slowStreakRef = useRef(0);
+  const fastStreakRef = useRef(0);
+  const activeDprRef = useRef(maxDpr);
+
+  useEffect(() => {
+    activeDprRef.current = maxDpr;
+  }, [maxDpr]);
 
   const counts = useMemo(() => {
-    if (deviceTier === 'mobile') {
+    if (deviceTier === 'mobile' || qualityTier === 'compatible') {
       return { ambient: 340, lensOrbit: 85, fxParticles: 1300 };
     }
-    if (deviceTier === 'tablet') {
+    if (deviceTier === 'tablet' || qualityTier === 'balanced') {
       return { ambient: 600, lensOrbit: 135, fxParticles: 2400 };
     }
     return { ambient: 980, lensOrbit: 190, fxParticles: 4000 };
-  }, [deviceTier]);
+  }, [deviceTier, qualityTier]);
 
   useFrame((state, rawDelta) => {
     if (!scrollRef.current.isActive) return;
+
+    // Adaptive dynamic DPR scaler for real hardware GPUs (zero React re-renders)
+    if (!isSoftwareRenderer && rawDelta > 0 && rawDelta < 0.25) {
+      const ms = rawDelta * 1000;
+      frameEmaRef.current = frameEmaRef.current * 0.92 + ms * 0.08;
+      if (frameEmaRef.current > 42) {
+        slowStreakRef.current += rawDelta;
+        fastStreakRef.current = 0;
+        if (slowStreakRef.current > 1.5 && activeDprRef.current > 0.85) {
+          activeDprRef.current = Math.max(0.85, Number((activeDprRef.current - 0.15).toFixed(2)));
+          gl.setPixelRatio(activeDprRef.current);
+          slowStreakRef.current = 0;
+        }
+      } else if (frameEmaRef.current < 20) {
+        fastStreakRef.current += rawDelta;
+        slowStreakRef.current = 0;
+        if (fastStreakRef.current > 2.8 && activeDprRef.current < maxDpr) {
+          activeDprRef.current = Math.min(maxDpr, Number((activeDprRef.current + 0.1).toFixed(2)));
+          gl.setPixelRatio(activeDprRef.current);
+          fastStreakRef.current = 0;
+        }
+      } else {
+        slowStreakRef.current = 0;
+        fastStreakRef.current = 0;
+      }
+    }
+
     const delta = Math.min(rawDelta, 0.05);
     const { progress: p, pointerX, pointerY } = scrollRef.current;
     const t = state.clock.elapsedTime;

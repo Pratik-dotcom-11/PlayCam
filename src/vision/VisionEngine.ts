@@ -23,6 +23,8 @@ export class VisionEngine {
   private isInferring = false;
   private lastTimestampMs = -1;
   private lastVideoTime = -1;
+  private lastInferenceAtMs = -1;
+  private inferenceEmaMs = 10;
   private configuredConfidence: number;
   private activeError: string | null = null;
 
@@ -120,6 +122,14 @@ export class VisionEngine {
    */
   public resetVideoClock(): void {
     this.lastVideoTime = -1;
+    this.lastInferenceAtMs = -1;
+  }
+
+  private getMinInferenceIntervalMs(activeTaskCount: number): number {
+    // Keep effect rendering smooth at 60fps while adapting tracking cadence to device speed
+    if (this.inferenceEmaMs >= 28 || activeTaskCount >= 3) return 75;
+    if (this.inferenceEmaMs >= 16 || activeTaskCount === 2) return 50;
+    return 33;
   }
 
   public setSmoothing(alpha: number): void {
@@ -142,10 +152,16 @@ export class VisionEngine {
     if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) return null;
     if (video.currentTime === this.lastVideoTime) return null;
 
+    const minInterval = this.getMinInferenceIntervalMs(activeTasks.length);
+    if (this.lastInferenceAtMs >= 0 && nowMs - this.lastInferenceAtMs < minInterval) {
+      return null;
+    }
+
     // MediaPipe VIDEO mode requires strictly monotonically increasing timestamps
     const timestampMs = nowMs > this.lastTimestampMs ? nowMs : this.lastTimestampMs + 1;
     this.lastTimestampMs = timestampMs;
     this.lastVideoTime = video.currentTime;
+    this.lastInferenceAtMs = nowMs;
     this.isInferring = true;
 
     const start = performance.now();
@@ -163,6 +179,9 @@ export class VisionEngine {
           ? this.poseTracker.detect(video, timestampMs)
           : [];
 
+      const inferenceMs = performance.now() - start;
+      this.inferenceEmaMs = this.inferenceEmaMs * 0.78 + inferenceMs * 0.22;
+
       this.activeError = null;
       return {
         timestampMs,
@@ -174,7 +193,7 @@ export class VisionEngine {
         segmentationMaskCanvas: activeTasks.includes('pose')
           ? this.poseTracker.getSegmentationMaskCanvas()
           : null,
-        inferenceMs: performance.now() - start,
+        inferenceMs,
       };
     } catch (err) {
       this.activeError = formatAppError(err);
@@ -191,6 +210,8 @@ export class VisionEngine {
     this.isInferring = false;
     this.lastTimestampMs = -1;
     this.lastVideoTime = -1;
+    this.lastInferenceAtMs = -1;
+    this.inferenceEmaMs = 10;
     this.activeError = null;
   }
 }

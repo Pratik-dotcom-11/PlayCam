@@ -394,6 +394,10 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
       materials.trailMat.uniforms.uTime.value = t;
       materials.trailMat.uniforms.uPinch.value = pinch;
       materials.trailMat.uniforms.uOpacity.value = visibility * (0.72 + pinch * 0.25);
+      const liveDpr = state.gl.getPixelRatio();
+      if (materials.trailMat.uniforms.uPixelRatio.value !== liveDpr) {
+        materials.trailMat.uniforms.uPixelRatio.value = liveDpr;
+      }
     }
 
     // Dual depth-staggered expanding energy shockwaves

@@ -173,6 +173,7 @@ export function CameraStage({
   onToggleRecording,
 }: CameraStageProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const fsNoticeTimerRef = useRef<number | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fsNotice, setFsNotice] = useState<string | null>(null);
 
@@ -182,7 +183,13 @@ export function CameraStage({
       setFsNotice(null);
     };
     document.addEventListener('fullscreenchange', handleFsChange);
-    return () => document.removeEventListener('fullscreenchange', handleFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      if (fsNoticeTimerRef.current !== null) {
+        window.clearTimeout(fsNoticeTimerRef.current);
+        fsNoticeTimerRef.current = null;
+      }
+    };
   }, []);
 
   const toggleFullscreen = async () => {
@@ -197,7 +204,13 @@ export function CameraStage({
       }
     } catch {
       setFsNotice('Fullscreen is blocked by this browser or frame.');
-      window.setTimeout(() => setFsNotice(null), 3500);
+      if (fsNoticeTimerRef.current !== null) {
+        window.clearTimeout(fsNoticeTimerRef.current);
+      }
+      fsNoticeTimerRef.current = window.setTimeout(() => {
+        fsNoticeTimerRef.current = null;
+        setFsNotice(null);
+      }, 3500);
     }
   };
 

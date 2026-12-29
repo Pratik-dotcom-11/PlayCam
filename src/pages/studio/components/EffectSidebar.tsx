@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { memo } from 'react';
 import { STUDIO_CATEGORIES, STUDIO_EFFECTS } from '../catalog';
 import type { StudioEffectCategoryId, StudioEffectItem } from '../types';
 
@@ -115,7 +116,7 @@ function SidebarContent({
   );
 }
 
-export function EffectSidebar(props: EffectSidebarProps) {
+function EffectSidebarInner(props: EffectSidebarProps) {
   return (
     <>
       {/* Desktop persistent left sidebar */}
@@ -175,3 +176,5 @@ export function EffectSidebar(props: EffectSidebarProps) {
     </>
   );
 }
+
+export const EffectSidebar = memo(EffectSidebarInner);
