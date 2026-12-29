@@ -4,209 +4,632 @@ import * as THREE from 'three';
 import { smoothRange } from '../sections';
 import type { ScrollState } from '../types';
 import {
+  createAnatomicalBoneGeometry,
+  createCoordLabelResource,
+  createHoloLimbEnvelopeGeometry,
+  createHologramShellMaterial,
+  createLandmarkReticleTexture,
+  createWristDialTexture,
+} from './handTrackingAssets';
+import {
+  HAND_AUX_TRACKING_LINES,
   HAND_BONE_CONNECTIONS,
+  HAND_BONE_RADII,
+  HAND_FINGERTIP_INDICES,
+  HAND_JOINT_RADII,
+  HAND_PALM_TRIANGLES,
+  HAND_READOUT_SPECS,
   HAND_SCATTER_OFFSETS,
   OPEN_HAND_LANDMARKS,
+  PEACE_HAND_LANDMARKS,
+  PINCH_HAND_LANDMARKS,
+  POINT_HAND_LANDMARKS,
+  RELAXED_HAND_LANDMARKS,
+  type Vec3Tuple,
 } from './sharedHandPose';
 
 interface HandTrackingSceneProps {
   readonly scrollRef: MutableRefObject<ScrollState>;
 }
 
-const _tempMatrix = new THREE.Matrix4();
-const _tempPos = new THREE.Vector3();
-const _tempScale = new THREE.Vector3();
-const _tempQuat = new THREE.Quaternion();
+const GRID_Y = -1.78;
+const _upAxis = new THREE.Vector3(0, 1, 0);
+const _mat4 = new THREE.Matrix4();
+const _pos = new THREE.Vector3();
+const _mid = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+const _scale = new THREE.Vector3();
+const _quat = new THREE.Quaternion();
+const _normal = new THREE.Vector3();
+const _edgeA = new THREE.Vector3();
+const _edgeB = new THREE.Vector3();
+const _euler = new THREE.Euler();
+const _cCoreTip = new THREE.Color('#E0F2FE');
+const _cCoreJoint = new THREE.Color('#38BDF8');
+const _cCoreWrist = new THREE.Color('#A78BFA');
+const _cScratch = new THREE.Color();
+
+function samplePoseSequence(
+  poseT: number,
+  index: number,
+  out: THREE.Vector3,
+): void {
+  // 0.0 -> 0.25: Open -> Relaxed
+  // 0.25 -> 0.50: Relaxed -> Pinch
+  // 0.50 -> 0.75: Pinch -> Point
+  // 0.75 -> 1.00: Point -> Peace
+  let fromPose: readonly Vec3Tuple[];
+  let toPose: readonly Vec3Tuple[];
+  let localT: number;
+
+  if (poseT < 0.25) {
+    fromPose = OPEN_HAND_LANDMARKS;
+    toPose = RELAXED_HAND_LANDMARKS;
+    localT = smoothRange(poseT, 0.0, 0.25);
+  } else if (poseT < 0.5) {
+    fromPose = RELAXED_HAND_LANDMARKS;
+    toPose = PINCH_HAND_LANDMARKS;
+    localT = smoothRange(poseT, 0.25, 0.5);
+  } else if (poseT < 0.75) {
+    fromPose = PINCH_HAND_LANDMARKS;
+    toPose = POINT_HAND_LANDMARKS;
+    localT = smoothRange(poseT, 0.5, 0.75);
+  } else {
+    fromPose = POINT_HAND_LANDMARKS;
+    toPose = PEACE_HAND_LANDMARKS;
+    localT = smoothRange(poseT, 0.75, 1.0);
+  }
+
+  const a = fromPose[index];
+  const b = toPose[index];
+  out.set(
+    THREE.MathUtils.lerp(a[0], b[0], localT),
+    THREE.MathUtils.lerp(a[1], b[1], localT),
+    THREE.MathUtils.lerp(a[2], b[2], localT),
+  );
+}
 
 export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
   const rootRef = useRef<THREE.Group>(null);
-  const jointMeshRef = useRef<THREE.InstancedMesh>(null);
-  const lineSegmentsRef = useRef<THREE.LineSegments>(null);
-  const ringARef = useRef<THREE.Mesh>(null);
-  const ringBRef = useRef<THREE.Mesh>(null);
+  const bonesMeshRef = useRef<THREE.InstancedMesh>(null);
+  const envelopeMeshRef = useRef<THREE.InstancedMesh>(null);
+  const jointsMeshRef = useRef<THREE.InstancedMesh>(null);
+  const jointHaloMeshRef = useRef<THREE.InstancedMesh>(null);
+  const dropDotsRef = useRef<THREE.InstancedMesh>(null);
+  const wristDialRef = useRef<THREE.Mesh>(null);
+  const wristCuffRef = useRef<THREE.Mesh>(null);
   const gridRef = useRef<THREE.GridHelper>(null);
+  const reticleRefs = useRef<Array<THREE.Sprite | null>>([]);
+  const coordSpriteRefs = useRef<Array<THREE.Sprite | null>>([]);
+  const lastReadoutUpdateRef = useRef(0);
 
-  const jointGeo = useMemo(() => new THREE.SphereGeometry(0.082, 18, 18), []);
-  const jointMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: '#67E8F9',
-        emissive: '#22D3EE',
-        emissiveIntensity: 1.5,
-        roughness: 0.15,
-        metalness: 0.1,
-        transparent: true,
-        opacity: 0,
-        toneMapped: false,
-      }),
-    [],
-  );
-
-  const lineGeo = useMemo(() => {
-    const geo = new THREE.BufferGeometry();
-    const positions = new Float32Array(HAND_BONE_CONNECTIONS.length * 2 * 3);
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    return geo;
-  }, []);
-
-  const lineMat = useMemo(
-    () =>
-      new THREE.LineBasicMaterial({
-        color: '#8B5CF6',
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-      }),
-    [],
-  );
-
-  const ringGeo = useMemo(() => new THREE.TorusGeometry(2.1, 0.015, 12, 96), []);
-  const ringAMat = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: '#22D3EE',
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    [],
-  );
-  const ringBMat = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: '#8B5CF6',
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    [],
-  );
-
-  // Per-joint current interpolated positions cached without GC
+  // Per-joint working buffers (zero per-frame allocations)
   const workingJoints = useMemo(
     () => OPEN_HAND_LANDMARKS.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
     [],
   );
+  const poseScratch = useMemo(() => new THREE.Vector3(), []);
 
+  // Textures & dynamic floating coordinate readouts
+  const textures = useMemo(() => {
+    const reticle = createLandmarkReticleTexture();
+    const wristDial = createWristDialTexture();
+    const readouts = HAND_READOUT_SPECS.map((spec) =>
+      createCoordLabelResource(spec.code, spec.label),
+    );
+    return { reticle, wristDial, readouts };
+  }, []);
+
+  // Shared procedural geometries
+  const geometries = useMemo(() => {
+    const bone = createAnatomicalBoneGeometry();
+    const envelope = createHoloLimbEnvelopeGeometry();
+    const joint = new THREE.SphereGeometry(1, 20, 18);
+    const jointHalo = new THREE.TorusGeometry(1.65, 0.14, 10, 28);
+    const dropDot = new THREE.CircleGeometry(0.055, 20);
+    dropDot.rotateX(-Math.PI / 2);
+
+    const wristDialPlane = new THREE.PlaneGeometry(1.9, 1.9);
+    wristDialPlane.rotateX(-Math.PI / 2);
+
+    const wristCuff = new THREE.CylinderGeometry(0.5, 0.42, 0.42, 32, 1, true);
+
+    // Dynamic sculpted translucent palm plate (front + back faces)
+    const palmGeo = new THREE.BufferGeometry();
+    const palmVerts = new Float32Array(HAND_PALM_TRIANGLES.length * 2 * 3 * 3);
+    palmGeo.setAttribute('position', new THREE.BufferAttribute(palmVerts, 3));
+    palmGeo.computeVertexNormals();
+
+    // Fine internal skeletal + auxiliary palmar tracking lines
+    const allLines = [...HAND_BONE_CONNECTIONS, ...HAND_AUX_TRACKING_LINES];
+    const trackLinesGeo = new THREE.BufferGeometry();
+    trackLinesGeo.setAttribute(
+      'position',
+      new THREE.BufferAttribute(new Float32Array(allLines.length * 2 * 3), 3),
+    );
+
+    // Pinch measurement vector line connecting thumb tip (4) <-> index tip (8)
+    const pinchLineGeo = new THREE.BufferGeometry();
+    pinchLineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+
+    // Vertical spatial drop-lines from 5 fingertips down to reference grid
+    const dropLinesGeo = new THREE.BufferGeometry();
+    dropLinesGeo.setAttribute(
+      'position',
+      new THREE.BufferAttribute(new Float32Array(HAND_FINGERTIP_INDICES.length * 2 * 3), 3),
+    );
+
+    // Leader lines tethering the 5 floating coordinate cards to their landmarks
+    const leaderLinesGeo = new THREE.BufferGeometry();
+    leaderLinesGeo.setAttribute(
+      'position',
+      new THREE.BufferAttribute(new Float32Array(HAND_READOUT_SPECS.length * 2 * 3), 3),
+    );
+
+    return {
+      bone,
+      envelope,
+      joint,
+      jointHalo,
+      dropDot,
+      wristDialPlane,
+      wristCuff,
+      palmGeo,
+      trackLinesGeo,
+      pinchLineGeo,
+      dropLinesGeo,
+      leaderLinesGeo,
+      allLines,
+    };
+  }, []);
+
+  // Materials
+  const materials = useMemo(() => {
+    const hologramShell = createHologramShellMaterial();
+
+    const boneMat = new THREE.MeshPhysicalMaterial({
+      color: '#BAE6FD',
+      emissive: '#38BDF8',
+      emissiveIntensity: 0.48,
+      metalness: 0.72,
+      roughness: 0.24,
+      transparent: true,
+      opacity: 0,
+      envMapIntensity: 1.5,
+    });
+
+    const jointMat = new THREE.MeshStandardMaterial({
+      color: '#FFFFFF',
+      emissive: '#38BDF8',
+      emissiveIntensity: 1.15,
+      roughness: 0.16,
+      metalness: 0.18,
+      transparent: true,
+      opacity: 0,
+    });
+
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: '#7DD3FC',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const dropDotMat = new THREE.MeshBasicMaterial({
+      color: '#7DD3FC',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
+    const trackLineMat = new THREE.LineBasicMaterial({
+      color: '#818CF8',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+    });
+
+    const pinchLineMat = new THREE.LineBasicMaterial({
+      color: '#67E8F9',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+    });
+
+    const dropLineMat = new THREE.LineBasicMaterial({
+      color: '#38BDF8',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+    });
+
+    const leaderLineMat = new THREE.LineBasicMaterial({
+      color: '#7DD3FC',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+    });
+
+    const wristDialMat = new THREE.MeshBasicMaterial({
+      map: textures.wristDial,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
+    const reticleMat = new THREE.SpriteMaterial({
+      map: textures.reticle,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const coordMats = textures.readouts.map(
+      (r) =>
+        new THREE.SpriteMaterial({
+          map: r.texture,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+        }),
+    );
+
+    return {
+      hologramShell,
+      boneMat,
+      jointMat,
+      haloMat,
+      dropDotMat,
+      trackLineMat,
+      pinchLineMat,
+      dropLineMat,
+      leaderLineMat,
+      wristDialMat,
+      reticleMat,
+      coordMats,
+    };
+  }, [textures]);
+
+  // Set per-landmark color accents once (white-ice fingertips, cyan joints, violet wrist)
+  useEffect(() => {
+    const inst = jointsMeshRef.current;
+    if (!inst) return;
+    for (let i = 0; i < OPEN_HAND_LANDMARKS.length; i++) {
+      if (i === 0) _cScratch.copy(_cCoreWrist);
+      else if (HAND_FINGERTIP_INDICES.includes(i)) _cScratch.copy(_cCoreTip);
+      else _cScratch.copy(_cCoreJoint);
+      inst.setColorAt(i, _cScratch);
+    }
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+  }, []);
+
+  // Resource cleanup on unmount
   useEffect(() => {
     return () => {
-      jointGeo.dispose();
-      jointMat.dispose();
-      lineGeo.dispose();
-      lineMat.dispose();
-      ringGeo.dispose();
-      ringAMat.dispose();
-      ringBMat.dispose();
+      textures.reticle.dispose();
+      textures.wristDial.dispose();
+      textures.readouts.forEach((r) => r.texture.dispose());
+      geometries.bone.dispose();
+      geometries.envelope.dispose();
+      geometries.joint.dispose();
+      geometries.jointHalo.dispose();
+      geometries.dropDot.dispose();
+      geometries.wristDialPlane.dispose();
+      geometries.wristCuff.dispose();
+      geometries.palmGeo.dispose();
+      geometries.trackLinesGeo.dispose();
+      geometries.pinchLineGeo.dispose();
+      geometries.dropLinesGeo.dispose();
+      geometries.leaderLinesGeo.dispose();
+      materials.hologramShell.dispose();
+      materials.boneMat.dispose();
+      materials.jointMat.dispose();
+      materials.haloMat.dispose();
+      materials.dropDotMat.dispose();
+      materials.trackLineMat.dispose();
+      materials.pinchLineMat.dispose();
+      materials.dropLineMat.dispose();
+      materials.leaderLineMat.dispose();
+      materials.wristDialMat.dispose();
+      materials.reticleMat.dispose();
+      materials.coordMats.forEach((m) => m.dispose());
     };
-  }, [jointGeo, jointMat, lineGeo, lineMat, ringGeo, ringAMat, ringBMat]);
+  }, [textures, geometries, materials]);
 
   useFrame((state, rawDelta) => {
     const root = rootRef.current;
-    const jointMesh = jointMeshRef.current;
-    if (!root || !jointMesh) return;
+    const bonesMesh = bonesMeshRef.current;
+    const envMesh = envelopeMeshRef.current;
+    const jointsMesh = jointsMeshRef.current;
+    const haloMesh = jointHaloMeshRef.current;
+    const dropDotsMesh = dropDotsRef.current;
+    if (!root || !bonesMesh || !envMesh || !jointsMesh || !haloMesh || !dropDotsMesh) return;
 
     const delta = Math.min(rawDelta, 0.05);
     const p = scrollRef.current.progress;
     const t = state.clock.elapsedTime;
 
-    const enter = smoothRange(p, 0.14, 0.22);
-    const exit = 1 - smoothRange(p, 0.33, 0.4);
+    const enter = smoothRange(p, 0.145, 0.21);
+    const exit = 1 - smoothRange(p, 0.34, 0.405);
     const visibility = enter * exit;
     root.visible = visibility > 0.01;
     if (!root.visible) return;
 
-    const assemble = smoothRange(p, 0.15, 0.25);
-    const flattenToGrid = smoothRange(p, 0.29, 0.37);
+    const assemble = smoothRange(p, 0.15, 0.225);
+    // Smoothly articulate through Open -> Relaxed -> Pinch -> Point -> Peace as user scrolls
+    const poseProgress = smoothRange(p, 0.195, 0.345);
+    const unfoldExit = smoothRange(p, 0.34, 0.4);
 
-    const isNarrow = state.viewport.width < 6.5;
-    const targetX = isNarrow ? 0 : THREE.MathUtils.lerp(1.55, 0.4, flattenToGrid);
-    const targetY = isNarrow ? 0.5 : 0.1;
+    const isNarrow = state.viewport.width < 6.8;
+    const targetX = isNarrow ? 0 : THREE.MathUtils.lerp(1.62, 1.15, poseProgress);
+    const targetY = isNarrow ? 0.52 : 0.12;
+    const targetZ = THREE.MathUtils.lerp(-0.25, 0.65, smoothRange(p, 0.18, 0.34));
 
     root.position.x = THREE.MathUtils.damp(root.position.x, targetX, 3.2, delta);
-    root.position.y = THREE.MathUtils.damp(root.position.y, targetY + Math.sin(t * 0.9) * 0.06, 3.2, delta);
-    root.rotation.y = THREE.MathUtils.damp(
-      root.rotation.y,
-      -0.3 + (p - 0.24) * 4.5 + scrollRef.current.pointerX * 0.24,
-      2.6,
+    root.position.y = THREE.MathUtils.damp(
+      root.position.y,
+      targetY + Math.sin(t * 0.85) * 0.055,
+      3.2,
       delta,
     );
-    root.rotation.x = THREE.MathUtils.damp(
-      root.rotation.x,
-      0.12 + flattenToGrid * 0.92 + scrollRef.current.pointerY * 0.12,
-      2.6,
-      delta,
-    );
-    root.scale.setScalar(isNarrow ? 0.78 : 1.08);
+    root.position.z = THREE.MathUtils.damp(root.position.z, targetZ, 3.0, delta);
 
-    // Update all 21 joints: emerge from scatter → assemble hand → flatten to grid
+    // Subtle heroic turntable orbit synchronized to scroll + gentle pointer tilt
+    const yawTarget =
+      -0.36 + Math.sin(poseProgress * Math.PI * 1.45) * 0.68 + scrollRef.current.pointerX * 0.22;
+    const pitchTarget = 0.08 + Math.cos(t * 0.42) * 0.05 + scrollRef.current.pointerY * 0.14;
+    root.rotation.y = THREE.MathUtils.damp(root.rotation.y, yawTarget, 2.8, delta);
+    root.rotation.x = THREE.MathUtils.damp(root.rotation.x, pitchTarget, 2.8, delta);
+    root.rotation.z = THREE.MathUtils.damp(
+      root.rotation.z,
+      Math.sin(t * 0.34) * 0.04,
+      2.6,
+      delta,
+    );
+    root.scale.setScalar(isNarrow ? 0.72 : 1.08);
+
+    // 1) Compute all 21 interpolated + breathing landmarks
     for (let i = 0; i < OPEN_HAND_LANDMARKS.length; i++) {
-      const target = OPEN_HAND_LANDMARKS[i];
+      samplePoseSequence(poseProgress, i, poseScratch);
       const scatter = HAND_SCATTER_OFFSETS[i];
 
-      const gx = ((i % 5) - 2) * 0.95;
-      const gz = (Math.floor(i / 5) - 2) * 0.85;
+      // Subtle living micro-articulation on fingers (wrist remains anchored)
+      const isFinger = i > 0;
+      const breathCurl = isFinger ? Math.sin(t * 1.45 + i * 0.38) * 0.018 : 0;
 
-      const x0 = THREE.MathUtils.lerp(scatter[0], target[0], assemble);
-      const y0 = THREE.MathUtils.lerp(scatter[1], target[1], assemble);
-      const z0 = THREE.MathUtils.lerp(scatter[2], target[2], assemble);
-
-      const x = THREE.MathUtils.lerp(x0, gx, flattenToGrid);
-      const y = THREE.MathUtils.lerp(y0, -0.35 + Math.sin(t * 2 + i * 0.4) * 0.08, flattenToGrid);
-      const z = THREE.MathUtils.lerp(z0, gz, flattenToGrid);
+      const x = THREE.MathUtils.lerp(scatter[0], poseScratch.x, assemble);
+      const y = THREE.MathUtils.lerp(scatter[1], poseScratch.y + breathCurl * 0.4, assemble);
+      const z = THREE.MathUtils.lerp(scatter[2], poseScratch.z + breathCurl, assemble);
 
       workingJoints[i].set(x, y, z);
 
-      // Progressive illumination wave across joints
+      // Joint node core
       const jointReady = smoothRange(assemble, i * 0.02, Math.min(1, i * 0.02 + 0.45));
-      const tipBoost = i === 4 || i === 8 || i === 12 || i === 16 || i === 20 ? 1.28 : 1.0;
-      const pulse = 0.92 + Math.sin(t * 3.0 + i * 0.55) * 0.14;
-      const s = (0.35 + jointReady * 0.65) * tipBoost * pulse;
+      const isTip = HAND_FINGERTIP_INDICES.includes(i);
+      const pulse = isTip ? 0.94 + Math.sin(t * 3.1 + i * 0.6) * 0.14 : 1.0;
+      const r = HAND_JOINT_RADII[i] * (0.35 + jointReady * 0.65) * pulse;
 
-      _tempPos.set(x, y, z);
-      _tempScale.set(s, s, s);
-      _tempMatrix.compose(_tempPos, _tempQuat, _tempScale);
-      jointMesh.setMatrixAt(i, _tempMatrix);
+      _pos.set(x, y, z);
+      _quat.identity();
+      _scale.set(r * 0.64, r * 0.64, r * 0.64);
+      _mat4.compose(_pos, _quat, _scale);
+      jointsMesh.setMatrixAt(i, _mat4);
+
+      // Outer landmark collar halo ring
+      const haloScale = r * (1.02 + Math.sin(t * 2.2 + i * 0.7) * 0.1);
+      _euler.set(t * 0.6 + i * 0.4, t * 0.8 + i * 0.3, 0);
+      _quat.setFromEuler(_euler);
+      _scale.set(haloScale, haloScale, haloScale);
+      _mat4.compose(_pos, _quat, _scale);
+      haloMesh.setMatrixAt(i, _mat4);
     }
-    jointMesh.instanceMatrix.needsUpdate = true;
+    jointsMesh.instanceMatrix.needsUpdate = true;
+    haloMesh.instanceMatrix.needsUpdate = true;
 
-    // Update bone lines from interpolated joint positions
-    const posAttr = lineGeo.getAttribute('position') as THREE.BufferAttribute;
+    // 2) Update all 23 internal skeletal bones + outer holographic limb envelopes
     for (let b = 0; b < HAND_BONE_CONNECTIONS.length; b++) {
       const [aIdx, bIdx] = HAND_BONE_CONNECTIONS[b];
       const ja = workingJoints[aIdx];
       const jb = workingJoints[bIdx];
-      const base = b * 6;
-      posAttr.array[base] = ja.x;
-      posAttr.array[base + 1] = ja.y;
-      posAttr.array[base + 2] = ja.z;
-      posAttr.array[base + 3] = jb.x;
-      posAttr.array[base + 4] = jb.y;
-      posAttr.array[base + 5] = jb.z;
-    }
-    posAttr.needsUpdate = true;
 
-    jointMat.opacity = visibility * 0.95;
-    jointMat.emissiveIntensity = (1.2 + Math.sin(t * 2.2) * 0.25) * visibility;
-    lineMat.opacity = visibility * smoothRange(assemble, 0.25, 0.85) * (1 - flattenToGrid * 0.55) * 0.88;
+      _dir.subVectors(jb, ja);
+      const len = Math.max(0.001, _dir.length());
+      _mid.addVectors(ja, jb).multiplyScalar(0.5);
+      _dir.normalize();
+      _quat.setFromUnitVectors(_upAxis, _dir);
 
-    if (ringARef.current) {
-      ringARef.current.rotation.z = t * 0.35;
-      ringARef.current.rotation.x = Math.PI * 0.36;
-      ringARef.current.scale.setScalar(0.88 + assemble * 0.22);
-      ringAMat.opacity = visibility * 0.48;
+      const baseR = HAND_BONE_RADII[b];
+      const segVis = smoothRange(assemble, 0.2, 0.85);
+
+      // Inner skeletal bone
+      _scale.set(baseR * 0.42 * segVis, len * 0.94, baseR * 0.42 * segVis);
+      _mat4.compose(_mid, _quat, _scale);
+      bonesMesh.setMatrixAt(b, _mat4);
+
+      // Outer translucent holographic surface volume
+      _scale.set(baseR * 1.18 * segVis, len * 0.98, baseR * 0.98 * segVis);
+      _mat4.compose(_mid, _quat, _scale);
+      envMesh.setMatrixAt(b, _mat4);
     }
-    if (ringBRef.current) {
-      ringBRef.current.rotation.z = -t * 0.26;
-      ringBRef.current.rotation.y = Math.PI * 0.25;
-      ringBRef.current.scale.setScalar(1.06 + flattenToGrid * 0.35);
-      ringBMat.opacity = visibility * 0.38;
+    bonesMesh.instanceMatrix.needsUpdate = true;
+    envMesh.instanceMatrix.needsUpdate = true;
+
+    // 3) Update dynamic sculpted double-sided palm plate
+    const palmAttr = geometries.palmGeo.getAttribute('position') as THREE.BufferAttribute;
+    const palmArr = palmAttr.array as Float32Array;
+    const thickness = 0.085;
+    let pOff = 0;
+    for (let ti = 0; ti < HAND_PALM_TRIANGLES.length; ti++) {
+      const [i0, i1, i2] = HAND_PALM_TRIANGLES[ti];
+      const v0 = workingJoints[i0];
+      const v1 = workingJoints[i1];
+      const v2 = workingJoints[i2];
+
+      _edgeA.subVectors(v1, v0);
+      _edgeB.subVectors(v2, v0);
+      _normal.crossVectors(_edgeA, _edgeB).normalize();
+
+      // Front palmar face
+      palmArr[pOff++] = v0.x + _normal.x * thickness;
+      palmArr[pOff++] = v0.y + _normal.y * thickness;
+      palmArr[pOff++] = v0.z + _normal.z * thickness;
+      palmArr[pOff++] = v1.x + _normal.x * thickness;
+      palmArr[pOff++] = v1.y + _normal.y * thickness;
+      palmArr[pOff++] = v1.z + _normal.z * thickness;
+      palmArr[pOff++] = v2.x + _normal.x * thickness;
+      palmArr[pOff++] = v2.y + _normal.y * thickness;
+      palmArr[pOff++] = v2.z + _normal.z * thickness;
+
+      // Dorsal back face
+      palmArr[pOff++] = v0.x - _normal.x * thickness;
+      palmArr[pOff++] = v0.y - _normal.y * thickness;
+      palmArr[pOff++] = v0.z - _normal.z * thickness;
+      palmArr[pOff++] = v2.x - _normal.x * thickness;
+      palmArr[pOff++] = v2.y - _normal.y * thickness;
+      palmArr[pOff++] = v2.z - _normal.z * thickness;
+      palmArr[pOff++] = v1.x - _normal.x * thickness;
+      palmArr[pOff++] = v1.y - _normal.y * thickness;
+      palmArr[pOff++] = v1.z - _normal.z * thickness;
     }
+    palmAttr.needsUpdate = true;
+    geometries.palmGeo.computeVertexNormals();
+
+    // 4) Fine skeletal + auxiliary tracking lines
+    const lineAttr = geometries.trackLinesGeo.getAttribute('position') as THREE.BufferAttribute;
+    const lineArr = lineAttr.array as Float32Array;
+    for (let i = 0; i < geometries.allLines.length; i++) {
+      const [aIdx, bIdx] = geometries.allLines[i];
+      const ja = workingJoints[aIdx];
+      const jb = workingJoints[bIdx];
+      const k = i * 6;
+      lineArr[k] = ja.x;
+      lineArr[k + 1] = ja.y;
+      lineArr[k + 2] = ja.z;
+      lineArr[k + 3] = jb.x;
+      lineArr[k + 4] = jb.y;
+      lineArr[k + 5] = jb.z;
+    }
+    lineAttr.needsUpdate = true;
+
+    // 5) Pinch measurement vector line (thumb tip 4 <-> index tip 8)
+    const thumbTip = workingJoints[4];
+    const indexTip = workingJoints[8];
+    const pinchDist = thumbTip.distanceTo(indexTip);
+    const pinchAttr = geometries.pinchLineGeo.getAttribute('position') as THREE.BufferAttribute;
+    const pArr = pinchAttr.array as Float32Array;
+    pArr[0] = thumbTip.x;
+    pArr[1] = thumbTip.y;
+    pArr[2] = thumbTip.z;
+    pArr[3] = indexTip.x;
+    pArr[4] = indexTip.y;
+    pArr[5] = indexTip.z;
+    pinchAttr.needsUpdate = true;
+
+    // 6) Vertical drop-lines & contact dots from fingertips to tracking plane
+    const dropAttr = geometries.dropLinesGeo.getAttribute('position') as THREE.BufferAttribute;
+    const dArr = dropAttr.array as Float32Array;
+    for (let i = 0; i < HAND_FINGERTIP_INDICES.length; i++) {
+      const tip = workingJoints[HAND_FINGERTIP_INDICES[i]];
+      const k = i * 6;
+      dArr[k] = tip.x;
+      dArr[k + 1] = tip.y;
+      dArr[k + 2] = tip.z;
+      dArr[k + 3] = tip.x;
+      dArr[k + 4] = GRID_Y;
+      dArr[k + 5] = tip.z;
+
+      _pos.set(tip.x, GRID_Y + 0.01, tip.z);
+      _quat.identity();
+      const s = 0.78 + Math.sin(t * 2.8 + i * 0.9) * 0.16;
+      _scale.set(s, 1, s);
+      _mat4.compose(_pos, _quat, _scale);
+      dropDotsMesh.setMatrixAt(i, _mat4);
+
+      const ret = reticleRefs.current[i];
+      if (ret) {
+        ret.position.set(tip.x, tip.y, tip.z);
+        const rSize = 0.3 + Math.sin(t * 2.4 + i) * 0.03;
+        ret.scale.set(rSize, rSize, 1);
+      }
+    }
+    materials.reticleMat.rotation = t * 0.45;
+    dropAttr.needsUpdate = true;
+    dropDotsMesh.instanceMatrix.needsUpdate = true;
+
+    // 7) Floating coordinate readouts + angled leader lines (canvas updates throttled to ~9 Hz)
+    const leaderAttr = geometries.leaderLinesGeo.getAttribute('position') as THREE.BufferAttribute;
+    const lArr = leaderAttr.array as Float32Array;
+    const shouldRefreshLabels = t - lastReadoutUpdateRef.current > 0.11;
+    if (shouldRefreshLabels) lastReadoutUpdateRef.current = t;
+
+    for (let i = 0; i < HAND_READOUT_SPECS.length; i++) {
+      const spec = HAND_READOUT_SPECS[i];
+      const joint = workingJoints[spec.jointIndex];
+      const lx = joint.x + spec.offset[0];
+      const ly = joint.y + spec.offset[1];
+      const lz = joint.z + spec.offset[2];
+
+      const k = i * 6;
+      lArr[k] = joint.x;
+      lArr[k + 1] = joint.y;
+      lArr[k + 2] = joint.z;
+      lArr[k + 3] = lx;
+      lArr[k + 4] = ly;
+      lArr[k + 5] = lz;
+
+      const sp = coordSpriteRefs.current[i];
+      if (sp) {
+        sp.position.set(lx, ly, lz);
+        sp.material.opacity = isNarrow ? 0 : visibility * smoothRange(assemble, 0.55, 0.98) * (1 - unfoldExit * 0.7) * 0.92;
+      }
+
+      if (shouldRefreshLabels && !isNarrow) {
+        textures.readouts[i].update(joint.x, joint.y, joint.z);
+      }
+    }
+    leaderAttr.needsUpdate = true;
+
+    // Wrist dial & holographic forearm cuff anchor cleanly at landmark 0
+    const wrist = workingJoints[0];
+    if (wristDialRef.current) {
+      wristDialRef.current.position.set(wrist.x, wrist.y - 0.14, wrist.z);
+      wristDialRef.current.rotation.z = t * 0.24 + poseProgress * 2.2;
+      wristDialRef.current.scale.setScalar(0.86 + assemble * 0.16);
+    }
+    if (wristCuffRef.current) {
+      wristCuffRef.current.position.set(wrist.x, wrist.y - 0.28, wrist.z);
+    }
+
+    // Material opacity choreography
+    const meshReveal = visibility * smoothRange(assemble, 0.18, 0.9);
+    materials.hologramShell.uniforms.uTime.value = t;
+    materials.hologramShell.uniforms.uOpacity.value = meshReveal * 0.88;
+    materials.hologramShell.uniforms.uScanProgress.value = poseProgress;
+
+    materials.boneMat.opacity = meshReveal * 0.78;
+    materials.boneMat.emissiveIntensity = (0.38 + Math.sin(t * 2.1) * 0.08) * visibility;
+    materials.jointMat.opacity = visibility * 0.95;
+    materials.jointMat.emissiveIntensity = (1.0 + Math.sin(t * 2.5) * 0.2) * visibility;
+    materials.haloMat.opacity = meshReveal * 0.52;
+    materials.dropDotMat.opacity = meshReveal * 0.6;
+    materials.trackLineMat.opacity = meshReveal * 0.42;
+    materials.dropLineMat.opacity = meshReveal * 0.22;
+    materials.leaderLineMat.opacity = isNarrow ? 0 : meshReveal * (1 - unfoldExit * 0.7) * 0.45;
+    materials.wristDialMat.opacity = meshReveal * 0.72;
+    materials.reticleMat.opacity = meshReveal * 0.82;
+
+    // Pinch measurement vector brightens strongly when thumb & index converge
+    const pinchStrength = 1 - smoothRange(pinchDist, 0.18, 1.35);
+    materials.pinchLineMat.opacity = meshReveal * (0.12 + pinchStrength * 0.82);
 
     if (gridRef.current) {
-      gridRef.current.position.y = -1.6 + flattenToGrid * 1.1;
-      const targetOpacity = visibility * (0.18 + flattenToGrid * 0.52);
+      const targetOpacity = visibility * 0.28;
       const gMat = gridRef.current.material;
       if (Array.isArray(gMat)) {
         for (let i = 0; i < gMat.length; i++) {
@@ -222,18 +645,105 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
 
   return (
     <group ref={rootRef} name="hand_tracking_hologram" visible={false}>
+      {/* Sculpted translucent holographic palm plate */}
+      <mesh geometry={geometries.palmGeo} material={materials.hologramShell} renderOrder={2} />
+
+      {/* Holographic forearm cuff ring */}
+      <mesh
+        ref={wristCuffRef}
+        geometry={geometries.wristCuff}
+        material={materials.hologramShell}
+        renderOrder={2}
+      />
+
+      {/* Translucent holographic volume envelopes around all 23 bone segments */}
       <instancedMesh
-        ref={jointMeshRef}
-        args={[jointGeo, jointMat, OPEN_HAND_LANDMARKS.length]}
+        ref={envelopeMeshRef}
+        args={[geometries.envelope, materials.hologramShell, HAND_BONE_CONNECTIONS.length]}
+        frustumCulled={false}
+        renderOrder={2}
+      />
+
+      {/* Connected anatomical inner skeletal bones (23 segments, 1 draw call) */}
+      <instancedMesh
+        ref={bonesMeshRef}
+        args={[geometries.bone, materials.boneMat, HAND_BONE_CONNECTIONS.length]}
+        frustumCulled={false}
+        renderOrder={3}
+      />
+
+      {/* 21 glowing landmark joint cores */}
+      <instancedMesh
+        ref={jointsMeshRef}
+        args={[geometries.joint, materials.jointMat, OPEN_HAND_LANDMARKS.length]}
+        frustumCulled={false}
+        renderOrder={4}
+      />
+
+      {/* 21 outer rotating precision halo rings */}
+      <instancedMesh
+        ref={jointHaloMeshRef}
+        args={[geometries.jointHalo, materials.haloMat, OPEN_HAND_LANDMARKS.length]}
+        frustumCulled={false}
+        renderOrder={4}
+      />
+
+      {/* Fine skeletal + auxiliary tracking lines */}
+      <lineSegments geometry={geometries.trackLinesGeo} material={materials.trackLineMat} />
+
+      {/* Pinch distance measurement line between thumb (4) and index (8) */}
+      <lineSegments geometry={geometries.pinchLineGeo} material={materials.pinchLineMat} />
+
+      {/* Spatial drop-lines & contact dots to calibration plane */}
+      <lineSegments geometry={geometries.dropLinesGeo} material={materials.dropLineMat} />
+      <instancedMesh
+        ref={dropDotsRef}
+        args={[geometries.dropDot, materials.dropDotMat, HAND_FINGERTIP_INDICES.length]}
         frustumCulled={false}
       />
-      <lineSegments ref={lineSegmentsRef} geometry={lineGeo} material={lineMat} />
-      <mesh ref={ringARef} geometry={ringGeo} material={ringAMat} />
-      <mesh ref={ringBRef} geometry={ringGeo} material={ringBMat} />
+
+      {/* Leader lines connecting landmarks to floating coordinate readouts */}
+      <lineSegments geometry={geometries.leaderLinesGeo} material={materials.leaderLineMat} />
+
+      {/* Animated fingertip reticle sprites */}
+      {HAND_FINGERTIP_INDICES.map((jointIdx, i) => (
+        <sprite
+          key={`reticle-${jointIdx}`}
+          ref={(el) => {
+            reticleRefs.current[i] = el;
+          }}
+          material={materials.reticleMat}
+          scale={[0.32, 0.32, 1]}
+          renderOrder={5}
+        />
+      ))}
+
+      {/* Floating live coordinate readout indicators */}
+      {HAND_READOUT_SPECS.map((spec, i) => (
+        <sprite
+          key={`coord-${spec.code}`}
+          ref={(el) => {
+            coordSpriteRefs.current[i] = el;
+          }}
+          material={materials.coordMats[i]}
+          scale={[1.08, 0.28, 1]}
+          renderOrder={6}
+        />
+      ))}
+
+      {/* Graduated wrist telemetry ring */}
+      <mesh
+        ref={wristDialRef}
+        geometry={geometries.wristDialPlane}
+        material={materials.wristDialMat}
+        renderOrder={1}
+      />
+
+      {/* Spatial reference tracking grid beneath hand */}
       <gridHelper
         ref={gridRef}
-        args={[7, 16, '#22D3EE', '#312E81']}
-        position={[0, -1.6, 0]}
+        args={[5.6, 14, '#38BDF8', '#1E293B']}
+        position={[0, GRID_Y, 0]}
       />
     </group>
   );
