@@ -8,54 +8,153 @@ interface FaceBodySceneProps {
   readonly scrollRef: MutableRefObject<ScrollState>;
 }
 
+const HEAD_HOLO_VERTEX = /* glsl */ `
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  varying vec3 vLocalPos;
+
+  void main() {
+    vLocalPos = position;
+    vNormal = normalize(normalMatrix * normal);
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vViewPos = -mvPos.xyz;
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const HEAD_HOLO_FRAGMENT = /* glsl */ `
+  uniform float uTime;
+  uniform float uOpacity;
+  uniform vec3 uBaseColor;
+  uniform vec3 uRimColor;
+
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  varying vec3 vLocalPos;
+
+  void main() {
+    vec3 viewDir = normalize(vViewPos);
+    float ndv = max(dot(viewDir, vNormal), 0.0);
+    float fresnel = pow(1.0 - ndv, 2.35);
+
+    // Restrained optical elevation contours + traveling vertical scan band
+    float contours = smoothstep(0.92, 0.99, abs(sin(vLocalPos.y * 14.0)));
+    float meridians = smoothstep(0.95, 0.995, abs(sin(atan(vLocalPos.x, vLocalPos.z) * 10.0)));
+    float scanBand = smoothstep(0.24, 0.0, abs(vLocalPos.y - (fract(uTime * 0.19) * 2.9 - 1.45)));
+
+    vec3 col = mix(uBaseColor, uRimColor, fresnel * 0.85 + scanBand * 0.35);
+    col += vec3(0.88, 0.96, 1.0) * (contours * 0.22 + meridians * 0.14 + scanBand * 0.42);
+
+    float alpha = (0.08 + fresnel * 0.56 + contours * 0.12 + meridians * 0.06 + scanBand * 0.28) * uOpacity;
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+const SOFT_DOT_VERTEX = /* glsl */ `
+  uniform float uPixelRatio;
+  attribute float aSize;
+
+  void main() {
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = clamp((aSize * uPixelRatio * 240.0) / max(-mvPos.z, 0.8), 2.5, 22.0);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const SOFT_DOT_FRAGMENT = /* glsl */ `
+  uniform float uOpacity;
+  uniform vec3 uColor;
+
+  void main() {
+    vec2 uv = gl_PointCoord - vec2(0.5);
+    float d = length(uv) * 2.0;
+    if (d > 1.0) discard;
+    float core = exp(-d * d * 7.0);
+    float halo = pow(1.0 - d, 2.2) * 0.42;
+    gl_FragColor = vec4(mix(uColor, vec3(1.0), core * 0.65), (core + halo) * uOpacity);
+  }
+`;
+
 // Sculpted facial feature landmarks (relative to head origin)
 const FACE_LANDMARKS: readonly (readonly [number, number, number])[] = [
-  // Left brow + eye
-  [-0.56, 0.42, 0.88], [-0.36, 0.48, 0.98], [-0.18, 0.42, 1.01],
-  [-0.5, 0.24, 0.95], [-0.36, 0.28, 0.99], [-0.22, 0.23, 0.98], [-0.36, 0.19, 0.98],
-  // Right brow + eye
-  [0.18, 0.42, 1.01], [0.36, 0.48, 0.98], [0.56, 0.42, 0.88],
-  [0.22, 0.23, 0.98], [0.36, 0.28, 0.99], [0.5, 0.24, 0.95], [0.36, 0.19, 0.98],
-  // Nose bridge + tip + alae
-  [0, 0.36, 1.08], [0, 0.1, 1.15], [0, -0.14, 1.23], [-0.16, -0.18, 1.07], [0.16, -0.18, 1.07],
-  // Mouth contour
+  // Left brow (0-2) + Left eye (3-6)
+  [-0.56, 0.42, 0.87], [-0.36, 0.49, 0.97], [-0.18, 0.42, 1.0],
+  [-0.5, 0.24, 0.95], [-0.36, 0.29, 0.99], [-0.22, 0.23, 0.98], [-0.36, 0.19, 0.98],
+  // Right brow (7-9) + Right eye (10-13)
+  [0.18, 0.42, 1.0], [0.36, 0.49, 0.97], [0.56, 0.42, 0.87],
+  [0.22, 0.23, 0.98], [0.36, 0.29, 0.99], [0.5, 0.24, 0.95], [0.36, 0.19, 0.98],
+  // Nose bridge + tip + alae (14-18)
+  [0, 0.36, 1.07], [0, 0.1, 1.15], [0, -0.14, 1.24], [-0.16, -0.18, 1.07], [0.16, -0.18, 1.07],
+  // Mouth contour (19-24)
   [-0.32, -0.46, 0.96], [-0.14, -0.39, 1.05], [0, -0.41, 1.08], [0.14, -0.39, 1.05],
   [0.32, -0.46, 0.96], [0, -0.54, 1.03],
-  // Jawline & cheekbones
-  [-0.86, 0.1, 0.42], [-0.76, -0.34, 0.56], [-0.52, -0.74, 0.72], [0, -0.98, 0.88],
-  [0.52, -0.74, 0.72], [0.76, -0.34, 0.56], [0.86, 0.1, 0.42],
-  // Forehead crown
-  [0, 0.78, 0.84], [-0.46, 0.74, 0.7], [0.46, 0.74, 0.7],
+  // Jawline & cheekbones (25-31)
+  [-0.84, 0.12, 0.44], [-0.74, -0.34, 0.57], [-0.5, -0.74, 0.72], [0, -0.98, 0.88],
+  [0.5, -0.74, 0.72], [0.74, -0.34, 0.57], [0.84, 0.12, 0.44],
+  // Forehead crown (32-34)
+  [0, 0.79, 0.83], [-0.46, 0.73, 0.69], [0.46, 0.73, 0.69],
+  // Cheekbone anchors (35-36)
+  [-0.58, 0.0, 0.84], [0.58, 0.0, 0.84],
+];
+
+// Clean anatomical facial tracking spline connections (zero noisy sphere wireframe)
+const FACE_CONTOURS: readonly (readonly [number, number])[] = [
+  // Brows
+  [0, 1], [1, 2], [7, 8], [8, 9],
+  // Eyes
+  [3, 4], [4, 5], [5, 6], [6, 3],
+  [10, 11], [11, 12], [12, 13], [13, 10],
+  // Nose bridge & wings
+  [14, 15], [15, 16], [16, 17], [16, 18], [17, 18], [14, 2], [14, 7],
+  // Mouth
+  [19, 20], [20, 21], [21, 22], [22, 23], [23, 24], [24, 19],
+  // Jawline
+  [25, 26], [26, 27], [27, 28], [28, 29], [29, 30], [30, 31],
+  // Forehead & cheek triangulation
+  [33, 32], [32, 34], [33, 0], [34, 9], [32, 14],
+  [25, 35], [35, 3], [35, 17], [35, 19], [35, 27],
+  [31, 36], [36, 12], [36, 18], [36, 23], [36, 29],
+  [19, 27], [23, 29], [24, 28], [16, 21],
 ];
 
 const BODY_JOINTS: readonly (readonly [number, number, number])[] = [
-  [0, 1.55, 0],     // 0 head
-  [0, 1.15, 0],     // 1 neck
-  [-0.58, 0.96, 0], // 2 L shoulder
-  [0.58, 0.96, 0],  // 3 R shoulder
-  [-0.92, 0.32, 0.1], // 4 L elbow
-  [0.92, 0.32, 0.12], // 5 R elbow
+  [0, 1.56, 0],        // 0 head
+  [0, 1.15, 0],        // 1 neck
+  [-0.56, 0.96, 0],    // 2 L shoulder
+  [0.56, 0.96, 0],     // 3 R shoulder
+  [-0.92, 0.34, 0.1],  // 4 L elbow
+  [0.92, 0.34, 0.12],  // 5 R elbow
   [-1.12, -0.22, 0.25], // 6 L wrist
-  [1.16, 0.08, 0.34],   // 7 R wrist (raised dynamic pose)
-  [0, 0.46, 0],     // 8 chest/spine
-  [0, -0.08, 0],    // 9 pelvis center
-  [-0.36, -0.14, 0], // 10 L hip
-  [0.36, -0.14, 0],  // 11 R hip
-  [-0.42, -0.92, 0.08], // 12 L knee
-  [0.42, -0.92, -0.04], // 13 R knee
-  [-0.46, -1.68, 0.04], // 14 L ankle
-  [0.46, -1.68, 0.06],  // 15 R ankle
+  [1.18, 0.14, 0.38],   // 7 R wrist (raised expressive pose)
+  [0, 0.48, 0],        // 8 chest/sternum
+  [0, -0.06, 0],       // 9 pelvis center
+  [-0.34, -0.14, 0],   // 10 L hip
+  [0.34, -0.14, 0],    // 11 R hip
+  [-0.4, -0.92, 0.1],  // 12 L knee
+  [0.42, -0.9, -0.05], // 13 R knee
+  [-0.45, -1.68, 0.04], // 14 L ankle
+  [0.48, -1.66, 0.06],  // 15 R ankle
 ];
 
-const BODY_BONES: readonly (readonly [number, number])[] = [
-  [0, 1], [1, 2], [1, 3], [2, 3],
-  [2, 4], [4, 6], [3, 5], [5, 7],
-  [1, 8], [8, 9], [9, 10], [9, 11], [10, 11],
-  [10, 12], [12, 14], [11, 13], [13, 15],
+const BODY_BONES: readonly (readonly [number, number, number])[] = [
+  [0, 1, 0.055],
+  [1, 2, 0.065], [1, 3, 0.065], [2, 3, 0.058],
+  [2, 4, 0.068], [4, 6, 0.052], [3, 5, 0.068], [5, 7, 0.052],
+  [1, 8, 0.072], [8, 9, 0.078], [9, 10, 0.062], [9, 11, 0.062], [10, 11, 0.065],
+  [10, 12, 0.082], [12, 14, 0.062], [11, 13, 0.082], [13, 15, 0.062],
 ];
+
+const _up = new THREE.Vector3(0, 1, 0);
+const _va = new THREE.Vector3();
+const _vb = new THREE.Vector3();
+const _mid = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+const _quat = new THREE.Quaternion();
+const _scale = new THREE.Vector3();
+const _mat4 = new THREE.Matrix4();
 
 function createSculptedHeadGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(1.0, 26, 22);
+  const geo = new THREE.SphereGeometry(1.0, 48, 36);
   const pos = geo.getAttribute('position') as THREE.BufferAttribute;
 
   for (let i = 0; i < pos.count; i++) {
@@ -63,28 +162,42 @@ function createSculptedHeadGeometry(): THREE.BufferGeometry {
     let y = pos.getY(i);
     let z = pos.getZ(i);
 
-    // Elongate cranially and narrow jaw to form a stylized human silhouette
     y *= 1.24;
     if (y < 0) {
       const jawT = Math.min(1, Math.abs(y) / 1.24);
-      x *= 1 - jawT * 0.34;
-      z *= 1 - jawT * 0.14;
+      x *= 1 - jawT * 0.36;
+      z *= 1 - jawT * 0.16;
     }
-    // Slight cranial depth & face flattening at front
-    z *= 1.06;
+    z *= 1.05;
     if (z > 0.25) {
-      // Subtle nose ridge protrusion
-      const noseFactor = Math.exp(-x * x * 24) * Math.exp(-(y + 0.05) * (y + 0.05) * 10);
-      z += noseFactor * 0.16;
-      // Subtle eye socket recess
+      const noseFactor = Math.exp(-x * x * 24) * Math.exp(-(y + 0.04) * (y + 0.04) * 10);
+      z += noseFactor * 0.17;
+      const browFactor = Math.exp(-x * x * 6) * Math.exp(-(y - 0.42) * (y - 0.42) * 30);
+      z += browFactor * 0.065;
       const leftEye = Math.exp(-(x + 0.34) * (x + 0.34) * 26) * Math.exp(-(y - 0.22) * (y - 0.22) * 32);
       const rightEye = Math.exp(-(x - 0.34) * (x - 0.34) * 26) * Math.exp(-(y - 0.22) * (y - 0.22) * 32);
-      z -= (leftEye + rightEye) * 0.08;
+      z -= (leftEye + rightEye) * 0.095;
+      const lipFactor = Math.exp(-x * x * 18) * Math.exp(-(y + 0.42) * (y + 0.42) * 38);
+      z += lipFactor * 0.055;
     }
-    // Slightly flatten sides around temples
-    x *= 0.88;
+    x *= 0.87;
     pos.setXYZ(i, x, y, z);
   }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createTaperedLimbGeometry(): THREE.BufferGeometry {
+  // Smooth anatomical tapered capsule along +Y axis, unit length
+  const pts: THREE.Vector2[] = [
+    new THREE.Vector2(0.01, -0.5),
+    new THREE.Vector2(0.75, -0.44),
+    new THREE.Vector2(0.95, -0.18),
+    new THREE.Vector2(1.0, 0.12),
+    new THREE.Vector2(0.84, 0.42),
+    new THREE.Vector2(0.01, 0.5),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 18);
   geo.computeVertexNormals();
   return geo;
 }
@@ -93,144 +206,237 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
   const rootRef = useRef<THREE.Group>(null);
   const headGroupRef = useRef<THREE.Group>(null);
   const bodyGroupRef = useRef<THREE.Group>(null);
+  const outerHaloRef = useRef<THREE.Mesh>(null);
+  const innerHaloRef = useRef<THREE.Mesh>(null);
+  const bodyJointInstRef = useRef<THREE.InstancedMesh>(null);
+  const bodyBoneInstRef = useRef<THREE.InstancedMesh>(null);
+  const jointHaloInstRef = useRef<THREE.InstancedMesh>(null);
+  const floorRingRef = useRef<THREE.Mesh>(null);
 
-  const headGeo = useMemo(() => createSculptedHeadGeometry(), []);
-  const headWireMat = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: '#22D3EE',
-        wireframe: true,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    [],
-  );
+  const geometries = useMemo(() => {
+    const head = createSculptedHeadGeometry();
+    const miniHead = createSculptedHeadGeometry();
+    miniHead.scale(0.24, 0.24, 0.24);
 
-  const facePointsGeo = useMemo(() => {
-    const geo = new THREE.BufferGeometry();
-    const arr = new Float32Array(FACE_LANDMARKS.length * 3);
+    const facePts = new THREE.BufferGeometry();
+    const pArr = new Float32Array(FACE_LANDMARKS.length * 3);
+    const sArr = new Float32Array(FACE_LANDMARKS.length);
     FACE_LANDMARKS.forEach(([x, y, z], i) => {
-      arr[i * 3] = x;
-      arr[i * 3 + 1] = y;
-      arr[i * 3 + 2] = z;
+      pArr[i * 3] = x;
+      pArr[i * 3 + 1] = y;
+      pArr[i * 3 + 2] = z;
+      // Emphasize eye/nose/lip anchor points
+      sArr[i] = i >= 14 && i <= 18 ? 0.13 : i <= 13 ? 0.1 : 0.088;
     });
-    geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    return geo;
+    facePts.setAttribute('position', new THREE.BufferAttribute(pArr, 3));
+    facePts.setAttribute('aSize', new THREE.BufferAttribute(sArr, 1));
+
+    const faceLines = new THREE.BufferGeometry();
+    const lArr = new Float32Array(FACE_CONTOURS.length * 6);
+    FACE_CONTOURS.forEach(([a, b], i) => {
+      const la = FACE_LANDMARKS[a];
+      const lb = FACE_LANDMARKS[b];
+      lArr[i * 6] = la[0];
+      lArr[i * 6 + 1] = la[1];
+      lArr[i * 6 + 2] = la[2];
+      lArr[i * 6 + 3] = lb[0];
+      lArr[i * 6 + 4] = lb[1];
+      lArr[i * 6 + 5] = lb[2];
+    });
+    faceLines.setAttribute('position', new THREE.BufferAttribute(lArr, 3));
+
+    const outerHalo = new THREE.TorusGeometry(1.62, 0.014, 16, 108);
+    const innerHalo = new THREE.TorusGeometry(1.42, 0.008, 12, 96);
+    const bodyJoint = new THREE.SphereGeometry(0.072, 18, 18);
+    const jointHalo = new THREE.RingGeometry(0.11, 0.128, 32);
+    const limb = createTaperedLimbGeometry();
+    const chestRing = new THREE.TorusGeometry(0.46, 0.014, 12, 64);
+    const pelvisRing = new THREE.TorusGeometry(0.36, 0.012, 12, 56);
+    const floorRing = new THREE.RingGeometry(1.05, 1.09, 72);
+
+    return {
+      head,
+      miniHead,
+      facePts,
+      faceLines,
+      outerHalo,
+      innerHalo,
+      bodyJoint,
+      jointHalo,
+      limb,
+      chestRing,
+      pelvisRing,
+      floorRing,
+    };
   }, []);
 
-  const facePointsMat = useMemo(
-    () =>
-      new THREE.PointsMaterial({
-        color: '#F4F6FA',
-        size: 0.095,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    [],
-  );
+  const materials = useMemo(() => {
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 
-  const faceRingGeo = useMemo(() => new THREE.TorusGeometry(1.55, 0.012, 10, 72), []);
-  const faceRingMat = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: '#8B5CF6',
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    [],
-  );
-
-  const bodyLinesGeo = useMemo(() => {
-    const geo = new THREE.BufferGeometry();
-    const arr = new Float32Array(BODY_BONES.length * 2 * 3);
-    BODY_BONES.forEach(([a, b], i) => {
-      const ja = BODY_JOINTS[a];
-      const jb = BODY_JOINTS[b];
-      arr[i * 6] = ja[0];
-      arr[i * 6 + 1] = ja[1];
-      arr[i * 6 + 2] = ja[2];
-      arr[i * 6 + 3] = jb[0];
-      arr[i * 6 + 4] = jb[1];
-      arr[i * 6 + 5] = jb[2];
+    const headHolo = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uBaseColor: { value: new THREE.Color('#1E3A5F') },
+        uRimColor: { value: new THREE.Color('#8B5CF6') },
+      },
+      vertexShader: HEAD_HOLO_VERTEX,
+      fragmentShader: HEAD_HOLO_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
     });
-    geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    return geo;
+
+    const faceLinesMat = new THREE.LineBasicMaterial({
+      color: '#7DD3FC',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const facePtsMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uPixelRatio: { value: pixelRatio },
+        uOpacity: { value: 0 },
+        uColor: { value: new THREE.Color('#E0F2FE') },
+      },
+      vertexShader: SOFT_DOT_VERTEX,
+      fragmentShader: SOFT_DOT_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    const outerHaloMat = new THREE.MeshPhysicalMaterial({
+      color: '#CBD5E1',
+      metalness: 0.96,
+      roughness: 0.16,
+      emissive: '#6D28D9',
+      emissiveIntensity: 0.25,
+      transparent: true,
+      opacity: 0,
+      envMapIntensity: 2.1,
+    });
+
+    const innerHaloMat = new THREE.MeshBasicMaterial({
+      color: '#7DD3FC',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const limbMat = new THREE.MeshPhysicalMaterial({
+      color: '#384661',
+      metalness: 0.9,
+      roughness: 0.24,
+      emissive: '#22D3EE',
+      emissiveIntensity: 0.26,
+      clearcoat: 0.35,
+      transparent: true,
+      opacity: 0,
+      envMapIntensity: 1.9,
+    });
+
+    const bodyJointMat = new THREE.MeshStandardMaterial({
+      color: '#E0F2FE',
+      emissive: '#8B5CF6',
+      emissiveIntensity: 1.4,
+      metalness: 0.4,
+      roughness: 0.18,
+      transparent: true,
+      opacity: 0,
+      toneMapped: false,
+    });
+
+    const jointHaloMat = new THREE.MeshBasicMaterial({
+      color: '#7DD3FC',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
+    const guideRingMat = new THREE.MeshBasicMaterial({
+      color: '#A78BFA',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    return {
+      headHolo,
+      faceLinesMat,
+      facePtsMat,
+      outerHaloMat,
+      innerHaloMat,
+      limbMat,
+      bodyJointMat,
+      jointHaloMat,
+      guideRingMat,
+    };
   }, []);
 
-  const bodyLinesMat = useMemo(
-    () =>
-      new THREE.LineBasicMaterial({
-        color: '#22D3EE',
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-      }),
-    [],
-  );
+  useEffect(() => {
+    const jointInst = bodyJointInstRef.current;
+    const boneInst = bodyBoneInstRef.current;
+    const haloInst = jointHaloInstRef.current;
 
-  const bodyJointGeo = useMemo(() => new THREE.SphereGeometry(0.072, 14, 14), []);
-  const bodyJointMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: '#C4B5FD',
-        emissive: '#8B5CF6',
-        emissiveIntensity: 1.6,
-        transparent: true,
-        opacity: 0,
-        roughness: 0.2,
-        toneMapped: false,
-      }),
-    [],
-  );
+    if (jointInst) {
+      BODY_JOINTS.forEach(([x, y, z], idx) => {
+        const s = idx === 2 || idx === 3 || idx === 8 || idx === 9 ? 1.2 : 0.96;
+        _va.set(x, y, z);
+        _quat.identity();
+        _scale.set(s, s, s);
+        _mat4.compose(_va, _quat, _scale);
+        jointInst.setMatrixAt(idx, _mat4);
+      });
+      jointInst.instanceMatrix.needsUpdate = true;
+      jointInst.computeBoundingSphere();
+    }
 
-  const bodyHeadGeo = useMemo(() => new THREE.SphereGeometry(0.24, 18, 16), []);
-  const bodyHeadMat = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: '#22D3EE',
-        wireframe: true,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-      }),
-    [],
-  );
+    if (haloInst) {
+      BODY_JOINTS.forEach(([x, y, z], idx) => {
+        const s = idx === 0 ? 0.0 : idx === 6 || idx === 7 ? 1.25 : 0.95;
+        _va.set(x, y, z);
+        _quat.identity();
+        _scale.set(s, s, s);
+        _mat4.compose(_va, _quat, _scale);
+        haloInst.setMatrixAt(idx, _mat4);
+      });
+      haloInst.instanceMatrix.needsUpdate = true;
+      haloInst.computeBoundingSphere();
+    }
+
+    if (boneInst) {
+      BODY_BONES.forEach(([aIdx, bIdx, radius], idx) => {
+        const a = BODY_JOINTS[aIdx];
+        const b = BODY_JOINTS[bIdx];
+        _va.set(a[0], a[1], a[2]);
+        _vb.set(b[0], b[1], b[2]);
+        _mid.addVectors(_va, _vb).multiplyScalar(0.5);
+        _dir.subVectors(_vb, _va);
+        const len = _dir.length();
+        _dir.normalize();
+        _quat.setFromUnitVectors(_up, _dir);
+        _scale.set(radius, len, radius);
+        _mat4.compose(_mid, _quat, _scale);
+        boneInst.setMatrixAt(idx, _mat4);
+      });
+      boneInst.instanceMatrix.needsUpdate = true;
+      boneInst.computeBoundingSphere();
+    }
+  }, []);
 
   useEffect(() => {
     return () => {
-      headGeo.dispose();
-      headWireMat.dispose();
-      facePointsGeo.dispose();
-      facePointsMat.dispose();
-      faceRingGeo.dispose();
-      faceRingMat.dispose();
-      bodyLinesGeo.dispose();
-      bodyLinesMat.dispose();
-      bodyJointGeo.dispose();
-      bodyJointMat.dispose();
-      bodyHeadGeo.dispose();
-      bodyHeadMat.dispose();
+      Object.values(geometries).forEach((g) => g.dispose());
+      Object.values(materials).forEach((m) => m.dispose());
     };
-  }, [
-    headGeo,
-    headWireMat,
-    facePointsGeo,
-    facePointsMat,
-    faceRingGeo,
-    faceRingMat,
-    bodyLinesGeo,
-    bodyLinesMat,
-    bodyJointGeo,
-    bodyJointMat,
-    bodyHeadGeo,
-    bodyHeadMat,
-  ]);
+  }, [geometries, materials]);
 
   useFrame((state, rawDelta) => {
     const root = rootRef.current;
@@ -245,75 +451,123 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
     root.visible = visibility > 0.01;
     if (!root.visible) return;
 
-    // Head phase transitions smoothly into full-body skeleton
     const headToBody = smoothRange(p, 0.425, 0.485);
     const headAlpha = visibility * (1 - headToBody);
     const bodyAlpha = visibility * headToBody;
 
     const isNarrow = state.viewport.width < 6.5;
-    const targetX = isNarrow ? 0 : -1.55;
+    const targetX = isNarrow ? 0 : -1.52;
     root.position.x = THREE.MathUtils.damp(root.position.x, targetX, 3.0, delta);
-    root.position.y = THREE.MathUtils.damp(root.position.y, isNarrow ? 0.55 : 0.05, 3.0, delta);
+    root.position.y = THREE.MathUtils.damp(root.position.y, isNarrow ? 0.65 : 0.05, 3.0, delta);
+
+    materials.headHolo.uniforms.uTime.value = t;
+    materials.headHolo.uniforms.uOpacity.value = Math.max(headAlpha, bodyAlpha * 0.88);
+    materials.faceLinesMat.opacity = headAlpha * 0.72;
+    materials.facePtsMat.uniforms.uOpacity.value = headAlpha * 0.96;
+    materials.outerHaloMat.opacity = headAlpha * 0.86;
+    materials.innerHaloMat.opacity = headAlpha * 0.46;
 
     if (headGroupRef.current) {
       headGroupRef.current.visible = headAlpha > 0.01;
       headGroupRef.current.rotation.y =
-        Math.sin(t * 0.45) * 0.38 + (p - 0.39) * 5.2 + scrollRef.current.pointerX * 0.2;
-      headGroupRef.current.rotation.x = Math.cos(t * 0.3) * 0.08 + scrollRef.current.pointerY * 0.1;
-      // Camera appears to pass straight into the mesh as head transitions
-      const headScale = (isNarrow ? 0.85 : 1.18) * (1 + headToBody * 1.45);
+        Math.sin(t * 0.42) * 0.36 + (p - 0.39) * 4.8 + scrollRef.current.pointerX * 0.22;
+      headGroupRef.current.rotation.x = Math.cos(t * 0.28) * 0.08 + scrollRef.current.pointerY * 0.1;
+      const headScale = (isNarrow ? 0.84 : 1.18) * (1 + headToBody * 1.18);
       headGroupRef.current.scale.setScalar(headScale);
-      headWireMat.opacity = headAlpha * 0.46;
-      facePointsMat.opacity = headAlpha * 0.96;
-      faceRingMat.opacity = headAlpha * 0.42;
+    }
+
+    if (outerHaloRef.current) {
+      outerHaloRef.current.rotation.z = t * 0.14;
+      outerHaloRef.current.rotation.x = Math.PI * 0.44 + Math.sin(t * 0.32) * 0.08;
+    }
+    if (innerHaloRef.current) {
+      innerHaloRef.current.rotation.z = -t * 0.22;
+      innerHaloRef.current.rotation.y = Math.cos(t * 0.36) * 0.26;
     }
 
     if (bodyGroupRef.current) {
       bodyGroupRef.current.visible = bodyAlpha > 0.01;
       bodyGroupRef.current.rotation.y =
-        -0.28 + Math.sin(t * 0.55) * 0.35 + scrollRef.current.pointerX * 0.22;
-      const bodyScale = (isNarrow ? 0.72 : 1.0) * (0.76 + headToBody * 0.28);
+        -0.26 + Math.sin(t * 0.5) * 0.34 + scrollRef.current.pointerX * 0.24;
+      const breathe = 1 + Math.sin(t * 1.2) * 0.015;
+      const bodyScale = (isNarrow ? 0.72 : 1.02) * (0.78 + headToBody * 0.26) * breathe;
       bodyGroupRef.current.scale.setScalar(bodyScale);
-      bodyLinesMat.opacity = bodyAlpha * 0.92;
-      bodyJointMat.opacity = bodyAlpha * 0.95;
-      bodyHeadMat.opacity = bodyAlpha * 0.65;
+
+      materials.limbMat.opacity = bodyAlpha * 0.92;
+      materials.bodyJointMat.opacity = bodyAlpha * 0.95;
+      materials.jointHaloMat.opacity = bodyAlpha * 0.52;
+      materials.guideRingMat.opacity = bodyAlpha * 0.36;
+    }
+
+    if (floorRingRef.current) {
+      floorRingRef.current.rotation.z = t * 0.1;
     }
   });
-
-  const bodyJointInstRef = useRef<THREE.InstancedMesh>(null);
-
-  useEffect(() => {
-    const inst = bodyJointInstRef.current;
-    if (!inst) return;
-    const mat4 = new THREE.Matrix4();
-    BODY_JOINTS.forEach(([x, y, z], idx) => {
-      mat4.makeTranslation(x, y, z);
-      inst.setMatrixAt(idx, mat4);
-    });
-    inst.instanceMatrix.needsUpdate = true;
-    inst.computeBoundingSphere();
-  }, []);
 
   return (
     <group ref={rootRef} name="face_body_tracking" visible={false}>
       <group ref={headGroupRef}>
-        <mesh geometry={headGeo} material={headWireMat} />
-        <points geometry={facePointsGeo} material={facePointsMat} />
+        <mesh geometry={geometries.head} material={materials.headHolo} renderOrder={1} />
+        <lineSegments geometry={geometries.faceLines} material={materials.faceLinesMat} renderOrder={2} />
+        <points geometry={geometries.facePts} material={materials.facePtsMat} renderOrder={3} />
         <mesh
-          geometry={faceRingGeo}
-          material={faceRingMat}
-          rotation={[Math.PI * 0.48, 0, 0]}
+          ref={outerHaloRef}
+          geometry={geometries.outerHalo}
+          material={materials.outerHaloMat}
           position={[0, 0.05, 0]}
+        />
+        <mesh
+          ref={innerHaloRef}
+          geometry={geometries.innerHalo}
+          material={materials.innerHaloMat}
+          rotation={[Math.PI * 0.16, 0.2, 0]}
+          position={[0, 0.06, 0]}
         />
       </group>
 
       <group ref={bodyGroupRef}>
-        <lineSegments geometry={bodyLinesGeo} material={bodyLinesMat} />
+        <instancedMesh
+          ref={bodyBoneInstRef}
+          args={[geometries.limb, materials.limbMat, BODY_BONES.length]}
+          frustumCulled={false}
+        />
         <instancedMesh
           ref={bodyJointInstRef}
-          args={[bodyJointGeo, bodyJointMat, BODY_JOINTS.length]}
+          args={[geometries.bodyJoint, materials.bodyJointMat, BODY_JOINTS.length]}
+          frustumCulled={false}
         />
-        <mesh position={[0, 1.55, 0]} geometry={bodyHeadGeo} material={bodyHeadMat} />
+        <instancedMesh
+          ref={jointHaloInstRef}
+          args={[geometries.jointHalo, materials.jointHaloMat, BODY_JOINTS.length]}
+          frustumCulled={false}
+        />
+        <mesh
+          position={[0, 1.56, 0]}
+          geometry={geometries.miniHead}
+          material={materials.headHolo}
+          renderOrder={2}
+        />
+        <mesh
+          position={[0, 0.52, 0]}
+          rotation={[Math.PI / 2, 0, 0]}
+          scale={[1.15, 0.62, 1]}
+          geometry={geometries.chestRing}
+          material={materials.guideRingMat}
+        />
+        <mesh
+          position={[0, -0.06, 0]}
+          rotation={[Math.PI / 2, 0, 0]}
+          scale={[1.1, 0.62, 1]}
+          geometry={geometries.pelvisRing}
+          material={materials.guideRingMat}
+        />
+        <mesh
+          ref={floorRingRef}
+          position={[0, -1.78, 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          geometry={geometries.floorRing}
+          material={materials.guideRingMat}
+        />
       </group>
     </group>
   );
