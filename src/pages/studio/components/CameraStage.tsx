@@ -61,10 +61,12 @@ export function CameraStage({
 }: CameraStageProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fsNotice, setFsNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const handleFsChange = () => {
       setIsFullscreen(document.fullscreenElement === stageRef.current);
+      setFsNotice(null);
     };
     document.addEventListener('fullscreenchange', handleFsChange);
     return () => document.removeEventListener('fullscreenchange', handleFsChange);
@@ -73,6 +75,7 @@ export function CameraStage({
   const toggleFullscreen = async () => {
     const el = stageRef.current;
     if (!el) return;
+    setFsNotice(null);
     try {
       if (document.fullscreenElement) {
         await document.exitFullscreen();
@@ -80,7 +83,8 @@ export function CameraStage({
         await el.requestFullscreen();
       }
     } catch {
-      // Fullscreen may be blocked in restricted iframe policies
+      setFsNotice('Fullscreen is blocked by this browser or frame.');
+      window.setTimeout(() => setFsNotice(null), 3500);
     }
   };
 
@@ -103,10 +107,13 @@ export function CameraStage({
       className="relative flex-1 min-h-[360px] rounded-2xl border border-white/[0.08] bg-[#04060B] overflow-hidden flex flex-col"
     >
       {/* Floating status indicators along top edge */}
-      <div className="relative z-20 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-b from-[#04060B]/90 via-[#04060B]/55 to-transparent">
+      <div className="relative z-20 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-b from-[#04060B]/92 via-[#04060B]/60 to-transparent">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           <span className="font-medium text-[#F4F6FA]">
-            Camera: <span className={isActive ? 'text-[#34D399]' : 'text-[#9BA5B7]'}>{statusLabel}</span>
+            Camera:{' '}
+            <span className={isActive ? 'text-[#34D399]' : 'text-[#9BA5B7]'}>
+              {statusLabel}
+            </span>
           </span>
           <span className="text-[#475569]" aria-hidden="true">·</span>
           <span className="text-[#9BA5B7]">
@@ -149,9 +156,18 @@ export function CameraStage({
           } ${mirrored ? '-scale-x-100' : ''}`}
         />
 
+        {fsNotice ? (
+          <div
+            role="status"
+            className="absolute top-3 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-lg bg-[#090B12]/90 border border-[#FBBF24]/40 text-xs text-[#FDE68A] whitespace-nowrap"
+          >
+            {fsNotice}
+          </div>
+        ) : null}
+
         {isActive ? (
-          <div className="relative z-10 mt-auto mb-3 px-3.5 py-1.5 rounded-lg bg-[#06070B]/75 border border-white/10 text-xs text-[#CBD5E1]">
-            Selected effect:{' '}
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 px-3.5 py-1.5 rounded-lg bg-[#06070B]/80 border border-white/10 text-xs text-[#CBD5E1] whitespace-nowrap max-w-[92%] truncate">
+            Active effect:{' '}
             <span className="text-[#22D3EE] font-medium">{activeEffect.name}</span>
             <span className="mx-2 text-[#475569]" aria-hidden="true">·</span>
             <span>Rendering scheduled for {activeEffect.targetPhase}</span>

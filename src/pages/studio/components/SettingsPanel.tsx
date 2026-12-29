@@ -118,6 +118,9 @@ function PanelBody({
   onToggleMirror,
 }: Omit<SettingsPanelProps, 'mobileOpen' | 'onCloseMobile'>) {
   const Icon = activeEffect.icon;
+  const isModified = activeEffect.parameters.some(
+    (schema) => (values[schema.key] ?? schema.defaultValue) !== schema.defaultValue,
+  );
 
   return (
     <div className="flex flex-col h-full overflow-y-auto">
@@ -140,7 +143,9 @@ function PanelBody({
           <button
             type="button"
             onClick={onResetEffect}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[32px] rounded-lg border border-white/10 text-xs text-[#CBD5E1] hover:border-[#22D3EE] hover:text-[#22D3EE] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            disabled={!isModified}
+            title={isModified ? 'Reset effect parameters to defaults' : 'Already at defaults'}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[32px] rounded-lg border border-white/10 text-xs text-[#CBD5E1] hover:border-[#22D3EE] hover:text-[#22D3EE] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:border-white/10 disabled:hover:text-[#CBD5E1] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <RotateCcw className="w-3 h-3" aria-hidden="true" />
             <span>Reset</span>

@@ -47,43 +47,74 @@ export function useCamera(): UseCameraResult {
     };
   }, []);
 
-  // Measure actual video frame rate via video.currentTime progress
+  // Measure actual delivered video frame rate with minimal CPU overhead
   useEffect(() => {
     if (state.status !== 'active') {
       setFps(null);
       return;
     }
 
-    const video = videoRef.current;
+    const video = videoRef.current as
+      | (HTMLVideoElement & {
+          requestVideoFrameCallback?: (callback: () => void) => number;
+          cancelVideoFrameCallback?: (handle: number) => void;
+        })
+      | null;
     if (!video) return;
 
-    let rafId = 0;
+    let cancelled = false;
     let frames = 0;
-    let lastTime = video.currentTime;
     let windowStart = performance.now();
+    let vfcHandle = 0;
+    let rafHandle = 0;
 
-    const measure = (now: number) => {
-      if (video.currentTime !== lastTime) {
-        frames += 1;
-        lastTime = video.currentTime;
-      }
+    const flush = (now: number) => {
       const elapsed = now - windowStart;
       if (elapsed >= 800) {
         setFps(Math.round((frames * 1000) / elapsed));
         frames = 0;
         windowStart = now;
       }
-      rafId = requestAnimationFrame(measure);
     };
 
-    rafId = requestAnimationFrame(measure);
-    return () => cancelAnimationFrame(rafId);
+    if (typeof video.requestVideoFrameCallback === 'function') {
+      const onFrame = () => {
+        if (cancelled) return;
+        frames += 1;
+        flush(performance.now());
+        vfcHandle = video.requestVideoFrameCallback!(onFrame);
+      };
+      vfcHandle = video.requestVideoFrameCallback(onFrame);
+      return () => {
+        cancelled = true;
+        video.cancelVideoFrameCallback?.(vfcHandle);
+      };
+    }
+
+    let lastTime = video.currentTime;
+    const measureRaf = (now: number) => {
+      if (cancelled) return;
+      if (video.currentTime !== lastTime) {
+        frames += 1;
+        lastTime = video.currentTime;
+      }
+      flush(now);
+      rafHandle = requestAnimationFrame(measureRaf);
+    };
+
+    rafHandle = requestAnimationFrame(measureRaf);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafHandle);
+    };
   }, [state.status]);
 
   const attachStream = useCallback((stream: MediaStream | null) => {
     const video = videoRef.current;
     if (!video) return;
-    video.srcObject = stream;
+    if (video.srcObject !== stream) {
+      video.srcObject = stream;
+    }
     if (stream) {
       video.play().catch(() => {
         // Autoplay might be blocked until user interaction; stream remains attached
@@ -121,13 +152,17 @@ export function useCamera(): UseCameraResult {
     [attachStream],
   );
 
-  const applyResolution = useCallback(async (width: number, height: number) => {
-    try {
-      await serviceRef.current!.applyResolution(width, height);
-    } catch {
-      // Error state is already emitted by CameraService
-    }
-  }, []);
+  const applyResolution = useCallback(
+    async (width: number, height: number) => {
+      try {
+        await serviceRef.current!.applyResolution(width, height);
+        attachStream(serviceRef.current!.getStream());
+      } catch {
+        attachStream(serviceRef.current!.getStream());
+      }
+    },
+    [attachStream],
+  );
 
   const refreshDevices = useCallback(async () => {
     try {
