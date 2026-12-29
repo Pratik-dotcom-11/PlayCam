@@ -1,0 +1,6 @@
+{
+  "name": "PlayCam",
+  "description": "Your camera. Your movements. Your playground. A browser-based computer vision and interactive augmented reality playground.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

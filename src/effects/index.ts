@@ -1,0 +1,1 @@
+export { EffectRegistry } from './EffectRegistry';
