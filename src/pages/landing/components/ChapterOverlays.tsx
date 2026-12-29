@@ -103,6 +103,60 @@ export function ChapterOverlays({
           );
         }
 
+        if (isPortal) {
+          return (
+            <section
+              key={section.id}
+              id={section.id}
+              data-section-id={section.id}
+              aria-labelledby={`heading-${section.id}`}
+              className="relative w-full min-h-[120vh] flex flex-col items-center justify-center px-6 sm:px-10 py-28"
+            >
+              {/* Soft edgeless radial scrim preserves portal glow while keeping typography crisp */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(4,7,14,0.72)_0%,rgba(4,7,14,0.28)_34%,transparent_64%)]"
+              />
+
+              <div
+                data-chapter-card={section.id}
+                className="relative flex flex-col items-center text-center max-w-2xl pointer-events-auto will-change-transform"
+              >
+                <p className="text-xs sm:text-[13px] font-medium text-[#B0BCCC] tracking-[0.08em] mb-4">
+                  <span className="font-mono tabular-nums text-[#7DD3FC] mr-2.5">
+                    {section.index}
+                  </span>
+                  <span aria-hidden="true" className="text-[#5E6B80] mr-2.5">
+                    ·
+                  </span>
+                  {section.eyebrow}
+                </p>
+
+                <h2
+                  id={`heading-${section.id}`}
+                  className="font-display text-[clamp(2.5rem,5.2vw,4.35rem)] leading-[1.04] font-semibold tracking-[-0.03em] text-[#F4F6FA] text-balance"
+                >
+                  Ready to step inside?
+                </h2>
+
+                <p className="mt-5 text-base sm:text-[18px] leading-[1.6] text-[#CBD5E1] max-w-[46ch]">
+                  {section.body}
+                </p>
+
+                <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
+                  <Link
+                    to={ROUTES.studio}
+                    className="px-7 py-3.5 min-h-[50px] inline-flex items-center gap-2.5 rounded-full bg-[#F4F6FA] text-[#06070B] text-sm font-semibold hover:bg-[#D8EEFB] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <span>Launch PlayCam Studio</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </Link>
+                </div>
+              </div>
+            </section>
+          );
+        }
+
         return (
           <section
             key={section.id}
@@ -110,21 +164,13 @@ export function ChapterOverlays({
             data-section-id={section.id}
             aria-labelledby={`heading-${section.id}`}
             className={`relative w-full flex flex-col justify-center px-5 sm:px-8 ${
-              isEffects
-                ? 'min-h-[135vh] py-28'
-                : isPortal
-                  ? 'min-h-[115vh] py-28'
-                  : 'min-h-[115vh] py-24'
+              isEffects ? 'min-h-[135vh] py-28' : 'min-h-[115vh] py-24'
             }`}
           >
             <div className="mx-auto w-full max-w-[1380px]">
               <div
                 data-chapter-card={section.id}
-                className={`flex flex-col max-w-xl rounded-2xl p-6 sm:p-8 pointer-events-auto will-change-transform ${
-                  isPortal
-                    ? 'bg-[#06070B]/78 border border-white/[0.1]'
-                    : 'bg-[#06070B]/74 border border-white/[0.08]'
-                } ${getAlignmentClasses(section.align)}`}
+                className={`flex flex-col max-w-xl rounded-2xl p-6 sm:p-8 pointer-events-auto will-change-transform bg-[#06070B]/74 border border-white/[0.08] ${getAlignmentClasses(section.align)}`}
               >
                 <p className="text-xs font-medium text-[#9BA5B7] tracking-wide mb-3">
                   <span className="font-mono tabular-nums text-[#22D3EE] mr-2">
@@ -156,18 +202,6 @@ export function ChapterOverlays({
                         {formation.description}
                       </span>
                     </span>
-                  </div>
-                ) : null}
-
-                {isPortal ? (
-                  <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-                    <Link
-                      to={ROUTES.studio}
-                      className="px-6 py-3.5 min-h-[48px] inline-flex items-center gap-2.5 rounded-lg bg-[#22D3EE] text-[#06070B] text-sm font-semibold hover:bg-[#67E8F9] transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <span>LAUNCH PLAYCAM STUDIO</span>
-                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                    </Link>
                   </div>
                 ) : null}
               </div>

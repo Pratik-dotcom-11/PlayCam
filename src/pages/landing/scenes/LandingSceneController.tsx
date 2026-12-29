@@ -143,19 +143,29 @@ export function LandingSceneController({
     const { progress: p, pointerX, pointerY } = scrollRef.current;
     const t = state.clock.elapsedTime;
 
-    const targetCamX = Math.sin(p * Math.PI * 2.0) * 0.55 + pointerX * 0.35;
-    const targetCamY = Math.cos(p * Math.PI * 1.5) * 0.25 + pointerY * 0.22;
+    const portalAlign = Math.max(0, Math.min(1, (p - 0.84) / 0.14));
+    const portalSmooth = portalAlign * portalAlign * (3 - 2 * portalAlign);
+
+    const driftX = Math.sin(p * Math.PI * 2.0) * 0.55 + pointerX * 0.35;
+    const driftY = Math.cos(p * Math.PI * 1.5) * 0.25 + pointerY * 0.22;
+    const targetCamX = THREE.MathUtils.lerp(driftX, pointerX * 0.12, portalSmooth);
+    const targetCamY = THREE.MathUtils.lerp(driftY, pointerY * 0.08, portalSmooth);
+
     const baseZ = deviceTier === 'mobile' ? 7.6 : 6.2;
     const targetCamZ =
-      p > 0.9
-        ? THREE.MathUtils.lerp(baseZ - 0.5, 2.2, (p - 0.9) / 0.1)
+      p > 0.85
+        ? THREE.MathUtils.lerp(baseZ - 0.2, deviceTier === 'mobile' ? 3.55 : 2.55, portalSmooth)
         : baseZ + Math.sin(p * Math.PI * 3.0) * 0.55;
 
     camera.position.x = THREE.MathUtils.damp(camera.position.x, targetCamX, 4.2, delta);
     camera.position.y = THREE.MathUtils.damp(camera.position.y, targetCamY, 4.2, delta);
-    camera.position.z = THREE.MathUtils.damp(camera.position.z, targetCamZ, 4.0, delta);
+    camera.position.z = THREE.MathUtils.damp(camera.position.z, targetCamZ, 3.8, delta);
 
-    _lookTarget.set(pointerX * 0.15, pointerY * 0.1, 0);
+    _lookTarget.set(
+      THREE.MathUtils.lerp(pointerX * 0.15, 0, portalSmooth),
+      THREE.MathUtils.lerp(pointerY * 0.1, 0, portalSmooth),
+      THREE.MathUtils.lerp(0, -0.8, portalSmooth),
+    );
     camera.lookAt(_lookTarget);
 
     if (p < 0.2) {
