@@ -96,8 +96,8 @@ function SidebarContent({
                         <span className="text-sm font-medium text-[#F4F6FA] truncate">
                           {effect.name}
                         </span>
-                        <span className="font-mono text-[11px] text-[#6F7B90] shrink-0">
-                          {effect.targetPhase}
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-[#6F7B90] shrink-0">
+                          {effect.group === 'initial' ? 'Core' : 'Ext'}
                         </span>
                       </div>
                       <p className="mt-1 text-xs leading-relaxed text-[#9BA5B7]">

@@ -1,5 +1,10 @@
 import type { LucideIcon } from 'lucide-react';
-import type { EffectParameterSchema, EffectParameterValue } from '../../core/types';
+import type {
+  EffectParameterSchema,
+  EffectParameterValue,
+  VisionTaskKind,
+} from '../../core/types';
+import type { EffectRenderMethod } from '../../effects';
 
 export type StudioEffectCategoryId =
   | 'tracking'
@@ -19,8 +24,12 @@ export interface StudioEffectItem {
   readonly name: string;
   readonly shortDescription: string;
   readonly category: StudioEffectCategoryId;
+  readonly group: 'initial' | 'additional';
   readonly icon: LucideIcon;
-  readonly targetPhase: 'Phase 3' | 'Phase 4' | 'Phase 5' | 'Phase 6';
+  readonly requiredModels: readonly VisionTaskKind[];
+  readonly renderingMethod: EffectRenderMethod;
+  readonly activationRequirements: string;
+  readonly designNote?: string;
   readonly parameters: readonly EffectParameterSchema[];
 }
 

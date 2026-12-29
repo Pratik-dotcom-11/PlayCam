@@ -157,10 +157,11 @@ function PanelBody({
               <h2 className="font-display text-sm font-semibold text-[#F4F6FA] truncate">
                 {activeEffect.name}
               </h2>
-              <p className="text-[11px] text-[#6F7B90]">
-                {activeEffect.targetPhase === 'Phase 3'
-                  ? 'Live MediaPipe tracking'
-                  : `Visual pass: ${activeEffect.targetPhase}`}
+              <p className="text-[11px] text-[#6F7B90] font-mono">
+                {activeEffect.renderingMethod} ·{' '}
+                {activeEffect.requiredModels.length > 0
+                  ? activeEffect.requiredModels.join(' + ')
+                  : 'camera only'}
               </p>
             </div>
           </div>
@@ -180,6 +181,14 @@ function PanelBody({
         <p className="mt-3 text-xs leading-relaxed text-[#9BA5B7]">
           {activeEffect.shortDescription}
         </p>
+        <p className="mt-2 text-[11px] leading-relaxed text-[#6F7B90]">
+          {activeEffect.activationRequirements}
+        </p>
+        {activeEffect.designNote ? (
+          <p className="mt-1.5 text-[11px] leading-relaxed text-[#8B97AD] italic">
+            {activeEffect.designNote}
+          </p>
+        ) : null}
       </div>
 
       {/* Live Computer Vision Trackers */}

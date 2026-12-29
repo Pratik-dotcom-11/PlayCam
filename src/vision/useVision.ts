@@ -5,6 +5,7 @@ import type {
   VisionStatusSnapshot,
   VisionTaskKind,
 } from '../core/types';
+import { EffectRenderer, type EffectManager } from '../effects';
 import { renderVisionOverlay } from './overlayRenderer';
 import { VisionEngine } from './VisionEngine';
 
@@ -16,6 +17,7 @@ export interface UseVisionOptions {
   readonly mirrored: boolean;
   readonly showGrid: boolean;
   readonly effectParams: Readonly<Record<string, EffectParameterValue>>;
+  readonly effectManager?: EffectManager | null;
   readonly confidenceThreshold?: number;
   readonly smoothingAlpha?: number;
 }
@@ -46,12 +48,17 @@ export function useVision({
   mirrored,
   showGrid,
   effectParams,
+  effectManager = null,
   confidenceThreshold,
   smoothingAlpha,
 }: UseVisionOptions): UseVisionResult {
   const engineRef = useRef<VisionEngine | null>(null);
   if (!engineRef.current) {
     engineRef.current = new VisionEngine();
+  }
+  const rendererRef = useRef<EffectRenderer | null>(null);
+  if (!rendererRef.current) {
+    rendererRef.current = new EffectRenderer();
   }
 
   const latestFrameRef = useRef<VisionFrame | null>(null);
@@ -60,8 +67,9 @@ export function useVision({
     mirrored,
     showGrid,
     effectParams,
+    effectManager,
   });
-  optionsRef.current = { activeTasks, mirrored, showGrid, effectParams };
+  optionsRef.current = { activeTasks, mirrored, showGrid, effectParams, effectManager };
 
   const [status, setStatus] = useState<VisionStatusSnapshot>(INITIAL_STATUS);
   const [loadNonce, setLoadNonce] = useState(0);
@@ -130,6 +138,7 @@ export function useVision({
     const canvas = overlayCanvasRef.current;
     if (!cameraActive) {
       latestFrameRef.current = null;
+      rendererRef.current?.resetClock();
       if (canvas) {
         const ctx = canvas.getContext('2d');
         ctx?.clearRect(0, 0, canvas.width, canvas.height);
@@ -150,6 +159,7 @@ export function useVision({
     if (!ctx) return;
 
     const engine = engineRef.current!;
+    const renderer = rendererRef.current!;
     let cancelled = false;
     let rafId = 0;
     let vfcId = 0;
@@ -162,6 +172,7 @@ export function useVision({
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
         canvas.height = targetH;
+        optionsRef.current.effectManager?.resize(targetW, targetH);
       }
       return { width: targetW, height: targetH };
     };
@@ -170,24 +181,37 @@ export function useVision({
       if (cancelled) return;
       const { width, height } = syncCanvasSize();
       const opts = optionsRef.current;
+      const nowMs = performance.now();
 
-      const frame = engine.processFrame(video, opts.activeTasks, performance.now());
+      const frame = engine.processFrame(video, opts.activeTasks, nowMs);
       if (frame) {
         latestFrameRef.current = frame;
       }
 
-      renderVisionOverlay(ctx, width, height, latestFrameRef.current, {
-        mirrored: opts.mirrored,
-        showHands: opts.activeTasks.includes('hand'),
-        showFace: opts.activeTasks.includes('face'),
-        showPose: opts.activeTasks.includes('pose'),
-        showGrid: opts.showGrid,
-        effectParams: opts.effectParams,
-      });
+      if (opts.effectManager) {
+        renderer.renderFrame({
+          ctx,
+          canvasWidth: width,
+          canvasHeight: height,
+          manager: opts.effectManager,
+          videoElement: video,
+          vision: latestFrameRef.current,
+          mirrored: opts.mirrored,
+          nowMs,
+        });
+      } else {
+        renderVisionOverlay(ctx, width, height, latestFrameRef.current, {
+          mirrored: opts.mirrored,
+          showHands: opts.activeTasks.includes('hand'),
+          showFace: opts.activeTasks.includes('face'),
+          showPose: opts.activeTasks.includes('pose'),
+          showGrid: opts.showGrid,
+          effectParams: opts.effectParams,
+        });
+      }
 
-      const now = performance.now();
-      if (now - lastStatusPush >= 220) {
-        lastStatusPush = now;
+      if (nowMs - lastStatusPush >= 220) {
+        lastStatusPush = nowMs;
         setStatus(engine.getStatus(opts.activeTasks.length > 0 ? latestFrameRef.current : null));
       }
     };

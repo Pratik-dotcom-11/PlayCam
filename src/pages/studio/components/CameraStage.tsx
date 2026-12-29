@@ -265,17 +265,17 @@ export function CameraStage({
         {isActive ? (
           <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-lg bg-[#06070B]/80 border border-white/10 text-xs text-[#CBD5E1] whitespace-nowrap max-w-[92%] truncate">
             <span className="text-[#22D3EE] font-medium">{activeEffect.name}</span>
+            <span className="mx-2 text-[#475569]" aria-hidden="true">·</span>
+            <span className="font-mono text-[11px] text-[#9BA5B7]">{activeEffect.renderingMethod}</span>
             {activeTasks.length > 0 ? (
               <>
                 <span className="mx-2 text-[#475569]" aria-hidden="true">·</span>
-                <span>
-                  Live tracking: {activeTasks.join(', ')}
-                </span>
+                <span>Tracking: {activeTasks.join(', ')}</span>
               </>
             ) : (
               <>
                 <span className="mx-2 text-[#475569]" aria-hidden="true">·</span>
-                <span>Visual pass scheduled for {activeEffect.targetPhase}</span>
+                <span>Camera-only effect</span>
               </>
             )}
           </div>
