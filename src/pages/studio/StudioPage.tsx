@@ -1,110 +1,173 @@
-import { useMemo } from 'react';
-import { probeCameraCapabilities } from '../../camera';
-import { probeWebGLCapabilities } from '../../graphics';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCamera } from '../../camera';
+import type { EffectParameterValue } from '../../core/types';
+import {
+  buildDefaultEffectSettings,
+  getEffectDefaults,
+  RESOLUTION_PRESETS,
+  STUDIO_EFFECTS,
+} from './catalog';
+import { CameraStage } from './components/CameraStage';
+import { EffectDock } from './components/EffectDock';
+import { EffectSidebar } from './components/EffectSidebar';
+import { SettingsPanel } from './components/SettingsPanel';
+import { StudioTopBar } from './components/StudioTopBar';
 import { StudioLayout } from './StudioLayout';
-
-interface ProbeRow {
-  readonly label: string;
-  readonly value: string;
-  readonly ok: boolean;
-}
+import type {
+  EffectSettingsMap,
+  ResolutionPreset,
+  StudioEffectCategoryId,
+  StudioEffectItem,
+} from './types';
 
 export function StudioPage() {
-  const camera = useMemo(() => probeCameraCapabilities(), []);
-  const webgl = useMemo(() => probeWebGLCapabilities(), []);
+  const camera = useCamera();
 
-  const probeRows: readonly ProbeRow[] = [
-    {
-      label: 'Secure context',
-      value: camera.isSecureContext ? 'Available' : 'Unavailable (HTTPS required)',
-      ok: camera.isSecureContext,
+  const [activeCategory, setActiveCategory] = useState<StudioEffectCategoryId>('tracking');
+  const [activeEffectId, setActiveEffectId] = useState<string>(STUDIO_EFFECTS[0].id);
+  const [effectSettings, setEffectSettings] = useState<EffectSettingsMap>(() =>
+    buildDefaultEffectSettings(),
+  );
+  const [mirrored, setMirrored] = useState(true);
+  const [resolution, setResolution] = useState<ResolutionPreset>(RESOLUTION_PRESETS[1]);
+  const [effectsDrawerOpen, setEffectsDrawerOpen] = useState(false);
+  const [settingsSheetOpen, setSettingsSheetOpen] = useState(false);
+
+  const activeEffect = useMemo(
+    () => STUDIO_EFFECTS.find((fx) => fx.id === activeEffectId) ?? STUDIO_EFFECTS[0],
+    [activeEffectId],
+  );
+
+  // Close mobile drawers on Escape for keyboard accessibility
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setEffectsDrawerOpen(false);
+        setSettingsSheetOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleSelectEffect = useCallback((effect: StudioEffectItem) => {
+    // Switching effects updates only UI & pipeline state; camera stream stays uninterrupted
+    setActiveEffectId(effect.id);
+    setActiveCategory(effect.category);
+  }, []);
+
+  const handleChangeParam = useCallback(
+    (key: string, value: EffectParameterValue) => {
+      setEffectSettings((prev) => ({
+        ...prev,
+        [activeEffect.id]: {
+          ...prev[activeEffect.id],
+          [key]: value,
+        },
+      }));
     },
-    {
-      label: 'MediaDevices API',
-      value: camera.hasGetUserMedia ? 'Supported' : 'Not exposed',
-      ok: camera.hasGetUserMedia,
+    [activeEffect.id],
+  );
+
+  const handleResetEffect = useCallback(() => {
+    setEffectSettings((prev) => ({
+      ...prev,
+      [activeEffect.id]: getEffectDefaults(activeEffect),
+    }));
+  }, [activeEffect]);
+
+  const handleStartCamera = useCallback(() => {
+    void camera.startCamera({
+      idealWidth: resolution.width,
+      idealHeight: resolution.height,
+      mirrored,
+      deviceId: camera.state.activeDeviceId ?? undefined,
+    });
+  }, [camera, resolution, mirrored]);
+
+  const handleSwitchDevice = useCallback(
+    (deviceId: string) => {
+      void camera.switchDevice(deviceId, {
+        idealWidth: resolution.width,
+        idealHeight: resolution.height,
+        mirrored,
+      });
     },
-    {
-      label: 'WebGL2 context',
-      value: webgl.webgl2 ? 'Supported' : webgl.supported ? 'WebGL1 only' : 'Unavailable',
-      ok: webgl.webgl2,
+    [camera, resolution, mirrored],
+  );
+
+  const handleChangeResolution = useCallback(
+    (preset: ResolutionPreset) => {
+      setResolution(preset);
+      if (camera.state.status === 'active') {
+        void camera.applyResolution(preset.width, preset.height);
+      }
     },
-    {
-      label: 'Graphics tier',
-      value: webgl.isSoftwareRenderer
-        ? `${webgl.qualityTier} (software renderer)`
-        : webgl.qualityTier,
-      ok: webgl.supported,
-    },
-  ];
+    [camera],
+  );
 
   return (
-    <StudioLayout>
-      <div className="flex-1 mx-auto w-full max-w-[1440px] px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <section
-          aria-label="Camera viewport"
-          className="lg:col-span-8 min-h-[420px] sm:min-h-[540px] rounded-xl border border-white/[0.08] bg-[#090B12] flex items-center justify-center p-8"
-        >
-          <div className="max-w-md text-center">
-            <h1 className="font-display text-2xl font-semibold tracking-tight text-[#F4F6FA]">
-              Studio viewport ready for Phase 2
-            </h1>
-            <p className="mt-3 text-sm leading-relaxed text-[#9BA5B7]">
-              Live webcam streaming, MediaPipe computer vision, real-time visual
-              effects, and gesture controls are not implemented in Phase 0. No
-              camera permission is requested here yet.
-            </p>
-          </div>
-        </section>
+    <StudioLayout
+      topBar={
+        <StudioTopBar
+          activeEffectName={activeEffect.name}
+          onOpenEffects={() => {
+            setSettingsSheetOpen(false);
+            setEffectsDrawerOpen(true);
+          }}
+          onOpenSettings={() => {
+            setEffectsDrawerOpen(false);
+            setSettingsSheetOpen(true);
+          }}
+        />
+      }
+      dock={
+        <EffectDock
+          activeEffectId={activeEffect.id}
+          onSelectEffect={handleSelectEffect}
+        />
+      }
+    >
+      <EffectSidebar
+        activeCategory={activeCategory}
+        activeEffectId={activeEffect.id}
+        mobileOpen={effectsDrawerOpen}
+        onSelectCategory={setActiveCategory}
+        onSelectEffect={handleSelectEffect}
+        onCloseMobile={() => setEffectsDrawerOpen(false)}
+      />
 
-        <aside
-          aria-label="Runtime capability check"
-          className="lg:col-span-4 rounded-xl playcam-glass p-6"
-        >
-          <h2 className="font-display text-base font-semibold text-[#F4F6FA]">
-            Browser capability check
-          </h2>
-          <p className="mt-1.5 text-sm text-[#9BA5B7]">
-            Live environment probes from the camera and graphics modules.
-          </p>
+      <main className="flex-1 min-w-0 min-h-0 p-3 sm:p-4 flex flex-col bg-[#06070B] overflow-hidden">
+        <CameraStage
+          videoRef={camera.videoRef}
+          cameraState={camera.state}
+          capabilities={camera.capabilities}
+          fps={camera.fps}
+          mirrored={mirrored}
+          resolution={resolution}
+          activeEffect={activeEffect}
+          onStart={handleStartCamera}
+          onStop={camera.stopCamera}
+          onToggleMirror={() => setMirrored((prev) => !prev)}
+          onSwitchDevice={handleSwitchDevice}
+          onChangeResolution={handleChangeResolution}
+        />
+      </main>
 
-          <dl className="mt-6 divide-y divide-white/[0.08]">
-            {probeRows.map((row) => (
-              <div
-                key={row.label}
-                className="py-3.5 flex items-baseline justify-between gap-4"
-              >
-                <dt className="text-sm text-[#9BA5B7]">{row.label}</dt>
-                <dd
-                  className={`text-sm font-medium text-right ${
-                    row.ok ? 'text-[#F4F6FA]' : 'text-[#FBBF24]'
-                  }`}
-                >
-                  {row.value}
-                </dd>
-              </div>
-            ))}
-            <div className="py-3.5 flex flex-col gap-1">
-              <dt className="text-sm text-[#9BA5B7]">GPU renderer string</dt>
-              <dd className="font-mono text-xs text-[#9BA5B7] break-words">
-                {webgl.renderer}
-              </dd>
-            </div>
-            <div className="py-3.5 flex items-baseline justify-between gap-4">
-              <dt className="text-sm text-[#9BA5B7]">Max texture size</dt>
-              <dd className="font-mono text-xs tabular-nums text-[#F4F6FA]">
-                {webgl.maxTextureSize > 0 ? `${webgl.maxTextureSize} px` : 'N/A'}
-              </dd>
-            </div>
-          </dl>
-
-          {camera.reason ? (
-            <p className="mt-4 pt-4 border-t border-white/[0.08] text-xs leading-relaxed text-[#FBBF24]">
-              {camera.reason}
-            </p>
-          ) : null}
-        </aside>
-      </div>
+      <SettingsPanel
+        activeEffect={activeEffect}
+        values={effectSettings[activeEffect.id] ?? {}}
+        cameraState={camera.state}
+        mirrored={mirrored}
+        resolution={resolution}
+        mobileOpen={settingsSheetOpen}
+        onChangeParam={handleChangeParam}
+        onResetEffect={handleResetEffect}
+        onSelectDevice={handleSwitchDevice}
+        onChangeResolution={handleChangeResolution}
+        onToggleMirror={() => setMirrored((prev) => !prev)}
+        onCloseMobile={() => setSettingsSheetOpen(false)}
+      />
     </StudioLayout>
   );
 }
