@@ -4,11 +4,14 @@ import { screenToInteractionPoint } from './coordinates';
 import {
   INTERACTION_PRIORITY,
   type AirCursorCoordinates,
+  type AirFacialSignals,
   type AirFeedbackBanner,
   type AirFeedbackKind,
   type AirGestureActionId,
   type AirGestureEvent,
+  type AirHeadNavState,
   type AirHeadPose,
+  type AirHeadTiltAction,
   type AirInteractionEvent,
   type AirInteractionMode,
   type AirInteractionPriority,
@@ -17,13 +20,13 @@ import {
   type AirScrollState,
   type AirSpaceLifecycleState,
   type AirSpaceUserPreferences,
+  type AirTwoHandSessionState,
 } from './types';
 
 const MAX_INTERACTION_LOG = 16;
 const DOUBLE_CLICK_MIN_MS = 180;
 const DOUBLE_CLICK_MAX_MS = 780;
 const CLICK_COOLDOWN_MS = 160;
-const HEAD_NAV_COOLDOWN_MS = 950;
 const SCROLL_EMA_ALPHA = 0.34;
 const FEEDBACK_TTL_MS = 1700;
 
@@ -32,10 +35,20 @@ export type CoordinatorCommand =
   | { readonly type: 'toggle_nav_menu' }
   | { readonly type: 'cycle_tab'; readonly direction: 1 | -1 }
   | { readonly type: 'cycle_section'; readonly direction: 1 | -1 }
+  | { readonly type: 'head_tilt_action'; readonly action: AirHeadTiltAction }
   | { readonly type: 'navigate_back' }
   | { readonly type: 'adjust_range'; readonly delta: number }
   | { readonly type: 'adjust_effect_intensity'; readonly delta: number }
-  | { readonly type: 'scale_active_or_panel'; readonly spreadDelta: number }
+  | {
+      readonly type: 'scale_active_or_panel';
+      readonly spreadDelta: number;
+      readonly scaleRatio?: number;
+    }
+  | {
+      readonly type: 'translate_active_object';
+      readonly deltaX: number;
+      readonly deltaY: number;
+    }
   | { readonly type: 'rotate_active_or_effect'; readonly rotationDeltaDeg: number }
   | { readonly type: 'confirm_target'; readonly targetId: string | null }
   | { readonly type: 'request_confirmation'; readonly confirmation: AirPendingConfirmation }
@@ -50,6 +63,8 @@ export interface AirInteractionTickResult {
   readonly draggingPanelId: string | null;
   readonly activeSliderId: string | null;
   readonly scrollState: AirScrollState;
+  readonly headNavState: AirHeadNavState;
+  readonly twoHandSession: AirTwoHandSessionState;
   readonly dwellProgress: number;
   readonly dwellConfirmed: boolean;
   readonly feedbackBanner: AirFeedbackBanner | null;
@@ -63,6 +78,27 @@ const IDLE_SCROLL: AirScrollState = {
   direction: 'none',
   velocityPxPerSec: 0,
   containerId: null,
+};
+
+const IDLE_HEAD_NAV: AirHeadNavState = {
+  direction: 'neutral',
+  latched: false,
+  activationProgress: 0,
+  relativeYawDeg: 0,
+  relativePitchDeg: 0,
+  relativeRollDeg: 0,
+  cooldownRemainingMs: 0,
+};
+
+const IDLE_TWO_HAND: AirTwoHandSessionState = {
+  active: false,
+  mode: 'none',
+  initialSpan: null,
+  currentSpan: null,
+  scaleRatio: 1,
+  midpoint: null,
+  rotationDeltaDeg: 0,
+  confidence: 0,
 };
 
 /**
@@ -97,6 +133,19 @@ export class AirInteractionEngine {
   private lastTwoFingerNavMs = -1000;
   private lastHeadNavMs = -1000;
 
+  // Phase 7 latched head navigation state
+  private headNavCandidateDir: AirHeadNavState['direction'] = 'neutral';
+  private headNavCandidateStartMs = 0;
+  private headNavLatched = false;
+  private headNavState: AirHeadNavState = IDLE_HEAD_NAV;
+
+  // Phase 7 anchored two-hand session state
+  private twoHandSession: AirTwoHandSessionState = IDLE_TWO_HAND;
+  private twoHandInitialSpanRef: number | null = null;
+
+  // Phase 7 optional blink trigger edge guard
+  private prevBlinkActive = false;
+
   private smoothedScrollDelta = 0;
   private scrollState: AirScrollState = IDLE_SCROLL;
   private feedbackBanner: AirFeedbackBanner | null = null;
@@ -114,6 +163,13 @@ export class AirInteractionEngine {
     this.dragOffset = { x: 0, y: 0 };
     this.activeSliderId = null;
     this.lastSliderValue = null;
+    this.headNavCandidateDir = 'neutral';
+    this.headNavCandidateStartMs = 0;
+    this.headNavLatched = false;
+    this.headNavState = IDLE_HEAD_NAV;
+    this.twoHandSession = IDLE_TWO_HAND;
+    this.twoHandInitialSpanRef = null;
+    this.prevBlinkActive = false;
     this.smoothedScrollDelta = 0;
     this.scrollState = IDLE_SCROLL;
   }
@@ -167,6 +223,7 @@ export class AirInteractionEngine {
     readonly cursor: AirCursorCoordinates;
     readonly gesture: AirGestureEvent;
     readonly headPose: AirHeadPose;
+    readonly facialSignals?: AirFacialSignals;
     readonly preferences: AirSpaceUserPreferences;
     readonly windowManager: AirWindowManager;
     readonly registry: AirInteractionRegistry;
@@ -180,6 +237,7 @@ export class AirInteractionEngine {
       cursor,
       gesture,
       headPose,
+      facialSignals,
       preferences,
       windowManager,
       registry,
@@ -242,6 +300,8 @@ export class AirInteractionEngine {
         draggingPanelId: null,
         activeSliderId: null,
         scrollState: IDLE_SCROLL,
+        headNavState: IDLE_HEAD_NAV,
+        twoHandSession: IDLE_TWO_HAND,
         dwellProgress: 0,
         dwellConfirmed: false,
         feedbackBanner: this.feedbackBanner,
@@ -293,22 +353,13 @@ export class AirInteractionEngine {
           this.showFeedback('slider', `${sliderTarget.label}: ${clamped}${cfg.unit ?? ''}`, nowMs);
         }
 
-        return {
-          interactionMode: 'slider_adjust',
-          activePriority: INTERACTION_PRIORITY.ACTIVE_DRAG,
-          hoveredTargetId: sliderTarget.id,
-          hoveredTargetLabel: sliderTarget.label,
-          selectedTargetId: sliderTarget.id,
-          draggingPanelId: null,
-          activeSliderId: this.activeSliderId,
-          scrollState: IDLE_SCROLL,
-          dwellProgress: 0,
-          dwellConfirmed: false,
-          feedbackBanner: this.feedbackBanner,
-          recentInteractions: this.recentInteractions,
-          interactionCount: this.interactionCount,
+        return this.buildQuietResult(
+          'slider_adjust',
+          INTERACTION_PRIORITY.ACTIVE_DRAG,
+          0,
+          false,
           commands,
-        };
+        );
       }
 
       // Slider released
@@ -330,22 +381,13 @@ export class AirInteractionEngine {
           sx - this.dragOffset.x,
           sy - this.dragOffset.y,
         );
-        return {
-          interactionMode: 'dragging',
-          activePriority: INTERACTION_PRIORITY.ACTIVE_DRAG,
-          hoveredTargetId: this.hoveredId,
-          hoveredTargetLabel: this.hoveredLabel,
-          selectedTargetId: this.draggingPanelId,
-          draggingPanelId: this.draggingPanelId,
-          activeSliderId: null,
-          scrollState: IDLE_SCROLL,
-          dwellProgress: 0,
-          dwellConfirmed: false,
-          feedbackBanner: this.feedbackBanner,
-          recentInteractions: this.recentInteractions,
-          interactionCount: this.interactionCount,
+        return this.buildQuietResult(
+          'dragging',
+          INTERACTION_PRIORITY.ACTIVE_DRAG,
+          0,
+          false,
           commands,
-        };
+        );
       }
 
       const panelTitle =
@@ -424,22 +466,13 @@ export class AirInteractionEngine {
           nowMs,
         );
         this.showFeedback('drag', `Dragging ${targetPanel.title}`, nowMs);
-        return {
-          interactionMode: 'dragging',
-          activePriority: INTERACTION_PRIORITY.ACTIVE_DRAG,
-          hoveredTargetId: this.hoveredId,
-          hoveredTargetLabel: this.hoveredLabel,
-          selectedTargetId: this.selectedTargetId,
-          draggingPanelId: this.draggingPanelId,
-          activeSliderId: null,
-          scrollState: IDLE_SCROLL,
-          dwellProgress: 0,
-          dwellConfirmed: false,
-          feedbackBanner: this.feedbackBanner,
-          recentInteractions: this.recentInteractions,
-          interactionCount: this.interactionCount,
+        return this.buildQuietResult(
+          'dragging',
+          INTERACTION_PRIORITY.ACTIVE_DRAG,
+          0,
+          false,
           commands,
-        };
+        );
       } else if (targetPanel?.locked) {
         this.showFeedback('safety', `${targetPanel.title} is locked`, nowMs);
       }
@@ -462,25 +495,15 @@ export class AirInteractionEngine {
           'pinch',
           commands,
         );
-        return {
-          interactionMode: result.mode,
-          activePriority:
-            result.mode === 'dragging' || result.mode === 'slider_adjust'
-              ? INTERACTION_PRIORITY.ACTIVE_DRAG
-              : INTERACTION_PRIORITY.PINCH_SELECTION,
-          hoveredTargetId: this.hoveredId,
-          hoveredTargetLabel: this.hoveredLabel,
-          selectedTargetId: this.selectedTargetId,
-          draggingPanelId: this.draggingPanelId,
-          activeSliderId: this.activeSliderId,
-          scrollState: IDLE_SCROLL,
-          dwellProgress: 0,
-          dwellConfirmed: false,
-          feedbackBanner: this.feedbackBanner,
-          recentInteractions: this.recentInteractions,
-          interactionCount: this.interactionCount,
+        return this.buildQuietResult(
+          result.mode,
+          result.mode === 'dragging' || result.mode === 'slider_adjust'
+            ? INTERACTION_PRIORITY.ACTIVE_DRAG
+            : INTERACTION_PRIORITY.PINCH_SELECTION,
+          0,
+          false,
           commands,
-        };
+        );
       }
     }
 
@@ -491,48 +514,118 @@ export class AirInteractionEngine {
       gesture.activationTimeMs !== this.lastHandledActivationMs;
 
     // ─────────────────────────────────────────────────────────────────────────
-    // PRIORITY 4: Two-Hand Manipulation (Expand / Shrink / Rotate / Switch Section)
+    // PRIORITY 4: Anchored Two-Hand Manipulation (Scale / Translate / Rotate)
+    // Strictly suppresses single-hand clicks, head navigation, and gaze dwell.
     // ─────────────────────────────────────────────────────────────────────────
     const sensitivity = preferences.gestureSensitivity ?? 1;
+    const minTwoHandConf = Math.max(0.3, preferences.confidenceThreshold * 0.78);
     const isTwoHandHeld =
-      gesture.isTwoHand && (gesture.state === 'ACTIVATED' || gesture.state === 'HOLDING');
+      gesture.isTwoHand &&
+      gesture.confidence >= minTwoHandConf &&
+      (gesture.state === 'ACTIVATED' || gesture.state === 'HOLDING');
 
     if (isTwoHandHeld) {
+      const span = gesture.movement.twoHandSpan ?? null;
+      const incomingInitial = gesture.movement.twoHandInitialSpan ?? span;
+      if (this.twoHandInitialSpanRef === null && incomingInitial !== null && incomingInitial > 0.04) {
+        this.twoHandInitialSpanRef = incomingInitial;
+      }
+
+      const scaleRatio =
+        this.twoHandInitialSpanRef && span
+          ? Math.max(0.4, Math.min(2.4, Number((span / this.twoHandInitialSpanRef).toFixed(3))))
+          : 1;
       const spreadDelta = gesture.movement.twoHandSpreadDelta * sensitivity;
       const rotDelta = gesture.movement.twoHandRotationDeltaDeg * sensitivity;
+      const midDx = (gesture.movement.twoHandMidDeltaX ?? 0) * sensitivity;
+      const midDy = (gesture.movement.twoHandMidDeltaY ?? 0) * sensitivity;
+      const midpoint =
+        gesture.movement.twoHandMidpointX != null && gesture.movement.twoHandMidpointY != null
+          ? { x: gesture.movement.twoHandMidpointX, y: gesture.movement.twoHandMidpointY }
+          : null;
 
-      if (isFreshActivatedEdge) {
-        this.lastHandledActivationMs = gesture.activationTimeMs!;
-        if (
-          gesture.gestureName === 'two_hand_spread' ||
-          gesture.gestureName === 'two_hand_pinch_zoom'
-        ) {
-          const fallbackSpread =
+      // Determine active two-hand manipulation mode cleanly (avoid simultaneous conflict)
+      const prefMode = preferences.twoHandMode ?? 'auto';
+      let activeMode: AirTwoHandSessionState['mode'] = 'none';
+      if (prefMode === 'scale') {
+        activeMode = 'scale';
+      } else if (prefMode === 'translate') {
+        activeMode = 'translate';
+      } else if (prefMode === 'rotate') {
+        activeMode = 'rotate';
+      } else if (gesture.gestureName === 'two_hand_rotate') {
+        activeMode = 'rotate';
+      } else if (
+        gesture.gestureName === 'two_hand_spread' ||
+        gesture.gestureName === 'two_hand_pinch_zoom'
+      ) {
+        activeMode = 'scale';
+      } else if (gesture.gestureName === 'two_hand_swipe') {
+        activeMode = 'translate';
+      }
+
+      this.twoHandSession = {
+        active: true,
+        mode: activeMode,
+        initialSpan: this.twoHandInitialSpanRef,
+        currentSpan: span,
+        scaleRatio,
+        midpoint,
+        rotationDeltaDeg: Number(rotDelta.toFixed(1)),
+        confidence: gesture.confidence,
+      };
+
+      // Reset head nav candidate while hands are actively manipulating (conflict avoidance)
+      this.headNavCandidateDir = 'neutral';
+      this.headNavState = {
+        ...this.headNavState,
+        activationProgress: 0,
+      };
+
+      if (activeMode === 'scale') {
+        if (isFreshActivatedEdge || Math.abs(spreadDelta) > 0.004) {
+          const effectiveSpread =
             Math.abs(spreadDelta) > 0.002
               ? spreadDelta
               : gesture.gestureName === 'two_hand_spread'
                 ? 0.05 * sensitivity
                 : -0.05 * sensitivity;
-          commands.push({ type: 'scale_active_or_panel', spreadDelta: fallbackSpread });
+          commands.push({
+            type: 'scale_active_or_panel',
+            spreadDelta: effectiveSpread,
+            scaleRatio: this.twoHandInitialSpanRef && span ? scaleRatio : undefined,
+          });
           this.showFeedback(
             'nav',
-            fallbackSpread >= 0 ? 'Expanding active view' : 'Shrinking active view',
+            effectiveSpread >= 0
+              ? `Two-Hand Scale ${scaleRatio.toFixed(2)}×`
+              : `Two-Hand Shrink ${scaleRatio.toFixed(2)}×`,
             nowMs,
           );
-        } else if (mappedAction === 'adjust_cursor_range_up') {
-          commands.push({ type: 'adjust_range', delta: 0.08 * sensitivity });
-          this.showFeedback('nav', 'Expanded reach range', nowMs);
-        } else if (mappedAction === 'adjust_cursor_range_down') {
-          commands.push({ type: 'adjust_range', delta: -0.08 * sensitivity });
-          this.showFeedback('nav', 'Tightened reach range', nowMs);
-        } else if (mappedAction === 'switch_panel_tab') {
+        }
+      } else if (activeMode === 'rotate') {
+        if (isFreshActivatedEdge || Math.abs(rotDelta) > 1.0) {
+          const effectiveRot = Math.abs(rotDelta) > 0.5 ? rotDelta : 12 * sensitivity;
+          commands.push({ type: 'rotate_active_or_effect', rotationDeltaDeg: effectiveRot });
+          this.showFeedback('effect', `Rotation Mode (${Math.round(effectiveRot)}°)`, nowMs);
+        }
+      } else if (activeMode === 'translate') {
+        if (Math.abs(midDx) > 0.004 || Math.abs(midDy) > 0.004) {
+          commands.push({
+            type: 'translate_active_object',
+            deltaX: Math.max(-0.35, Math.min(0.35, midDx * 5.2)),
+            deltaY: Math.max(-0.35, Math.min(0.35, -midDy * 3.8)),
+          });
+          this.showFeedback('drag', 'Two-Hand Move', nowMs);
+        } else if (isFreshActivatedEdge && mappedAction === 'switch_panel_tab') {
           commands.push({ type: 'cycle_section', direction: 1 });
           this.showFeedback('nav', 'Switched section', nowMs);
-        } else if (gesture.gestureName === 'two_hand_rotate') {
-          const rotationDeg = Math.abs(rotDelta) > 0.5 ? rotDelta : 12 * sensitivity;
-          commands.push({ type: 'rotate_active_or_effect', rotationDeltaDeg: rotationDeg });
-          this.showFeedback('effect', 'Rotated active target', nowMs);
-        } else if (mappedAction === 'pause_toggle') {
+        }
+      }
+
+      if (isFreshActivatedEdge) {
+        this.lastHandledActivationMs = gesture.activationTimeMs!;
+        if (mappedAction === 'pause_toggle') {
           commands.push({ type: 'emergency_pause' });
         }
         this.interactionCount += 1;
@@ -544,47 +637,20 @@ export class AirInteractionEngine {
           'gesture',
           nowMs,
         );
-        return this.buildQuietResult(
-          'navigating',
-          INTERACTION_PRIORITY.TWO_HAND_MANIPULATION,
-          0,
-          false,
-          commands,
-        );
       }
 
-      // Continuous live two-hand resizing & rotation driven by real tracking deltas
-      if (
-        (gesture.gestureName === 'two_hand_spread' ||
-          gesture.gestureName === 'two_hand_pinch_zoom') &&
-        Math.abs(spreadDelta) > 0.004
-      ) {
-        commands.push({ type: 'scale_active_or_panel', spreadDelta });
-        this.showFeedback(
-          'nav',
-          spreadDelta >= 0 ? 'Expanding panel / object' : 'Shrinking panel / object',
-          nowMs,
-        );
-        return this.buildQuietResult(
-          'navigating',
-          INTERACTION_PRIORITY.TWO_HAND_MANIPULATION,
-          0,
-          false,
-          commands,
-        );
-      }
-
-      if (gesture.gestureName === 'two_hand_rotate' && Math.abs(rotDelta) > 1.2) {
-        commands.push({ type: 'rotate_active_or_effect', rotationDeltaDeg: rotDelta });
-        this.showFeedback('effect', 'Rotating active target', nowMs);
-        return this.buildQuietResult(
-          'navigating',
-          INTERACTION_PRIORITY.TWO_HAND_MANIPULATION,
-          0,
-          false,
-          commands,
-        );
-      }
+      return this.buildQuietResult(
+        'navigating',
+        INTERACTION_PRIORITY.TWO_HAND_MANIPULATION,
+        0,
+        false,
+        commands,
+      );
+    } else if (this.twoHandSession.active) {
+      // Safe abort when either hand drops below confidence, occludes, or leaves frame
+      this.twoHandSession = IDLE_TWO_HAND;
+      this.twoHandInitialSpanRef = null;
+      this.showFeedback('safety', 'Two-hand session released safely', nowMs);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -608,22 +674,13 @@ export class AirInteractionEngine {
           nowMs,
         );
         this.showFeedback('nav', dir > 0 ? 'Next tab' : 'Previous tab', nowMs);
-        return {
-          interactionMode: 'navigating',
-          activePriority: INTERACTION_PRIORITY.NAVIGATION,
-          hoveredTargetId: this.hoveredId,
-          hoveredTargetLabel: this.hoveredLabel,
-          selectedTargetId: this.selectedTargetId,
-          draggingPanelId: null,
-          activeSliderId: null,
-          scrollState: IDLE_SCROLL,
-          dwellProgress: 0,
-          dwellConfirmed: false,
-          feedbackBanner: this.feedbackBanner,
-          recentInteractions: this.recentInteractions,
-          interactionCount: this.interactionCount,
+        return this.buildQuietResult(
+          'navigating',
+          INTERACTION_PRIORITY.NAVIGATION,
+          0,
+          false,
           commands,
-        };
+        );
       }
 
       if (Math.abs(this.smoothedScrollDelta) >= 1.2) {
@@ -643,22 +700,13 @@ export class AirInteractionEngine {
             `Scrolling ${direction} (${velocityPxPerSec}px/s)`,
             nowMs,
           );
-          return {
-            interactionMode: 'scrolling',
-            activePriority: INTERACTION_PRIORITY.SCROLLING,
-            hoveredTargetId: this.hoveredId,
-            hoveredTargetLabel: this.hoveredLabel,
-            selectedTargetId: this.selectedTargetId,
-            draggingPanelId: null,
-            activeSliderId: null,
-            scrollState: this.scrollState,
-            dwellProgress: 0,
-            dwellConfirmed: false,
-            feedbackBanner: this.feedbackBanner,
-            recentInteractions: this.recentInteractions,
-            interactionCount: this.interactionCount,
+          return this.buildQuietResult(
+            'scrolling',
+            INTERACTION_PRIORITY.SCROLLING,
+            0,
+            false,
             commands,
-          };
+          );
         }
       }
     } else {
@@ -714,62 +762,180 @@ export class AirInteractionEngine {
       }
     }
 
-    if (
-      preferences.enableHeadNavigation &&
-      headPose.available &&
-      !pendingConfirmation &&
-      nowMs - this.lastHeadNavMs > HEAD_NAV_COOLDOWN_MS
-    ) {
-      const yaw = headPose.orientation.yaw;
-      const pitch = headPose.orientation.pitch;
-      if (Math.abs(yaw) > 22) {
-        this.lastHeadNavMs = nowMs;
-        const dir: 1 | -1 = yaw > 0 ? 1 : -1;
-        commands.push({ type: 'cycle_section', direction: dir });
-        this.interactionCount += 1;
-        this.recordEvent(
-          'navigation',
-          null,
-          dir > 0 ? 'Head Right → Next Section' : 'Head Left → Prev Section',
-          cursor.screenPoint,
-          'head',
-          nowMs,
-        );
-        this.showFeedback('nav', dir > 0 ? 'Head Turn → Next Section' : 'Head Turn → Prev Section', nowMs);
-        return this.buildQuietResult('navigating', INTERACTION_PRIORITY.NAVIGATION, 0, false, commands);
+    // ─────────────────────────────────────────────────────────────────────────
+    // PRIORITY 6B: Latched Relative Head Navigation (Phase 7)
+    // Fires strictly ONCE per turn; requires returning through neutral dead zone to re-arm.
+    // ─────────────────────────────────────────────────────────────────────────
+    if (headPose.available) {
+      const rel = headPose.relativeOrientation ?? headPose.orientation;
+      const effYaw = rel.yaw * (preferences.headSensitivity ?? 1);
+      const effPitch = rel.pitch * (preferences.headSensitivity ?? 1);
+      const effRoll = rel.roll * (preferences.headSensitivity ?? 1);
+
+      const threshold = preferences.headNavThresholdDeg ?? 18;
+      const deadZone = Math.min(threshold - 2, preferences.headNavDeadZoneDeg ?? 7);
+      const delayMs = preferences.headNavDelayMs ?? 280;
+      const cooldownMs = preferences.headNavCooldownMs ?? 900;
+      const cooldownRemainingMs = Math.max(0, cooldownMs - (nowMs - this.lastHeadNavMs));
+
+      let dir: AirHeadNavState['direction'] = 'neutral';
+      if (Math.abs(effYaw) >= Math.abs(effPitch)) {
+        if (effYaw <= -threshold) dir = 'left';
+        else if (effYaw >= threshold) dir = 'right';
+      } else {
+        if (effPitch <= -threshold) dir = 'tilt_up';
+        else if (effPitch >= threshold) dir = 'tilt_down';
       }
-      if (pitch > 20) {
-        this.lastHeadNavMs = nowMs;
-        commands.push({ type: 'toggle_nav_menu' });
-        this.interactionCount += 1;
-        this.recordEvent(
-          'navigation',
-          null,
-          'Head Tilt → Quick Nav',
-          cursor.screenPoint,
-          'head',
-          nowMs,
-        );
-        this.showFeedback('nav', 'Head Navigation Menu', nowMs);
-        return this.buildQuietResult('navigating', INTERACTION_PRIORITY.NAVIGATION, 0, false, commands);
+
+      // Return to neutral dead zone resets latch cleanly (stops navigation & re-arms)
+      const inNeutral = Math.abs(effYaw) <= deadZone && Math.abs(effPitch) <= deadZone;
+      if (inNeutral) {
+        this.headNavLatched = false;
+        this.headNavCandidateDir = 'neutral';
+        this.headNavCandidateStartMs = 0;
       }
+
+      let activationProgress = 0;
+      if (
+        preferences.enableHeadNavigation &&
+        !pendingConfirmation &&
+        !this.headNavLatched &&
+        dir !== 'neutral' &&
+        cooldownRemainingMs === 0
+      ) {
+        if (this.headNavCandidateDir !== dir) {
+          this.headNavCandidateDir = dir;
+          this.headNavCandidateStartMs = nowMs;
+        }
+        const elapsed = nowMs - this.headNavCandidateStartMs;
+        activationProgress = Math.min(1, elapsed / Math.max(1, delayMs));
+
+        if (activationProgress >= 1) {
+          this.headNavLatched = true;
+          this.lastHeadNavMs = nowMs;
+          this.headNavCandidateDir = 'neutral';
+          this.headNavState = {
+            direction: dir,
+            latched: true,
+            activationProgress: 1,
+            relativeYawDeg: Math.round(effYaw),
+            relativePitchDeg: Math.round(effPitch),
+            relativeRollDeg: Math.round(effRoll),
+            cooldownRemainingMs: cooldownMs,
+          };
+
+          if (dir === 'left' || dir === 'right') {
+            const stepDir: 1 | -1 = dir === 'right' ? 1 : -1;
+            commands.push({ type: 'cycle_section', direction: stepDir });
+            this.interactionCount += 1;
+            this.recordEvent(
+              'navigation',
+              null,
+              stepDir > 0 ? 'Head Right → Next Section' : 'Head Left → Prev Section',
+              cursor.screenPoint,
+              'head',
+              nowMs,
+            );
+            this.showFeedback(
+              'nav',
+              stepDir > 0 ? 'Head Right → Next Section' : 'Head Left → Prev Section',
+              nowMs,
+            );
+            return this.buildQuietResult(
+              'navigating',
+              INTERACTION_PRIORITY.NAVIGATION,
+              0,
+              false,
+              commands,
+            );
+          }
+
+          // Configurable Head Tilt Action
+          const tiltAction = preferences.headTiltAction ?? 'toggle_nav_menu';
+          if (tiltAction !== 'none') {
+            commands.push({ type: 'head_tilt_action', action: tiltAction });
+            this.interactionCount += 1;
+            this.recordEvent(
+              'navigation',
+              null,
+              `Head Tilt → ${tiltAction}`,
+              cursor.screenPoint,
+              'head',
+              nowMs,
+            );
+            this.showFeedback('nav', `Head Tilt (${tiltAction.replace(/_/g, ' ')})`, nowMs);
+            return this.buildQuietResult(
+              'navigating',
+              INTERACTION_PRIORITY.NAVIGATION,
+              0,
+              false,
+              commands,
+            );
+          }
+        }
+      } else if (dir === 'neutral') {
+        this.headNavCandidateDir = 'neutral';
+      }
+
+      this.headNavState = {
+        direction: inNeutral ? 'neutral' : dir,
+        latched: this.headNavLatched,
+        activationProgress: Number(activationProgress.toFixed(2)),
+        relativeYawDeg: Math.round(effYaw),
+        relativePitchDeg: Math.round(effPitch),
+        relativeRollDeg: Math.round(effRoll),
+        cooldownRemainingMs: Math.round(cooldownRemainingMs),
+      };
+    } else {
+      this.headNavLatched = false;
+      this.headNavCandidateDir = 'neutral';
+      this.headNavState = IDLE_HEAD_NAV;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // PRIORITY 7: Normal Cursor Movement & Hover Dwell Confirmation
+    // PRIORITY 7: Optional Blink Select (OFF by default) + Cursor Hover Dwell (Hand or Gaze)
     // ─────────────────────────────────────────────────────────────────────────
     let dwellProgress = 0;
     let dwellConfirmed = false;
 
+    const blinkNow = Boolean(facialSignals?.blinkDetected);
+    if (
+      preferences.enableFacialSignals &&
+      preferences.enableBlinkSelect &&
+      blinkNow &&
+      !this.prevBlinkActive &&
+      hitTarget &&
+      !gesture.isPinching &&
+      !hitTarget.destructive
+    ) {
+      this.handleTargetActivation(
+        hitTarget,
+        sx,
+        sy,
+        cursor,
+        windowManager,
+        nowMs,
+        'gesture',
+        commands,
+      );
+      dwellConfirmed = true;
+    }
+    this.prevBlinkActive = blinkNow;
+
+    const gazeDriven = cursor.source === 'gaze' && preferences.enableGazeTracking;
+    const effectiveDwellMs = gazeDriven
+      ? Math.max(650, preferences.gazeDwellDurationMs ?? 1300)
+      : Math.max(500, preferences.dwellDurationMs);
+
     if (
       hitTarget &&
-      preferences.enableDwellSelect &&
+      (preferences.enableDwellSelect || gazeDriven) &&
       !gesture.isPinching &&
       hitTarget.type !== 'panel_handle' &&
       hitTarget.type !== 'slider'
     ) {
       const elapsed = Math.max(0, nowMs - this.hoverStartedMs);
-      dwellProgress = Math.min(1, elapsed / Math.max(500, preferences.dwellDurationMs));
+      dwellProgress = Math.min(1, elapsed / effectiveDwellMs);
 
       if (dwellProgress >= 1 && !this.dwellTriggeredForHover) {
         this.dwellTriggeredForHover = true;
@@ -939,6 +1105,8 @@ export class AirInteractionEngine {
       draggingPanelId: this.draggingPanelId,
       activeSliderId: this.activeSliderId,
       scrollState: this.scrollState,
+      headNavState: this.headNavState,
+      twoHandSession: this.twoHandSession,
       dwellProgress,
       dwellConfirmed,
       feedbackBanner: this.feedbackBanner,

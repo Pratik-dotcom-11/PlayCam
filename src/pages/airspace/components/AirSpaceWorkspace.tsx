@@ -116,6 +116,7 @@ interface AirSpaceWorkspaceProps {
   readonly onRestoreAllPanels: () => void;
   readonly onToggleMinimizePanel: (panelId: string) => void;
   readonly onResetLayout: () => void;
+  readonly onRecalibrateNeutralHead: () => { readonly ok: boolean; readonly reason?: string };
 }
 
 const SECTIONS: readonly {
@@ -723,6 +724,7 @@ export function AirSpaceWorkspace({
   onRestoreAllPanels,
   onToggleMinimizePanel,
   onResetLayout,
+  onRecalibrateNeutralHead,
 }: AirSpaceWorkspaceProps) {
   const navigate = useNavigate();
   const registry = controller.interactionRegistry;
@@ -737,6 +739,9 @@ export function AirSpaceWorkspace({
     camera,
     tracking,
     headPose,
+    headNavState,
+    facialSignals,
+    twoHandSession,
     gaze,
     hands,
     faces,
@@ -999,15 +1004,71 @@ export function AirSpaceWorkspace({
         </div>
       ) : null}
 
-      {/* Subtle Gesture Feedback Pill (Central, non-blocking) */}
-      {snapshot.feedbackBanner ? (
-        <div
-          aria-live="polite"
-          className="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1 bg-[#171715]/92 border border-[#D8794D]/45 font-mono text-[10.5px] text-[#F1EDE4] shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
-        >
-          {snapshot.feedbackBanner.text}
-        </div>
-      ) : null}
+      {/* Subtle Gesture Feedback + Live Head Nav / Two-Hand Mode Indicators */}
+      <div className="pointer-events-none fixed top-14 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5">
+        {twoHandSession.active ? (
+          <div className="px-3 py-1 bg-[#171715]/95 border border-[#C6D47B]/65 font-mono text-[10.5px] text-[#C6D47B] flex items-center gap-2 shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+            <span className="uppercase tracking-wider font-semibold">
+              {twoHandSession.mode === 'rotate'
+                ? 'Two-Hand Rotate'
+                : twoHandSession.mode === 'translate'
+                  ? 'Two-Hand Move'
+                  : 'Two-Hand Scale'}
+            </span>
+            <span className="text-[#F1EDE4]">
+              {twoHandSession.mode === 'rotate'
+                ? `${twoHandSession.rotationDeltaDeg}°`
+                : twoHandSession.mode === 'scale'
+                  ? `${twoHandSession.scaleRatio.toFixed(2)}×`
+                  : twoHandSession.midpoint
+                    ? `${twoHandSession.midpoint.x.toFixed(2)}, ${twoHandSession.midpoint.y.toFixed(2)}`
+                    : ''}
+            </span>
+            <span className="text-[#8B927E]">
+              {Math.round(twoHandSession.confidence * 100)}%
+            </span>
+          </div>
+        ) : null}
+
+        {preferences.enableHeadNavigation && headPose.available ? (
+          <div className="px-3 py-1 bg-[#171715]/92 border border-[rgba(241,237,228,0.16)] font-mono text-[10px] text-[#D9D3C7] flex items-center gap-2">
+            <span className={headNavState.direction === 'neutral' ? 'text-[#8B927E]' : 'text-[#D8794D]'}>
+              HEAD:{' '}
+              {headNavState.direction === 'left'
+                ? '← LEFT'
+                : headNavState.direction === 'right'
+                  ? 'RIGHT →'
+                  : headNavState.direction === 'tilt_up'
+                    ? '↑ TILT UP'
+                    : headNavState.direction === 'tilt_down'
+                      ? '↓ TILT DOWN'
+                      : 'NEUTRAL'}
+            </span>
+            <span className="text-[#787469]">
+              Y:{headNavState.relativeYawDeg}° P:{headNavState.relativePitchDeg}°
+            </span>
+            {headNavState.latched ? (
+              <span className="text-[#D8A256]">LATCHED</span>
+            ) : headNavState.activationProgress > 0 ? (
+              <span className="w-12 h-1 bg-[#24231F] overflow-hidden inline-block align-middle">
+                <span
+                  className="block h-full bg-[#C6D47B]"
+                  style={{ width: `${Math.round(headNavState.activationProgress * 100)}%` }}
+                />
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
+        {snapshot.feedbackBanner ? (
+          <div
+            aria-live="polite"
+            className="px-3.5 py-1 bg-[#171715]/92 border border-[#D8794D]/45 font-mono text-[10.5px] text-[#F1EDE4] shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+          >
+            {snapshot.feedbackBanner.text}
+          </div>
+        ) : null}
+      </div>
 
       {/* Quick Navigation Drawer */}
       {navMenuOpen ? (
@@ -1468,11 +1529,37 @@ export function AirSpaceWorkspace({
                             />
                             <StatusRow
                               label="Head Tracking"
-                              value={headPose.available ? headPose.direction : 'Idle'}
+                              value={
+                                headPose.available
+                                  ? `${headNavState.direction.toUpperCase()} (${headNavState.relativeYawDeg}°/${headNavState.relativePitchDeg}°)`
+                                  : 'Idle'
+                              }
                               active={headPose.available}
                             />
                             <StatusRow
-                              label="Gaze (Optional)"
+                              label="Two-Hand Mode"
+                              value={
+                                twoHandSession.active
+                                  ? `${twoHandSession.mode.toUpperCase()} (${twoHandSession.scaleRatio.toFixed(2)}×)`
+                                  : 'Standby'
+                              }
+                              active={twoHandSession.active}
+                            />
+                            <StatusRow
+                              label="Face Presence / Blink"
+                              value={
+                                facialSignals.facePresent
+                                  ? preferences.enableFacialSignals
+                                    ? facialSignals.blinkDetected
+                                      ? 'Blink (Exp)'
+                                      : `Present · Ap ${facialSignals.eyeAperture.toFixed(2)}`
+                                    : 'Present'
+                                  : 'None'
+                              }
+                              active={facialSignals.facePresent}
+                            />
+                            <StatusRow
+                              label="Gaze (Approx)"
                               value={
                                 preferences.enableGazeTracking
                                   ? gaze.available
@@ -2406,6 +2493,208 @@ export function AirSpaceWorkspace({
                             >
                               Low-Light: {preferences.lowLightCompensation ? 'On' : 'Off'}
                             </AirButton>
+                          </div>
+
+                          <div className="pt-2 border-t border-[rgba(241,237,228,0.08)] space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] uppercase tracking-[0.14em] text-[#8B927E]">
+                                Head Navigation &amp; Neutral Pose
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => onRecalibrateNeutralHead()}
+                                className="px-2 h-6 border border-[#D8794D]/45 bg-[#171715] text-[10px] text-[#F1EDE4] hover:border-[#D8794D] cursor-pointer"
+                              >
+                                Set Neutral
+                              </button>
+                            </div>
+                            <div className="bg-[#171715] border border-[rgba(241,237,228,0.08)] p-2.5 space-y-2">
+                              <AirSliderControl
+                                registry={registry}
+                                id="set-head-sens"
+                                label="Head Sensitivity"
+                                min={0.5}
+                                max={1.8}
+                                step={0.1}
+                                value={preferences.headSensitivity}
+                                unit="×"
+                                panelId={panel.id}
+                                panelZIndex={panel.zIndex}
+                                scrollContainerId={scrollId}
+                                hovered={isHovered('set-head-sens')}
+                                active={activeSliderId === 'set-head-sens'}
+                                onChange={(val) => onUpdatePreferences({ headSensitivity: val })}
+                              />
+                              <AirSliderControl
+                                registry={registry}
+                                id="set-head-thresh"
+                                label="Activation Threshold"
+                                min={10}
+                                max={35}
+                                step={1}
+                                value={preferences.headNavThresholdDeg}
+                                unit="°"
+                                panelId={panel.id}
+                                panelZIndex={panel.zIndex}
+                                scrollContainerId={scrollId}
+                                hovered={isHovered('set-head-thresh')}
+                                active={activeSliderId === 'set-head-thresh'}
+                                onChange={(val) => onUpdatePreferences({ headNavThresholdDeg: val })}
+                              />
+                              <AirSliderControl
+                                registry={registry}
+                                id="set-head-deadzone"
+                                label="Neutral Dead Zone"
+                                min={3}
+                                max={16}
+                                step={1}
+                                value={preferences.headNavDeadZoneDeg}
+                                unit="°"
+                                accentClass="bg-[#8B927E]"
+                                panelId={panel.id}
+                                panelZIndex={panel.zIndex}
+                                scrollContainerId={scrollId}
+                                hovered={isHovered('set-head-deadzone')}
+                                active={activeSliderId === 'set-head-deadzone'}
+                                onChange={(val) => onUpdatePreferences({ headNavDeadZoneDeg: val })}
+                              />
+                              <AirSliderControl
+                                registry={registry}
+                                id="set-head-delay"
+                                label="Activation Delay"
+                                min={100}
+                                max={900}
+                                step={20}
+                                value={preferences.headNavDelayMs}
+                                unit="ms"
+                                accentClass="bg-[#D8A256]"
+                                panelId={panel.id}
+                                panelZIndex={panel.zIndex}
+                                scrollContainerId={scrollId}
+                                hovered={isHovered('set-head-delay')}
+                                active={activeSliderId === 'set-head-delay'}
+                                onChange={(val) => onUpdatePreferences({ headNavDelayMs: val })}
+                              />
+                              <AirSliderControl
+                                registry={registry}
+                                id="set-head-cooldown"
+                                label="Cooldown"
+                                min={350}
+                                max={2000}
+                                step={50}
+                                value={preferences.headNavCooldownMs}
+                                unit="ms"
+                                accentClass="bg-[#C6D47B]"
+                                panelId={panel.id}
+                                panelZIndex={panel.zIndex}
+                                scrollContainerId={scrollId}
+                                hovered={isHovered('set-head-cooldown')}
+                                active={activeSliderId === 'set-head-cooldown'}
+                                onChange={(val) => onUpdatePreferences({ headNavCooldownMs: val })}
+                              />
+                              <label className="block space-y-1">
+                                <span className="font-mono text-[10px] text-[#A8A398]">
+                                  Head Tilt Action
+                                </span>
+                                <select
+                                  value={preferences.headTiltAction}
+                                  onChange={(e) =>
+                                    onUpdatePreferences({
+                                      headTiltAction: e.target
+                                        .value as AirSpaceUserPreferences['headTiltAction'],
+                                    })
+                                  }
+                                  className="w-full h-7 px-2 bg-[#24231F] border border-[rgba(241,237,228,0.12)] text-[11px] text-[#F1EDE4]"
+                                >
+                                  <option value="toggle_nav_menu">Toggle Menu</option>
+                                  <option value="toggle_particles">Toggle 3D Trails</option>
+                                  <option value="toggle_pause">Toggle Pause</option>
+                                  <option value="scroll_step">Next Section</option>
+                                  <option value="none">Disabled</option>
+                                </select>
+                              </label>
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <span className="text-[10px] uppercase tracking-[0.14em] text-[#8B927E]">
+                              Two-Hand Control Mode
+                            </span>
+                            <div className="grid grid-cols-4 gap-1">
+                              {(['auto', 'scale', 'translate', 'rotate'] as const).map((m) => (
+                                <button
+                                  key={m}
+                                  type="button"
+                                  onClick={() => onUpdatePreferences({ twoHandMode: m })}
+                                  className={`h-7 border text-[10px] capitalize cursor-pointer ${
+                                    preferences.twoHandMode === m
+                                      ? 'border-[#C6D47B] bg-[#C6D47B]/14 text-[#C6D47B]'
+                                      : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                                  }`}
+                                >
+                                  {m === 'translate' ? 'Move' : m}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5 bg-[#171715] border border-[rgba(241,237,228,0.08)] p-2.5">
+                            <span className="block text-[10px] uppercase tracking-[0.14em] text-[#D8A256]">
+                              Optional / Experimental Signals
+                            </span>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onUpdatePreferences({
+                                    enableFacialSignals: !preferences.enableFacialSignals,
+                                    enableBlinkSelect: preferences.enableFacialSignals
+                                      ? false
+                                      : preferences.enableBlinkSelect,
+                                  })
+                                }
+                                className={`h-7 border text-[10px] cursor-pointer ${
+                                  preferences.enableFacialSignals
+                                    ? 'border-[#D8A256]/65 bg-[#D8A256]/12 text-[#D8A256]'
+                                    : 'border-[rgba(241,237,228,0.12)] bg-[#24231F] text-[#A8A398]'
+                                }`}
+                              >
+                                Blink Detect: {preferences.enableFacialSignals ? 'On' : 'Off'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!preferences.enableFacialSignals}
+                                onClick={() =>
+                                  onUpdatePreferences({
+                                    enableBlinkSelect: !preferences.enableBlinkSelect,
+                                  })
+                                }
+                                className={`h-7 border text-[10px] cursor-pointer disabled:opacity-40 ${
+                                  preferences.enableBlinkSelect
+                                    ? 'border-[#D8A256]/65 bg-[#D8A256]/12 text-[#D8A256]'
+                                    : 'border-[rgba(241,237,228,0.12)] bg-[#24231F] text-[#A8A398]'
+                                }`}
+                              >
+                                Blink Click: {preferences.enableBlinkSelect ? 'On' : 'Off'}
+                              </button>
+                            </div>
+                            <AirSliderControl
+                              registry={registry}
+                              id="set-gaze-dwell"
+                              label={`Gaze Dwell (${gaze.available ? `${Math.round(gaze.confidence * 100)}% conf` : 'approx iris'})`}
+                              min={650}
+                              max={2600}
+                              step={50}
+                              value={preferences.gazeDwellDurationMs}
+                              unit="ms"
+                              accentClass="bg-[#D8A256]"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('set-gaze-dwell')}
+                              active={activeSliderId === 'set-gaze-dwell'}
+                              onChange={(val) => onUpdatePreferences({ gazeDwellDurationMs: val })}
+                            />
                           </div>
 
                           <div className="pt-1 border-t border-[rgba(241,237,228,0.08)] space-y-1.5">

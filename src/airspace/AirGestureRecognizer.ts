@@ -26,6 +26,12 @@ const ZERO_MOVEMENT: AirGestureMovementInfo = {
   velocityNormPerSec: 0,
   twoHandSpreadDelta: 0,
   twoHandRotationDeltaDeg: 0,
+  twoHandMidDeltaX: 0,
+  twoHandMidDeltaY: 0,
+  twoHandSpan: null,
+  twoHandInitialSpan: null,
+  twoHandMidpointX: null,
+  twoHandMidpointY: null,
   holdDurationMs: 0,
   pinchClassification: 'none',
   scrollDeltaY: 0,
@@ -73,6 +79,7 @@ export class AirGestureRecognizer {
     angleDeg: number;
     ts: number;
   } | null = null;
+  private initialTwoHandSpan: number | null = null;
 
   public reset(): void {
     this.state = 'IDLE';
@@ -89,6 +96,7 @@ export class AirGestureRecognizer {
     this.isPinching = false;
     this.prevSingleAnchor = null;
     this.prevTwoHandState = null;
+    this.initialTwoHandSpan = null;
   }
 
   public process(
@@ -115,6 +123,7 @@ export class AirGestureRecognizer {
       this.smoothedPinch = 0.72;
       this.prevSingleAnchor = null;
       this.prevTwoHandState = null;
+      this.initialTwoHandSpan = null;
       this.candidateGesture = 'none';
 
       if (hands.length === 0) {
@@ -183,6 +192,10 @@ export class AirGestureRecognizer {
     let twoHandSpreadDelta = 0;
     let twoHandRotationDeltaDeg = 0;
     let twoHandMidDeltaX = 0;
+    let twoHandMidDeltaY = 0;
+    let currentTwoHandSpan: number | null = null;
+    let currentTwoHandMidX: number | null = null;
+    let currentTwoHandMidY: number | null = null;
     const twoHandsValid =
       hands.length >= 2 &&
       hands[0].confidence >= usableMinConf &&
@@ -197,7 +210,7 @@ export class AirGestureRecognizer {
         const bx = mirrored ? 1 - hB.x : hB.x;
         const ay = hA.y;
         const by = hB.y;
-        const span = Math.hypot(bx - ax, by - ay);
+        const span = Math.max(0.04, Math.hypot(bx - ax, by - ay));
         const midX = (ax + bx) * 0.5;
         const midY = (ay + by) * 0.5;
         // Left-to-right ordered vector prevents 180° flips if list order alternates
@@ -205,17 +218,46 @@ export class AirGestureRecognizer {
         const orderedDy = ax <= bx ? by - ay : ay - by;
         const angleDeg = (Math.atan2(orderedDy, orderedDx) * 180) / Math.PI;
 
-        if (this.prevTwoHandState) {
-          twoHandSpreadDelta = span - this.prevTwoHandState.span;
-          twoHandRotationDeltaDeg = normalizeAngleDeltaDeg(
-            angleDeg - this.prevTwoHandState.angleDeg,
-          );
-          twoHandMidDeltaX = midX - this.prevTwoHandState.midX;
+        currentTwoHandSpan = Number(span.toFixed(4));
+        currentTwoHandMidX = Number(midX.toFixed(4));
+        currentTwoHandMidY = Number(midY.toFixed(4));
+
+        if (this.initialTwoHandSpan === null) {
+          this.initialTwoHandSpan = currentTwoHandSpan;
         }
-        this.prevTwoHandState = { span, midX, midY, angleDeg, ts: nowMs };
+
+        if (this.prevTwoHandState) {
+          // Clamp sudden per-frame landmark spikes to prevent visual jumps
+          const rawSpread = span - this.prevTwoHandState.span;
+          const rawRot = normalizeAngleDeltaDeg(angleDeg - this.prevTwoHandState.angleDeg);
+          const rawMidX = midX - this.prevTwoHandState.midX;
+          const rawMidY = midY - this.prevTwoHandState.midY;
+
+          twoHandSpreadDelta = Math.max(-0.14, Math.min(0.14, rawSpread));
+          twoHandRotationDeltaDeg = Math.max(-22, Math.min(22, rawRot));
+          twoHandMidDeltaX = Math.max(-0.12, Math.min(0.12, rawMidX));
+          twoHandMidDeltaY = Math.max(-0.12, Math.min(0.12, rawMidY));
+        }
+
+        this.prevTwoHandState = {
+          span: this.prevTwoHandState
+            ? this.prevTwoHandState.span + twoHandSpreadDelta * 0.72
+            : span,
+          midX: this.prevTwoHandState
+            ? this.prevTwoHandState.midX + twoHandMidDeltaX * 0.65
+            : midX,
+          midY: this.prevTwoHandState
+            ? this.prevTwoHandState.midY + twoHandMidDeltaY * 0.65
+            : midY,
+          angleDeg: this.prevTwoHandState
+            ? this.prevTwoHandState.angleDeg + twoHandRotationDeltaDeg * 0.72
+            : angleDeg,
+          ts: nowMs,
+        };
       }
     } else {
       this.prevTwoHandState = null;
+      this.initialTwoHandSpan = null;
     }
 
     // Classify highest-priority unambiguous candidate gesture from real landmark geometry
@@ -280,6 +322,12 @@ export class AirGestureRecognizer {
           velocityNormPerSec: Number(velocityNormPerSec.toFixed(2)),
           twoHandSpreadDelta: Number(twoHandSpreadDelta.toFixed(4)),
           twoHandRotationDeltaDeg: Number(twoHandRotationDeltaDeg.toFixed(1)),
+          twoHandMidDeltaX: Number(twoHandMidDeltaX.toFixed(4)),
+          twoHandMidDeltaY: Number(twoHandMidDeltaY.toFixed(4)),
+          twoHandSpan: currentTwoHandSpan,
+          twoHandInitialSpan: this.initialTwoHandSpan,
+          twoHandMidpointX: currentTwoHandMidX,
+          twoHandMidpointY: currentTwoHandMidY,
           holdDurationMs,
           pinchClassification:
             this.currentGesture === 'pinch'
@@ -450,6 +498,12 @@ export class AirGestureRecognizer {
         velocityNormPerSec: Number(velocityNormPerSec.toFixed(2)),
         twoHandSpreadDelta: Number(twoHandSpreadDelta.toFixed(4)),
         twoHandRotationDeltaDeg: Number(twoHandRotationDeltaDeg.toFixed(1)),
+        twoHandMidDeltaX: Number(twoHandMidDeltaX.toFixed(4)),
+        twoHandMidDeltaY: Number(twoHandMidDeltaY.toFixed(4)),
+        twoHandSpan: currentTwoHandSpan,
+        twoHandInitialSpan: this.initialTwoHandSpan,
+        twoHandMidpointX: currentTwoHandMidX,
+        twoHandMidpointY: currentTwoHandMidY,
         holdDurationMs: 0,
         pinchClassification: candidate.name === 'pinch' ? 'click' : 'none',
       },

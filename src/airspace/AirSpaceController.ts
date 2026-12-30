@@ -29,12 +29,14 @@ import {
   type AirCreativeCanvasState,
   type AirDeckTab,
   type AirFaceLandmarkFrame,
+  type AirFacialSignals,
   type AirFeedbackBanner,
   type AirGazeEstimate,
   type AirGestureActionId,
   type AirGestureEvent,
   type AirGestureName,
   type AirHandLandmarkFrame,
+  type AirHeadNavState,
   type AirHeadPose,
   type AirInteractionEvent,
   type AirInteractionMode,
@@ -45,6 +47,7 @@ import {
   type AirSpaceSnapshot,
   type AirSpaceUserPreferences,
   type AirTrackingConfidence,
+  type AirTwoHandSessionState,
   type AirWorkspaceSection,
 } from './types';
 
@@ -159,6 +162,37 @@ const EMPTY_GAZE: AirGazeEstimate = {
   reason: 'Gaze tracking idle.',
 };
 
+const EMPTY_HEAD_NAV: AirHeadNavState = {
+  direction: 'neutral',
+  latched: false,
+  activationProgress: 0,
+  relativeYawDeg: 0,
+  relativePitchDeg: 0,
+  relativeRollDeg: 0,
+  cooldownRemainingMs: 0,
+};
+
+const EMPTY_FACIAL_SIGNALS: AirFacialSignals = {
+  facePresent: false,
+  confidence: 0,
+  eyeAperture: 0,
+  leftBlink: false,
+  rightBlink: false,
+  blinkDetected: false,
+  experimental: true,
+};
+
+const EMPTY_TWO_HAND_SESSION: AirTwoHandSessionState = {
+  active: false,
+  mode: 'none',
+  initialSpan: null,
+  currentSpan: null,
+  scaleRatio: 1,
+  midpoint: null,
+  rotationDeltaDeg: 0,
+  confidence: 0,
+};
+
 const LOST_GRACE_FRAMES = 12;
 
 /**
@@ -220,6 +254,10 @@ export class AirSpaceController {
   private latestHands: AirHandLandmarkFrame[] = [];
   private latestFaces: AirFaceLandmarkFrame[] = [];
   private latestHeadPose: AirHeadPose = EMPTY_HEAD_POSE;
+  private latestHeadNavState: AirHeadNavState = EMPTY_HEAD_NAV;
+  private latestFacialSignals: AirFacialSignals = EMPTY_FACIAL_SIGNALS;
+  private latestTwoHandSession: AirTwoHandSessionState = EMPTY_TWO_HAND_SESSION;
+  private twoHandScaleBaseline: { objectId: string; scale: number } | null = null;
   private latestGaze: AirGazeEstimate = EMPTY_GAZE;
   private latestInferenceMs: number | null = null;
   private latestGesture: AirGestureEvent = EMPTY_GESTURE;
@@ -944,6 +982,35 @@ export class AirSpaceController {
     this.transitionTo('calibrating');
   }
 
+  public recalibrateNeutralHeadAndGaze(): { readonly ok: boolean; readonly reason?: string } {
+    if (!this.latestHeadPose.available) {
+      return {
+        ok: false,
+        reason: 'Face not detected yet — look straight at the camera and try again.',
+      };
+    }
+    const cur = this.calibrationManager.getData();
+    const updated = {
+      ...cur,
+      neutralHeadPose: { ...this.latestHeadPose.orientation },
+      neutralGazeOffset: this.latestGaze.available
+        ? {
+            horizontal: this.latestGaze.horizontal,
+            vertical: this.latestGaze.vertical,
+          }
+        : cur.neutralGazeOffset,
+    };
+    this.calibrationManager.loadPersisted(updated);
+    this.settings.saveStoredCalibration(updated);
+    this.feedbackBanner = this.interactionEngine.showFeedback(
+      'nav',
+      'Neutral head & gaze baseline saved',
+      performance.now(),
+    );
+    this.emitNow();
+    return { ok: true };
+  }
+
   public emergencyPause(): void {
     this.interactionEngine.reset();
     this.pendingConfirmation = null;
@@ -1113,11 +1180,17 @@ export class AirSpaceController {
             gazeSensitivity: prefs.gazeSensitivity,
             enableGaze: prefs.enableGazeTracking,
           })
-        : { faces: [], headPose: EMPTY_HEAD_POSE, gaze: EMPTY_GAZE };
+        : {
+            faces: [],
+            headPose: EMPTY_HEAD_POSE,
+            gaze: EMPTY_GAZE,
+            facialSignals: EMPTY_FACIAL_SIGNALS,
+          };
 
       this.latestFaces = faceOut.faces;
       this.latestHeadPose = faceOut.headPose;
       this.latestGaze = faceOut.gaze;
+      this.latestFacialSignals = faceOut.facialSignals;
 
       const infMs = Math.max(1, Math.round(performance.now() - t0));
       this.latestInferenceMs = infMs;
@@ -1268,6 +1341,7 @@ export class AirSpaceController {
       cursor: baseCursor,
       gesture: this.latestGesture,
       headPose: this.latestHeadPose,
+      facialSignals: this.latestFacialSignals,
       preferences: prefs,
       windowManager: this.windowManager,
       registry: this.interactionRegistry,
@@ -1276,6 +1350,12 @@ export class AirSpaceController {
       viewportHeight: this.viewportSize.height,
       nowMs,
     });
+
+    this.latestHeadNavState = interactionTick.headNavState;
+    this.latestTwoHandSession = interactionTick.twoHandSession;
+    if (!this.latestTwoHandSession.active) {
+      this.twoHandScaleBaseline = null;
+    }
 
     for (const cmd of interactionTick.commands) {
       this.applyCoordinatorCommand(cmd);
@@ -1438,6 +1518,9 @@ export class AirSpaceController {
       camera: this.cameraManager.getSnapshot(),
       tracking: this.buildTrackingConfidence(),
       headPose: this.latestHeadPose,
+      headNavState: this.latestHeadNavState,
+      facialSignals: this.latestFacialSignals,
+      twoHandSession: this.latestTwoHandSession,
       gaze: this.latestGaze,
       hands: this.latestHands,
       faces: this.latestFaces,
@@ -1491,6 +1574,19 @@ export class AirSpaceController {
         this.cycleSection(cmd.direction);
         break;
       }
+      case 'head_tilt_action': {
+        if (cmd.action === 'toggle_nav_menu') {
+          this.navMenuOpen = !this.navMenuOpen;
+        } else if (cmd.action === 'toggle_pause') {
+          if (this.lifecycle === 'active') this.pause();
+          else if (this.lifecycle === 'paused') this.resume();
+        } else if (cmd.action === 'toggle_particles') {
+          this.toggleCanvasParticles();
+        } else if (cmd.action === 'scroll_step') {
+          this.cycleSection(1);
+        }
+        break;
+      }
       case 'navigate_back': {
         this.navigateBackSection();
         break;
@@ -1510,15 +1606,41 @@ export class AirSpaceController {
             (o) => o.id === this.canvasState.selectedObjectId,
           );
           if (obj) {
-            this.updateCanvasObject(obj.id, {
-              scale: obj.scale + cmd.spreadDelta * 2.2,
-            });
+            if (typeof cmd.scaleRatio === 'number') {
+              if (!this.twoHandScaleBaseline || this.twoHandScaleBaseline.objectId !== obj.id) {
+                this.twoHandScaleBaseline = { objectId: obj.id, scale: obj.scale };
+              }
+              const targetScale = this.twoHandScaleBaseline.scale * cmd.scaleRatio;
+              const smoothScale = obj.scale + (targetScale - obj.scale) * 0.42;
+              this.updateCanvasObject(obj.id, { scale: smoothScale });
+            } else {
+              this.updateCanvasObject(obj.id, {
+                scale: obj.scale + cmd.spreadDelta * 2.2,
+              });
+            }
           }
         } else {
           this.windowManager.scaleFocusedPanel(
             cmd.spreadDelta * 900,
             cmd.spreadDelta * 620,
           );
+        }
+        break;
+      }
+      case 'translate_active_object': {
+        if (this.activeSection === 'canvas' && this.canvasState.selectedObjectId) {
+          const obj = this.canvasState.objects.find(
+            (o) => o.id === this.canvasState.selectedObjectId,
+          );
+          if (obj) {
+            this.updateCanvasObject(obj.id, {
+              position: [
+                obj.position[0] + cmd.deltaX,
+                obj.position[1] + cmd.deltaY,
+                obj.position[2],
+              ],
+            });
+          }
         }
         break;
       }

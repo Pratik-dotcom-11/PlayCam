@@ -203,6 +203,14 @@ export const DEFAULT_AIRSPACE_PREFERENCES: AirSpaceUserPreferences = {
   inputMode: 'hands_free',
   interactionLocked: false,
   enableHeadNavigation: false,
+  headNavThresholdDeg: 18,
+  headNavDeadZoneDeg: 7,
+  headNavDelayMs: 280,
+  headNavCooldownMs: 900,
+  headTiltAction: 'toggle_nav_menu',
+  enableFacialSignals: false,
+  enableBlinkSelect: false,
+  twoHandMode: 'auto',
   scrollSensitivity: 1.0,
   gestureSensitivity: 1.0,
   pointerMode: 'auto',
@@ -219,6 +227,7 @@ export const DEFAULT_AIRSPACE_PREFERENCES: AirSpaceUserPreferences = {
   showCursorTrail: true,
   headSensitivity: 1.0,
   gazeSensitivity: 1.0,
+  gazeDwellDurationMs: 1300,
   dwellDurationMs: 1150,
   pinchThreshold: 0.34,
   showTrackingOverlay: true,
@@ -276,6 +285,22 @@ export class AirSpaceSettings {
     const next: AirSpaceUserPreferences = {
       ...this.preferences,
       ...patch,
+      headNavThresholdDeg:
+        typeof patch.headNavThresholdDeg === 'number'
+          ? Math.max(10, Math.min(35, Math.round(patch.headNavThresholdDeg)))
+          : this.preferences.headNavThresholdDeg,
+      headNavDeadZoneDeg:
+        typeof patch.headNavDeadZoneDeg === 'number'
+          ? Math.max(3, Math.min(16, Math.round(patch.headNavDeadZoneDeg)))
+          : this.preferences.headNavDeadZoneDeg,
+      headNavDelayMs:
+        typeof patch.headNavDelayMs === 'number'
+          ? Math.max(100, Math.min(900, Math.round(patch.headNavDelayMs)))
+          : this.preferences.headNavDelayMs,
+      headNavCooldownMs:
+        typeof patch.headNavCooldownMs === 'number'
+          ? Math.max(350, Math.min(2000, Math.round(patch.headNavCooldownMs)))
+          : this.preferences.headNavCooldownMs,
       scrollSensitivity:
         typeof patch.scrollSensitivity === 'number'
           ? Math.max(0.4, Math.min(2.2, patch.scrollSensitivity))
@@ -320,6 +345,10 @@ export class AirSpaceSettings {
         typeof patch.gazeSensitivity === 'number'
           ? Math.max(0.6, Math.min(2.0, patch.gazeSensitivity))
           : this.preferences.gazeSensitivity,
+      gazeDwellDurationMs:
+        typeof patch.gazeDwellDurationMs === 'number'
+          ? Math.max(650, Math.min(2600, Math.round(patch.gazeDwellDurationMs)))
+          : this.preferences.gazeDwellDurationMs,
       dwellDurationMs:
         typeof patch.dwellDurationMs === 'number'
           ? Math.max(600, Math.min(2200, Math.round(patch.dwellDurationMs)))

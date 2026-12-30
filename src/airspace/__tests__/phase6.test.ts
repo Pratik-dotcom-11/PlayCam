@@ -280,27 +280,43 @@ test('Coordinator emits real two-hand expand/shrink/rotate commands and blocks d
   const rotCmd = rotateRes.commands.find((c) => c.type === 'rotate_active_or_effect');
   assert.ok(rotCmd && rotCmd.type === 'rotate_active_or_effect' && rotCmd.rotationDeltaDeg === 18);
 
-  // 4. Head navigation switches sections
-  const headRes = engine.process({
+  // 4. Head navigation switches sections after activation delay
+  const headPoseLeft = {
+    available: true,
+    source: 'matrix' as const,
+    orientation: { pitch: 0, yaw: -26, roll: 0 },
+    relativeOrientation: { pitch: 0, yaw: -26, roll: 0 },
+    normalizedX: -0.65,
+    normalizedY: 0,
+    direction: 'Left' as const,
+    confidence: 0.9,
+  };
+  const headPrefs = { ...DEFAULT_AIRSPACE_PREFERENCES, enableHeadNavigation: true };
+  engine.process({
     lifecycle: 'active',
     cursor: makeCursor(640, 360, true, false),
     gesture: makeGesture({ gestureName: 'none', state: 'IDLE' }),
-    headPose: {
-      available: true,
-      source: 'matrix',
-      orientation: { pitch: 0, yaw: -26, roll: 0 },
-      normalizedX: -0.65,
-      normalizedY: 0,
-      direction: 'Left',
-      confidence: 0.9,
-    },
-    preferences: { ...DEFAULT_AIRSPACE_PREFERENCES, enableHeadNavigation: true },
+    headPose: headPoseLeft,
+    preferences: headPrefs,
     windowManager: wm,
     registry,
     pendingConfirmation: null,
     viewportWidth: 1280,
     viewportHeight: 720,
     nowMs: 3000,
+  });
+  const headRes = engine.process({
+    lifecycle: 'active',
+    cursor: makeCursor(640, 360, true, false),
+    gesture: makeGesture({ gestureName: 'none', state: 'IDLE' }),
+    headPose: headPoseLeft,
+    preferences: headPrefs,
+    windowManager: wm,
+    registry,
+    pendingConfirmation: null,
+    viewportWidth: 1280,
+    viewportHeight: 720,
+    nowMs: 3320,
   });
   assert.ok(headRes.commands.some((c) => c.type === 'cycle_section' && c.direction === -1));
 

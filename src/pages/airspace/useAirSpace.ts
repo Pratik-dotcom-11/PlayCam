@@ -62,6 +62,7 @@ export interface UseAirSpaceResult {
   readonly acceptPendingConfirmation: () => void;
   readonly cancelPendingConfirmation: () => void;
   readonly clearStoredCalibration: () => void;
+  readonly recalibrateNeutralHeadAndGaze: () => { readonly ok: boolean; readonly reason?: string };
   readonly updateGestureMapping: (
     gesture: Exclude<AirGestureName, 'none'>,
     action: AirGestureActionId,
@@ -154,6 +155,7 @@ export function useAirSpace(): UseAirSpaceResult {
     acceptPendingConfirmation: () => controller.acceptPendingConfirmation(),
     cancelPendingConfirmation: () => controller.cancelPendingConfirmation(),
     clearStoredCalibration: () => controller.clearStoredCalibration(),
+    recalibrateNeutralHeadAndGaze: () => controller.recalibrateNeutralHeadAndGaze(),
     updateGestureMapping: (gesture, action) => controller.updateGestureMapping(gesture, action),
     resetGestureMappings: () => controller.resetGestureMappings(),
     focusPanel: (panelId: string) => controller.focusPanel(panelId),

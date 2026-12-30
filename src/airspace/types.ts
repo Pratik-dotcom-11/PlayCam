@@ -131,9 +131,50 @@ export interface AirHeadPose {
   readonly available: boolean;
   readonly source: 'matrix' | 'landmarks' | 'none';
   readonly orientation: HeadOrientation;
+  readonly relativeOrientation?: HeadOrientation;
   readonly normalizedX: number;
   readonly normalizedY: number;
   readonly direction: AirHeadDirectionLabel;
+  readonly confidence: number;
+}
+
+export type AirHeadTiltAction =
+  | 'none'
+  | 'toggle_nav_menu'
+  | 'toggle_pause'
+  | 'toggle_particles'
+  | 'scroll_step';
+
+export interface AirHeadNavState {
+  readonly direction: 'neutral' | 'left' | 'right' | 'tilt_up' | 'tilt_down';
+  readonly latched: boolean;
+  readonly activationProgress: number;
+  readonly relativeYawDeg: number;
+  readonly relativePitchDeg: number;
+  readonly relativeRollDeg: number;
+  readonly cooldownRemainingMs: number;
+}
+
+export interface AirFacialSignals {
+  readonly facePresent: boolean;
+  readonly confidence: number;
+  readonly eyeAperture: number;
+  readonly leftBlink: boolean;
+  readonly rightBlink: boolean;
+  readonly blinkDetected: boolean;
+  readonly experimental: true;
+}
+
+export type AirTwoHandMode = 'auto' | 'scale' | 'translate' | 'rotate';
+
+export interface AirTwoHandSessionState {
+  readonly active: boolean;
+  readonly mode: 'none' | 'scale' | 'translate' | 'rotate';
+  readonly initialSpan: number | null;
+  readonly currentSpan: number | null;
+  readonly scaleRatio: number;
+  readonly midpoint: { readonly x: number; readonly y: number } | null;
+  readonly rotationDeltaDeg: number;
   readonly confidence: number;
 }
 
@@ -202,6 +243,12 @@ export interface AirGestureMovementInfo {
   readonly velocityNormPerSec: number;
   readonly twoHandSpreadDelta: number;
   readonly twoHandRotationDeltaDeg: number;
+  readonly twoHandMidDeltaX?: number;
+  readonly twoHandMidDeltaY?: number;
+  readonly twoHandSpan?: number | null;
+  readonly twoHandInitialSpan?: number | null;
+  readonly twoHandMidpointX?: number | null;
+  readonly twoHandMidpointY?: number | null;
   readonly holdDurationMs: number;
   readonly pinchClassification: 'none' | 'click' | 'drag';
   readonly scrollDeltaY: number;
@@ -528,6 +575,14 @@ export interface AirSpaceUserPreferences {
   readonly inputMode: AirInputMode;
   readonly interactionLocked: boolean;
   readonly enableHeadNavigation: boolean;
+  readonly headNavThresholdDeg: number;
+  readonly headNavDeadZoneDeg: number;
+  readonly headNavDelayMs: number;
+  readonly headNavCooldownMs: number;
+  readonly headTiltAction: AirHeadTiltAction;
+  readonly enableFacialSignals: boolean;
+  readonly enableBlinkSelect: boolean;
+  readonly twoHandMode: AirTwoHandMode;
   readonly scrollSensitivity: number;
   readonly gestureSensitivity: number;
   readonly pointerMode: 'auto' | 'hand' | 'head' | 'gaze';
@@ -544,6 +599,7 @@ export interface AirSpaceUserPreferences {
   readonly showCursorTrail: boolean;
   readonly headSensitivity: number;
   readonly gazeSensitivity: number;
+  readonly gazeDwellDurationMs: number;
   readonly dwellDurationMs: number;
   readonly pinchThreshold: number;
   readonly showTrackingOverlay: boolean;
@@ -574,6 +630,9 @@ export interface AirSpaceSnapshot {
   readonly camera: AirCameraSnapshot;
   readonly tracking: AirTrackingConfidence;
   readonly headPose: AirHeadPose;
+  readonly headNavState: AirHeadNavState;
+  readonly facialSignals: AirFacialSignals;
+  readonly twoHandSession: AirTwoHandSessionState;
   readonly gaze: AirGazeEstimate;
   readonly hands: readonly AirHandLandmarkFrame[];
   readonly faces: readonly AirFaceLandmarkFrame[];

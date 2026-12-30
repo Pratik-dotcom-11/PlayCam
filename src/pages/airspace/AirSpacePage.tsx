@@ -88,6 +88,7 @@ export function AirSpacePage() {
           onEmergencyPause={air.emergencyPause}
           onResume={air.resume}
           onRecalibrate={air.startCalibration}
+          onRecalibrateNeutralHead={air.recalibrateNeutralHeadAndGaze}
           onClearCalibration={air.clearStoredCalibration}
           onSwitchDevice={(id) => void air.switchDevice(id)}
           onChangeResolution={(w, h) => void air.changeResolution(w, h)}

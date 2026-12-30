@@ -513,27 +513,43 @@ test('Two-finger scrolling smooths velocity inside bounded panel containers, sto
   assert.equal(stopped.scrollState.active, false);
   assert.equal(scrolledTotal, beforeStop);
 
-  // Head-based navigation (when enabled) turns tabs cleanly
-  const headNavRes = engine.process({
+  // Head-based navigation (when enabled) turns sections cleanly after activation delay
+  const headPoseRight = {
+    available: true,
+    source: 'matrix' as const,
+    orientation: { pitch: 0, yaw: 28, roll: 0 },
+    relativeOrientation: { pitch: 0, yaw: 28, roll: 0 },
+    normalizedX: 0.7,
+    normalizedY: 0,
+    direction: 'Right' as const,
+    confidence: 0.92,
+  };
+  const headPrefs = { ...DEFAULT_AIRSPACE_PREFERENCES, enableHeadNavigation: true };
+  engine.process({
     lifecycle: 'active',
     cursor: makeCursor(500, 300, true, false),
     gesture: makeGesture({ gestureName: 'none', state: 'IDLE' }),
-    headPose: {
-      available: true,
-      source: 'matrix',
-      orientation: { pitch: 0, yaw: 28, roll: 0 },
-      normalizedX: 0.7,
-      normalizedY: 0,
-      direction: 'Right',
-      confidence: 0.92,
-    },
-    preferences: { ...DEFAULT_AIRSPACE_PREFERENCES, enableHeadNavigation: true },
+    headPose: headPoseRight,
+    preferences: headPrefs,
     windowManager: wm,
     registry,
     pendingConfirmation: null,
     viewportWidth: 1280,
     viewportHeight: 720,
     nowMs: 2500,
+  });
+  const headNavRes = engine.process({
+    lifecycle: 'active',
+    cursor: makeCursor(500, 300, true, false),
+    gesture: makeGesture({ gestureName: 'none', state: 'IDLE' }),
+    headPose: headPoseRight,
+    preferences: headPrefs,
+    windowManager: wm,
+    registry,
+    pendingConfirmation: null,
+    viewportWidth: 1280,
+    viewportHeight: 720,
+    nowMs: 2820,
   });
   assert.ok(
     headNavRes.commands.some((c) => c.type === 'cycle_section' && c.direction === 1),

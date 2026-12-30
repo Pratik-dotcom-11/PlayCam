@@ -4,10 +4,21 @@ import { clamp01, createCameraPoint } from './coordinates';
 import type {
   AirFaceBoundingBox,
   AirFaceLandmarkFrame,
+  AirFacialSignals,
   AirGazeEstimate,
   AirHeadDirectionLabel,
   AirHeadPose,
 } from './types';
+
+const EMPTY_FACIAL_SIGNALS: AirFacialSignals = {
+  facePresent: false,
+  confidence: 0,
+  eyeAperture: 0,
+  leftBlink: false,
+  rightBlink: false,
+  blinkDetected: false,
+  experimental: true,
+};
 
 export interface AirFaceTrackerConfig {
   readonly numFaces?: number;
@@ -176,14 +187,24 @@ export class AirFaceTracker {
       readonly gazeSensitivity?: number;
       readonly enableGaze?: boolean;
     } = {},
-  ): { faces: AirFaceLandmarkFrame[]; headPose: AirHeadPose; gaze: AirGazeEstimate } {
+  ): {
+    faces: AirFaceLandmarkFrame[];
+    headPose: AirHeadPose;
+    gaze: AirGazeEstimate;
+    facialSignals: AirFacialSignals;
+  } {
     const neutralBaseline = options.neutralBaseline ?? { pitch: 0, yaw: 0, roll: 0 };
     const neutralGaze = options.neutralGaze ?? { horizontal: 0, vertical: 0 };
     const mirrored = options.mirrored ?? true;
     const gazeSensitivity = options.gazeSensitivity ?? 1.0;
 
     if (this.service.getState() !== 'ready') {
-      return { faces: [], headPose: NEUTRAL_HEAD_POSE, gaze: EMPTY_GAZE };
+      return {
+        faces: [],
+        headPose: NEUTRAL_HEAD_POSE,
+        gaze: EMPTY_GAZE,
+        facialSignals: EMPTY_FACIAL_SIGNALS,
+      };
     }
 
     const rawFaces = this.service.detect(video, timestampMs);
@@ -191,7 +212,12 @@ export class AirFaceTracker {
       this.hasPoseSample = false;
       this.hasGazeSample = false;
       this.poseOutlierStreak = 0;
-      return { faces: [], headPose: NEUTRAL_HEAD_POSE, gaze: EMPTY_GAZE };
+      return {
+        faces: [],
+        headPose: NEUTRAL_HEAD_POSE,
+        gaze: EMPTY_GAZE,
+        facialSignals: EMPTY_FACIAL_SIGNALS,
+      };
     }
 
     const faces: AirFaceLandmarkFrame[] = rawFaces.map((face) => {
@@ -266,6 +292,7 @@ export class AirFaceTracker {
 
       const deltaYaw = this.smoothedPose.yaw - neutralBaseline.yaw;
       const deltaPitch = this.smoothedPose.pitch - neutralBaseline.pitch;
+      const deltaRoll = this.smoothedPose.roll - neutralBaseline.roll;
       const normX = clampSigned(deltaYaw / 18);
       const normY = clampSigned(deltaPitch / 14);
       const dirXForLabel = mirrored ? -normX : normX;
@@ -277,6 +304,11 @@ export class AirFaceTracker {
           pitch: Math.round(this.smoothedPose.pitch),
           yaw: Math.round(this.smoothedPose.yaw),
           roll: Math.round(this.smoothedPose.roll),
+        },
+        relativeOrientation: {
+          pitch: Math.round(deltaPitch),
+          yaw: Math.round(mirrored ? -deltaYaw : deltaYaw),
+          roll: Math.round(deltaRoll),
         },
         normalizedX: normX,
         normalizedY: normY,
@@ -295,7 +327,63 @@ export class AirFaceTracker {
       options.enableGaze ?? false,
     );
 
-    return { faces, headPose, gaze };
+    const facialSignals = this.computeFacialSignals(
+      primaryRaw.landmarks,
+      primaryRaw.blendshapes,
+      primaryFrame.confidence,
+    );
+
+    return { faces, headPose, gaze, facialSignals };
+  }
+
+  private computeFacialSignals(
+    landmarks: readonly NormalizedLandmark[],
+    blendshapes: Readonly<Record<string, number>> | undefined,
+    confidence: number,
+  ): AirFacialSignals {
+    const lOuter = landmarks[33];
+    const lInner = landmarks[133];
+    const lTop = landmarks[159];
+    const lBot = landmarks[145];
+    const rInner = landmarks[362];
+    const rOuter = landmarks[263];
+    const rTop = landmarks[386];
+    const rBot = landmarks[374];
+
+    if (!lOuter || !lInner || !lTop || !lBot || !rInner || !rOuter || !rTop || !rBot) {
+      return {
+        facePresent: true,
+        confidence,
+        eyeAperture: 0,
+        leftBlink: false,
+        rightBlink: false,
+        blinkDetected: false,
+        experimental: true,
+      };
+    }
+
+    const lw = Math.max(0.008, Math.abs(lInner.x - lOuter.x));
+    const lh = Math.max(0.002, Math.abs(lBot.y - lTop.y));
+    const rw = Math.max(0.008, Math.abs(rOuter.x - rInner.x));
+    const rh = Math.max(0.002, Math.abs(rBot.y - rTop.y));
+    const leftAp = lh / lw;
+    const rightAp = rh / rw;
+    const avgAp = (leftAp + rightAp) * 0.5;
+
+    const bsLeft = blendshapes?.eyeBlinkLeft ?? 0;
+    const bsRight = blendshapes?.eyeBlinkRight ?? 0;
+    const leftBlink = leftAp < 0.145 || bsLeft > 0.62;
+    const rightBlink = rightAp < 0.145 || bsRight > 0.62;
+
+    return {
+      facePresent: true,
+      confidence,
+      eyeAperture: Number(avgAp.toFixed(3)),
+      leftBlink,
+      rightBlink,
+      blinkDetected: leftBlink && rightBlink,
+      experimental: true,
+    };
   }
 
   private computeApproximateIrisGaze(
