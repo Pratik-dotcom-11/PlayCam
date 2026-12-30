@@ -397,16 +397,18 @@ export function CameraStage({
             ) : null}
           </div>
         ) : (
-          <div className="relative z-10 max-w-lg px-6 text-center">
-            <div className="mx-auto w-14 h-14 rounded-[2px] border border-[rgba(241,237,228,0.14)] bg-[#24231F] flex items-center justify-center mb-6">
+          <div className="relative z-10 w-full max-w-xl px-6 sm:px-10 py-8 text-left">
+            <div className="flex items-center gap-3 text-[12px] text-[#8B927E] mb-6">
               {cameraState.status === 'denied' || cameraState.status === 'error' ? (
-                <CameraOff className="w-6 h-6 text-[#D8A256]" aria-hidden="true" />
+                <CameraOff className="w-4 h-4 text-[#D8A256]" aria-hidden="true" />
               ) : (
-                <Camera className="w-6 h-6 text-[#D8794D]" aria-hidden="true" />
+                <Camera className="w-4 h-4 text-[#D8794D]" aria-hidden="true" />
               )}
+              <span aria-hidden="true" className="h-px w-6 bg-[rgba(241,237,228,0.18)]" />
+              <span>PlayCam Studio</span>
             </div>
 
-            <h1 className="font-display text-2xl sm:text-[28px] font-medium tracking-[-0.025em] leading-[1.1] text-[#F1EDE4]">
+            <h1 className="font-display text-[clamp(2rem,3.6vw,3rem)] font-semibold tracking-[-0.032em] leading-[1.03] text-[#F1EDE4]">
               {isStarting ? (
                 'Requesting camera access…'
               ) : cameraState.status === 'denied' ? (
@@ -417,15 +419,18 @@ export function CameraStage({
                 'Could not start camera'
               ) : (
                 <>
-                  Start your camera to begin{' '}
-                  <span className="font-editorial italic font-normal text-[30px] sm:text-[34px] text-[#D8794D]">
-                    tracking
+                  Start your camera
+                  <span className="block">
+                    to begin{' '}
+                    <span className="font-editorial italic font-normal text-[1.14em] tracking-[-0.015em] text-[#D8794D]">
+                      tracking.
+                    </span>
                   </span>
                 </>
               )}
             </h1>
 
-            <p className="mt-3 text-sm leading-relaxed text-[#A8A398]">
+            <p className="mt-4 text-[14.5px] leading-[1.68] text-[#A8A398] max-w-[44ch]">
               {cameraState.errorMessage
                 ? cameraState.errorMessage
                 : !capabilities.supported && capabilities.reason
@@ -433,29 +438,34 @@ export function CameraStage({
                   : 'Allow camera permission when prompted to run real-time tracking, gestures, and visual effects directly inside your browser.'}
             </p>
 
-            <div className="mt-7 flex items-center justify-center gap-3">
+            <div className="mt-7 flex flex-wrap items-center gap-5">
               <button
                 type="button"
                 onClick={onStart}
                 disabled={isStarting || !capabilities.supported}
                 title="Start camera (Space)"
-                className="px-6 py-2.5 min-h-[42px] inline-flex items-center gap-2 rounded-[2px] bg-[#D8794D] text-[#171715] text-sm font-semibold hover:bg-[#E38C63] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer whitespace-nowrap"
+                className="px-7 py-3 min-h-[46px] inline-flex items-center gap-2.5 rounded-[2px] bg-[#D8794D] text-[#171715] text-sm font-semibold hover:bg-[#E38C63] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Camera className="w-4 h-4" aria-hidden="true" />
                 <span>{isStarting ? 'Starting…' : 'Start Camera'}</span>
               </button>
+
+              <p className="inline-flex items-center gap-1.5 text-[11.5px] text-[#8B927E]">
+                <Lock className="w-3 h-3 text-[#8B927E]" aria-hidden="true" />
+                <span>Local-only processing</span>
+              </p>
             </div>
 
             {showFirstUseGuide ? (
-              <div className="mt-7 p-4 rounded-[2px] border border-[rgba(241,237,228,0.12)] bg-[#24231F]/90 text-left space-y-2">
+              <div className="mt-9 pt-5 border-t border-[rgba(241,237,228,0.12)] space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#C6D47B]">
+                  <span className="font-display text-[12px] font-medium text-[#C6D47B]">
                     Quick start
                   </span>
                   <button
                     type="button"
                     onClick={onDismissGuide}
-                    className="text-[11px] text-[#A8A398] hover:text-[#F1EDE4] cursor-pointer"
+                    className="text-[11.5px] text-[#A8A398] hover:text-[#F1EDE4] cursor-pointer"
                   >
                     Dismiss
                   </button>
@@ -471,11 +481,6 @@ export function CameraStage({
                 </ol>
               </div>
             ) : null}
-
-            <p className="mt-5 inline-flex items-center gap-1.5 text-[11px] text-[#8B927E]">
-              <Lock className="w-3 h-3 text-[#8B927E]" aria-hidden="true" />
-              <span>Local-only processing · Camera stops automatically when you exit.</span>
-            </p>
           </div>
         )}
       </div>

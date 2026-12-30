@@ -36,13 +36,13 @@ export function StudioHelpModal({ open, onClose }: StudioHelpModalProps) {
       <div className="relative z-10 w-full max-w-lg rounded-[2px] border border-[rgba(241,237,228,0.16)] bg-[#24231F] p-5 sm:p-6 text-[#D9D3C7] shadow-2xl max-h-[88vh] overflow-y-auto">
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-[rgba(241,237,228,0.10)]">
           <div>
-            <h2 className="font-display text-lg font-medium text-[#F1EDE4]">
+            <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-[#F1EDE4]">
               Shortcuts &amp;{' '}
-              <span className="font-editorial italic font-normal text-[22px] text-[#D8794D]">
+              <span className="font-editorial italic font-normal text-[25px] text-[#D8794D]">
                 Privacy
               </span>
             </h2>
-            <p className="mt-1 text-xs text-[#A8A398]">
+            <p className="mt-1.5 text-xs leading-relaxed text-[#A8A398]">
               Quick controls for PlayCam Studio and how your camera feed is handled.
             </p>
           </div>
@@ -57,7 +57,7 @@ export function StudioHelpModal({ open, onClose }: StudioHelpModalProps) {
         </div>
 
         <section className="py-4 border-b border-[rgba(241,237,228,0.10)]">
-          <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-[#D8794D] mb-3">
+          <div className="flex items-center gap-2 font-display text-[13px] font-medium text-[#F1EDE4] mb-3.5">
             <Keyboard className="w-3.5 h-3.5 text-[#D8794D]" aria-hidden="true" />
             <span>Keyboard shortcuts</span>
           </div>
@@ -74,8 +74,8 @@ export function StudioHelpModal({ open, onClose }: StudioHelpModalProps) {
         </section>
 
         <section className="pt-4 space-y-2 text-xs leading-relaxed text-[#A8A398]">
-          <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-[#C6D47B]">
-            <Lock className="w-3.5 h-3.5 text-[#8B927E]" aria-hidden="true" />
+          <div className="flex items-center gap-2 font-display text-[13px] font-medium text-[#F1EDE4]">
+            <Lock className="w-3.5 h-3.5 text-[#C6D47B]" aria-hidden="true" />
             <span>Local-only camera privacy</span>
           </div>
           <p>

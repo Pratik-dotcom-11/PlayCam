@@ -10,7 +10,7 @@ export function LandingLayout({ children }: LandingLayoutProps) {
   return (
     <div className="min-h-screen bg-[#171715] text-[#F1EDE4] flex flex-col">
       <header className="sticky top-0 z-30 border-b border-[rgba(241,237,228,0.10)] bg-[#171715]/96">
-        <div className="mx-auto max-w-6xl px-6 h-16 flex items-center justify-between gap-8">
+        <div className="mx-auto max-w-[1440px] px-6 sm:px-10 lg:px-14 h-[68px] flex items-center justify-between gap-8">
           <Link
             to={ROUTES.landing}
             className="font-display text-lg font-semibold tracking-tight text-[#F1EDE4] whitespace-nowrap shrink-0"
@@ -55,8 +55,8 @@ export function LandingLayout({ children }: LandingLayoutProps) {
 
       <main className="flex-1">{children}</main>
 
-      <footer className="border-t border-[rgba(241,237,228,0.10)] py-10 px-6">
-        <div className="mx-auto max-w-6xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm text-[#A8A398]">
+      <footer className="border-t border-[rgba(241,237,228,0.12)] py-12 px-6 sm:px-10 lg:px-14">
+        <div className="mx-auto max-w-[1440px] flex flex-col sm:flex-row sm:items-end justify-between gap-6 text-sm text-[#A8A398]">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-display font-semibold text-[#F1EDE4]">
               {PRODUCT_IDENTITY.name}

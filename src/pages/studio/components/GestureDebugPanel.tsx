@@ -37,7 +37,7 @@ export function GestureDebugPanel({ snapshot, config, onClose }: GestureDebugPan
 
       {/* Per-hand live gesture metrics */}
       <div className="py-2.5 space-y-2.5 border-b border-[rgba(241,237,228,0.10)]">
-        <div className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#8B927E]">Hands</div>
+        <div className="font-display text-[12px] font-medium text-[#A8A398]">Hands</div>
         {hands.length === 0 ? (
           <p className="text-[11px] text-[#787469]">No hands detected in frame.</p>
         ) : (
@@ -121,7 +121,7 @@ export function GestureDebugPanel({ snapshot, config, onClose }: GestureDebugPan
       {/* Arm motion readout */}
       <div className="py-2.5 space-y-1 border-b border-[rgba(241,237,228,0.10)]">
         <div className="flex items-baseline justify-between">
-          <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#8B927E]">Arms</span>
+          <span className="font-display text-[12px] font-medium text-[#A8A398]">Arms</span>
           <span className="font-mono text-[10px] text-[#C6D47B]">
             {arms?.detected ? arms.action.toUpperCase() : 'NO POSE'}
           </span>
@@ -136,7 +136,7 @@ export function GestureDebugPanel({ snapshot, config, onClose }: GestureDebugPan
 
       {/* Recent transition events */}
       <div className="pt-2.5 space-y-1.5">
-        <div className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#8B927E]">
+        <div className="font-display text-[12px] font-medium text-[#A8A398]">
           Recent transitions
         </div>
         {recent.length === 0 ? (

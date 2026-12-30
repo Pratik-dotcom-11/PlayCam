@@ -39,11 +39,11 @@ function EffectDockInner({ activeEffectId, onSelectEffect }: EffectDockProps) {
   return (
     <nav
       aria-label="Quick effect switcher"
-      className="shrink-0 border-t border-[rgba(241,237,228,0.10)] bg-[#24231F] px-3 sm:px-4 py-2.5 overflow-x-auto"
+      className="shrink-0 border-t border-[rgba(241,237,228,0.10)] bg-[#24231F] px-4 sm:px-6 py-2.5 overflow-x-auto"
     >
-      <div className="flex items-center gap-1.5 min-w-max">
+      <div className="flex items-center gap-2 min-w-max">
         {INITIAL_EFFECTS.map(renderButton)}
-        <span className="mx-1.5 h-5 w-px bg-[rgba(241,237,228,0.14)] shrink-0" aria-hidden="true" />
+        <span className="mx-2 h-5 w-px bg-[rgba(241,237,228,0.14)] shrink-0" aria-hidden="true" />
         {ADDITIONAL_EFFECTS.map(renderButton)}
       </div>
     </nav>

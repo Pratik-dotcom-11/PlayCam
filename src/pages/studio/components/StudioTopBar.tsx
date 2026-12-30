@@ -18,20 +18,22 @@ export function StudioTopBar({
   onOpenHelp,
 }: StudioTopBarProps) {
   return (
-    <header className="shrink-0 h-14 border-b border-[rgba(241,237,228,0.10)] bg-[#24231F] px-4 sm:px-5 flex items-center justify-between gap-4">
+    <header className="shrink-0 h-14 border-b border-[rgba(241,237,228,0.10)] bg-[#24231F] px-4 sm:px-6 flex items-center justify-between gap-4">
       <div className="flex items-center gap-3 min-w-0 shrink-0">
         <Link
           to={ROUTES.landing}
-          className="font-display text-base font-semibold tracking-tight text-[#F1EDE4] hover:text-[#D8794D] transition-colors whitespace-nowrap shrink-0"
+          className="font-display text-[16px] font-semibold tracking-[-0.025em] text-[#F1EDE4] hover:text-[#D8794D] transition-colors whitespace-nowrap shrink-0"
         >
           {PRODUCT_IDENTITY.name}
         </Link>
       </div>
 
       <p className="hidden sm:flex items-center gap-2.5 text-sm text-[#A8A398] truncate whitespace-nowrap">
-        <span className="font-editorial italic text-[17px] text-[#A8A398]">Studio</span>
+        <span className="font-editorial italic text-[18px] leading-none text-[#A8A398]">Studio</span>
         <span className="text-[rgba(241,237,228,0.22)]" aria-hidden="true">/</span>
-        <span className="text-[#F1EDE4] font-medium tracking-[-0.01em]">{activeEffectName}</span>
+        <span className="font-display text-[13.5px] text-[#F1EDE4] font-medium tracking-[-0.015em]">
+          {activeEffectName}
+        </span>
         {isRecording ? (
           <>
             <span className="text-[rgba(241,237,228,0.22)]" aria-hidden="true">·</span>

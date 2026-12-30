@@ -49,13 +49,23 @@
     min-height: 100vh;
     background-color: var(--color-obsidian);
     color: var(--color-ink);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     overflow-x: clip;
+  }
+
+  ::selection {
+    background-color: rgba(216, 121, 77, 0.28);
+    color: var(--color-ink);
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
     text-wrap: balance;
-    letter-spacing: -0.025em;
+    letter-spacing: -0.028em;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 
   :focus-visible {
@@ -63,9 +73,57 @@
     outline-offset: 2px;
   }
 
-  /* Custom refined warm studio range slider */
+  /* Precision warm studio fader styling */
   input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 16px;
+    background: transparent;
+    cursor: pointer;
     accent-color: #d8794d;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    width: 100%;
+    height: 2px;
+    background: rgba(241, 237, 228, 0.16);
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 10px;
+    height: 14px;
+    margin-top: -6px;
+    border-radius: 1px;
+    background: #d8794d;
+    border: 1px solid #171715;
+    transition: background-color 140ms ease, transform 140ms ease;
+  }
+
+  input[type="range"]:hover::-webkit-slider-thumb {
+    background: #e38c63;
+    transform: scaleY(1.08);
+  }
+
+  input[type="range"]::-moz-range-track {
+    width: 100%;
+    height: 2px;
+    background: rgba(241, 237, 228, 0.16);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 10px;
+    height: 14px;
+    border-radius: 1px;
+    background: #d8794d;
+    border: 1px solid #171715;
+    transition: background-color 140ms ease;
+  }
+
+  input[type="range"]:hover::-moz-range-thumb {
+    background: #e38c63;
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -28,16 +28,16 @@ function LandingNavInner({ activeSection, scrolled, onNavigate }: LandingNavProp
           : 'bg-gradient-to-b from-[#171715]/78 to-transparent border-b border-transparent'
       }`}
     >
-      <div className="mx-auto max-w-[1400px] px-6 sm:px-10 h-16 flex items-center justify-between gap-8">
+      <div className="mx-auto max-w-[1440px] px-6 sm:px-10 lg:px-14 h-[68px] flex items-center justify-between gap-8">
         <button
           type="button"
           onClick={() => handleLinkClick('hero')}
-          className="font-display text-[17px] font-semibold tracking-[-0.02em] text-[#F1EDE4] hover:text-[#D8794D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="font-display text-[17px] font-semibold tracking-[-0.025em] text-[#F1EDE4] hover:text-[#D8794D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           {PRODUCT_IDENTITY.name}
         </button>
 
-        <nav aria-label="Landing sections" className="hidden md:flex items-center gap-9">
+        <nav aria-label="Landing sections" className="hidden md:flex items-center gap-10">
           {LANDING_NAV_ITEMS.map((item) => {
             const isActive = highlightedTarget === item.targetId;
             return (

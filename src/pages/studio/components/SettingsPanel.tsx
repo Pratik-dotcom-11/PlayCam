@@ -172,14 +172,14 @@ function PanelBody({
 
   return (
     <div className="flex flex-col h-full overflow-y-auto">
-      <div className="p-4 border-b border-[rgba(241,237,228,0.10)]">
+      <div className="px-5 py-5 border-b border-[rgba(241,237,228,0.10)]">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-8 h-8 rounded-[2px] bg-[#2C2A25] border border-[rgba(241,237,228,0.10)] text-[#D8794D] flex items-center justify-center shrink-0">
               <Icon className="w-4 h-4" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-display text-sm font-medium text-[#F1EDE4] truncate">
+              <h2 className="font-display text-[15px] font-medium tracking-[-0.015em] text-[#F1EDE4] truncate">
                 {activeEffect.name}
               </h2>
               <p className="text-[11px] text-[#8B927E] font-mono">
@@ -217,10 +217,11 @@ function PanelBody({
       </div>
 
       {/* Live Computer Vision Trackers */}
-      <div className="p-4 space-y-3 border-b border-[rgba(241,237,228,0.10)]">
+      <div className="px-5 py-5 space-y-3.5 border-b border-[rgba(241,237,228,0.10)]">
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#8B927E]">
-            Active trackers
+          <h3 className="font-display text-[13px] font-medium tracking-[-0.01em] text-[#F1EDE4] flex items-baseline gap-2">
+            <span className="font-mono text-[11px] text-[#D8794D] tabular-nums">01</span>
+            <span>Active trackers</span>
           </h3>
           {visionStatus.delegateUsed ? (
             <span className="font-mono text-[11px] text-[#787469]">
@@ -341,9 +342,10 @@ function PanelBody({
       </div>
 
       {/* Gesture Recognition Controls */}
-      <div className="p-4 space-y-3 border-b border-[rgba(241,237,228,0.10)]">
-        <h3 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#8B927E]">
-          Gesture recognition
+      <div className="px-5 py-5 space-y-3.5 border-b border-[rgba(241,237,228,0.10)]">
+        <h3 className="font-display text-[13px] font-medium tracking-[-0.01em] text-[#F1EDE4] flex items-baseline gap-2">
+          <span className="font-mono text-[11px] text-[#D8794D] tabular-nums">02</span>
+          <span>Gesture recognition</span>
         </h3>
 
         <div className="flex items-center justify-between gap-3">
@@ -443,9 +445,10 @@ function PanelBody({
         </p>
       </div>
 
-      <div className="p-4 space-y-5 border-b border-[rgba(241,237,228,0.10)]">
-        <h3 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#8B927E]">
-          Effect settings
+      <div className="px-5 py-5 space-y-5 border-b border-[rgba(241,237,228,0.10)]">
+        <h3 className="font-display text-[13px] font-medium tracking-[-0.01em] text-[#F1EDE4] flex items-baseline gap-2">
+          <span className="font-mono text-[11px] text-[#D8794D] tabular-nums">03</span>
+          <span>Effect settings</span>
         </h3>
         {activeEffect.parameters.map((schema) => (
           <ParameterControl
@@ -457,9 +460,10 @@ function PanelBody({
         ))}
       </div>
 
-      <div className="p-4 space-y-4">
-        <h3 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#8B927E]">
-          Camera settings
+      <div className="px-5 py-5 space-y-4">
+        <h3 className="font-display text-[13px] font-medium tracking-[-0.01em] text-[#F1EDE4] flex items-baseline gap-2">
+          <span className="font-mono text-[11px] text-[#D8794D] tabular-nums">04</span>
+          <span>Camera settings</span>
         </h3>
 
         <div className="space-y-1.5">
