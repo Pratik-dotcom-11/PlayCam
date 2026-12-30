@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AirSpaceController,
+  type AirDeckTab,
+  type AirGestureActionId,
+  type AirGestureName,
   type AirSpaceSnapshot,
   type AirSpaceUserPreferences,
 } from '../../airspace';
@@ -21,6 +24,12 @@ export interface UseAirSpaceResult {
   readonly switchDevice: (deviceId: string) => Promise<void>;
   readonly changeResolution: (width: number, height: number) => Promise<void>;
   readonly updatePreferences: (patch: Partial<AirSpaceUserPreferences>) => void;
+  readonly setDeckTab: (tab: AirDeckTab) => void;
+  readonly updateGestureMapping: (
+    gesture: Exclude<AirGestureName, 'none'>,
+    action: AirGestureActionId,
+  ) => { readonly ok: boolean; readonly reason?: string };
+  readonly resetGestureMappings: () => void;
   readonly focusPanel: (panelId: string) => void;
   readonly toggleMinimizePanel: (panelId: string) => void;
   readonly resetLayout: () => void;
@@ -69,6 +78,9 @@ export function useAirSpace(): UseAirSpaceResult {
     switchDevice: (id: string) => controller.switchCameraDevice(id),
     changeResolution: (w: number, h: number) => controller.changeResolution(w, h),
     updatePreferences: (patch) => controller.updatePreferences(patch),
+    setDeckTab: (tab) => controller.setDeckTab(tab),
+    updateGestureMapping: (gesture, action) => controller.updateGestureMapping(gesture, action),
+    resetGestureMappings: () => controller.resetGestureMappings(),
     focusPanel: (panelId: string) => controller.focusPanel(panelId),
     toggleMinimizePanel: (panelId: string) => controller.toggleMinimizePanel(panelId),
     resetLayout: () => controller.resetPanelLayout(),

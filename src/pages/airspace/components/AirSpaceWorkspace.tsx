@@ -19,11 +19,16 @@ import {
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import type {
-  AirHandLandmarkFrame,
-  AirSpaceSnapshot,
-  AirSpaceUserPreferences,
-  AirWorkspacePanel,
+import {
+  GESTURE_ACTION_LABELS,
+  GESTURE_LABELS,
+  type AirDeckTab,
+  type AirGestureActionId,
+  type AirGestureName,
+  type AirHandLandmarkFrame,
+  type AirSpaceSnapshot,
+  type AirSpaceUserPreferences,
+  type AirWorkspacePanel,
 } from '../../../airspace';
 import { ROUTES } from '../../../core/config/app';
 
@@ -36,10 +41,43 @@ interface AirSpaceWorkspaceProps {
   readonly onSwitchDevice: (deviceId: string) => void;
   readonly onChangeResolution: (width: number, height: number) => void;
   readonly onUpdatePreferences: (patch: Partial<AirSpaceUserPreferences>) => void;
+  readonly onSetDeckTab: (tab: AirDeckTab) => void;
+  readonly onUpdateGestureMapping: (
+    gesture: Exclude<AirGestureName, 'none'>,
+    action: AirGestureActionId,
+  ) => { readonly ok: boolean; readonly reason?: string };
+  readonly onResetGestureMappings: () => void;
   readonly onFocusPanel: (panelId: string) => void;
   readonly onToggleMinimizePanel: (panelId: string) => void;
   readonly onResetLayout: () => void;
 }
+
+const CUSTOMIZABLE_GESTURES: readonly Exclude<AirGestureName, 'none'>[] = [
+  'pinch',
+  'open_palm',
+  'closed_fist',
+  'pointing',
+  'two_finger',
+  'thumb_up',
+  'two_hand_spread',
+  'two_hand_pinch_zoom',
+  'two_hand_swipe',
+  'two_hand_rotate',
+];
+
+const ALL_ACTION_OPTIONS: readonly AirGestureActionId[] = [
+  'none',
+  'click_or_drag',
+  'precision_mode_hold',
+  'scroll_or_navigate',
+  'toggle_controls',
+  'confirm_target',
+  'grab_workspace_drag',
+  'adjust_cursor_range_up',
+  'adjust_cursor_range_down',
+  'switch_panel_tab',
+  'pause_toggle',
+];
 
 const RESOLUTION_PRESETS = [
   { label: '640×480', width: 640, height: 480 },
@@ -133,7 +171,10 @@ function PanelFrame({
       </div>
 
       {!panel.minimized ? (
-        <div className="p-3.5 text-[12px] text-[#D9D3C7] space-y-2.5 max-h-[385px] overflow-y-auto">
+        <div
+          data-air-scroll="true"
+          className="p-3.5 text-[12px] text-[#D9D3C7] space-y-2.5 max-h-[385px] overflow-y-auto"
+        >
           {children}
         </div>
       ) : null}
@@ -191,13 +232,16 @@ export function AirSpaceWorkspace({
   onSwitchDevice,
   onChangeResolution,
   onUpdatePreferences,
+  onSetDeckTab,
+  onUpdateGestureMapping,
+  onResetGestureMappings,
   onFocusPanel,
   onToggleMinimizePanel,
   onResetLayout,
 }: AirSpaceWorkspaceProps) {
   const [pulseCount, setPulseCount] = useState(0);
   const [selectedSurface, setSelectedSurface] = useState<'Orbit' | 'Grid' | 'Focus'>('Orbit');
-  const [deckTab, setDeckTab] = useState<'targets' | 'cursor'>('targets');
+  const [mappingError, setMappingError] = useState<string | null>(null);
 
   const {
     lifecycle,
@@ -211,6 +255,7 @@ export function AirSpaceWorkspace({
     cursor,
     panels,
     preferences,
+    activeDeckTab: deckTab,
     hoveredTargetId,
     draggingPanelId,
     recentInteractions,
@@ -607,14 +652,14 @@ export function AirSpaceWorkspace({
               onFocus={() => onFocusPanel(panel.id)}
               onMinimize={() => onToggleMinimizePanel(panel.id)}
             >
-              {/* Sub-view tabs: Targets vs Cursor Settings */}
-              <div className="grid grid-cols-2 gap-1 bg-[#171715] p-1 border border-[rgba(241,237,228,0.08)]">
+              {/* Sub-view tabs: Targets | Cursor | Gestures */}
+              <div className="grid grid-cols-3 gap-1 bg-[#171715] p-1 border border-[rgba(241,237,228,0.08)]">
                 <button
                   type="button"
                   data-air-interactive="true"
                   data-air-target-id="tab-deck-targets"
                   data-air-label="Targets tab"
-                  onClick={() => setDeckTab('targets')}
+                  onClick={() => onSetDeckTab('targets')}
                   className={`h-7 text-[11px] font-medium cursor-pointer transition-colors ${
                     deckTab === 'targets'
                       ? 'bg-[#2C2A25] text-[#F1EDE4]'
@@ -628,14 +673,28 @@ export function AirSpaceWorkspace({
                   data-air-interactive="true"
                   data-air-target-id="tab-deck-cursor"
                   data-air-label="Cursor settings tab"
-                  onClick={() => setDeckTab('cursor')}
+                  onClick={() => onSetDeckTab('cursor')}
                   className={`h-7 text-[11px] font-medium cursor-pointer transition-colors ${
                     deckTab === 'cursor'
                       ? 'bg-[#2C2A25] text-[#F1EDE4]'
                       : 'text-[#8B927E] hover:text-[#D9D3C7]'
                   } ${isHovered('tab-deck-cursor') ? 'ring-1 ring-[#C6D47B]' : ''}`}
                 >
-                  Cursor Settings
+                  Cursor
+                </button>
+                <button
+                  type="button"
+                  data-air-interactive="true"
+                  data-air-target-id="tab-deck-gestures"
+                  data-air-label="Gestures tab"
+                  onClick={() => onSetDeckTab('gestures')}
+                  className={`h-7 text-[11px] font-medium cursor-pointer transition-colors ${
+                    deckTab === 'gestures'
+                      ? 'bg-[#2C2A25] text-[#F1EDE4]'
+                      : 'text-[#8B927E] hover:text-[#D9D3C7]'
+                  } ${isHovered('tab-deck-gestures') ? 'ring-1 ring-[#C6D47B]' : ''}`}
+                >
+                  Gestures
                 </button>
               </div>
 
@@ -798,7 +857,7 @@ export function AirSpaceWorkspace({
                     )}
                   </div>
                 </>
-              ) : (
+              ) : deckTab === 'cursor' ? (
                 /* Full Part 6 Virtual Cursor Settings Panel */
                 <div className="space-y-2.5 text-[11px]">
                   <div>
@@ -964,6 +1023,139 @@ export function AirSpaceWorkspace({
                     <RotateCcw className="w-3.5 h-3.5 text-[#D8794D]" aria-hidden="true" />
                     <span>Recalibrate 5-Point Bounds</span>
                   </button>
+                </div>
+              ) : (
+                /* Part 5 + Part 6 Live Gesture Recognition Telemetry & Custom Mappings */
+                <div className="space-y-2.5 text-[11px]">
+                  <div className="bg-[#171715] p-2.5 border border-[rgba(241,237,228,0.08)] space-y-1.5 font-mono text-[10.5px] tabular-nums">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[#F1EDE4] font-semibold truncate">
+                        {gesture.label}
+                      </span>
+                      <span
+                        className={
+                          gesture.state === 'ACTIVATED' || gesture.state === 'HOLDING'
+                            ? 'text-[#C6D47B]'
+                            : gesture.state === 'CANDIDATE'
+                              ? 'text-[#D8794D]'
+                              : gesture.state === 'TRACKING_LOST'
+                                ? 'text-[#D4624C]'
+                                : 'text-[#8B927E]'
+                        }
+                      >
+                        {gesture.state}
+                      </span>
+                    </div>
+
+                    <div className="w-full h-1.5 bg-[#24231F] overflow-hidden">
+                      <div
+                        className="h-full bg-[#C6D47B] transition-all duration-75"
+                        style={{ width: `${Math.round(gesture.progress * 100)}%` }}
+                      />
+                    </div>
+
+                    <div className="flex justify-between text-[#A8A398]">
+                      <span>Hand: {gesture.activeHand}</span>
+                      <span>
+                        Conf {Math.round(gesture.confidence * 100)}% · Hold{' '}
+                        {gesture.movement.holdDurationMs}ms
+                      </span>
+                    </div>
+
+                    {gesture.isTwoHand ? (
+                      <div className="flex justify-between text-[#D8A256]">
+                        <span>Spread Δ: {gesture.movement.twoHandSpreadDelta.toFixed(3)}</span>
+                        <span>Rot Δ: {gesture.movement.twoHandRotationDeltaDeg}°</span>
+                      </div>
+                    ) : null}
+
+                    {gesture.releaseSummary ? (
+                      <div className="text-[#D8794D] truncate">{gesture.releaseSummary}</div>
+                    ) : null}
+                  </div>
+
+                  <label className="block space-y-1">
+                    <div className="flex justify-between font-mono text-[10px] text-[#A8A398]">
+                      <span>Pinch proximity threshold</span>
+                      <span className="text-[#F1EDE4]">
+                        {preferences.pinchThreshold.toFixed(2)}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.2}
+                      max={0.55}
+                      step={0.02}
+                      value={preferences.pinchThreshold}
+                      onChange={(e) =>
+                        onUpdatePreferences({ pinchThreshold: parseFloat(e.target.value) })
+                      }
+                      className="w-full accent-[#D8794D] cursor-pointer"
+                    />
+                  </label>
+
+                  {mappingError ? (
+                    <div
+                      role="alert"
+                      className="p-2 border border-[#D4624C]/60 bg-[#D4624C]/14 text-[#F1B4A6] text-[10.5px] leading-snug"
+                    >
+                      {mappingError}
+                    </div>
+                  ) : null}
+
+                  <div className="space-y-1.5 border-t border-[rgba(241,237,228,0.08)] pt-2">
+                    <div className="flex items-center justify-between text-[10.5px] text-[#8B927E]">
+                      <span>Gesture-to-action mappings</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMappingError(null);
+                          onResetGestureMappings();
+                        }}
+                        className="text-[#D8794D] hover:underline cursor-pointer"
+                      >
+                        Reset defaults
+                      </button>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {CUSTOMIZABLE_GESTURES.map((gName) => {
+                        const assignedAction = preferences.gestureMappings[gName];
+                        return (
+                          <label
+                            key={gName}
+                            className="flex items-center justify-between gap-2 bg-[#171715] px-2 py-1.5 border border-[rgba(241,237,228,0.07)]"
+                          >
+                            <span className="text-[10.5px] text-[#D9D3C7] truncate">
+                              {GESTURE_LABELS[gName]}
+                            </span>
+                            <select
+                              aria-label={`Action for ${GESTURE_LABELS[gName]}`}
+                              value={assignedAction}
+                              onChange={(e) => {
+                                const res = onUpdateGestureMapping(
+                                  gName,
+                                  e.target.value as AirGestureActionId,
+                                );
+                                if (!res.ok) {
+                                  setMappingError(res.reason ?? 'Invalid gesture mapping.');
+                                } else {
+                                  setMappingError(null);
+                                }
+                              }}
+                              className="max-w-[146px] h-6 px-1.5 bg-[#24231F] border border-[rgba(241,237,228,0.12)] text-[10px] text-[#F1EDE4]"
+                            >
+                              {ALL_ACTION_OPTIONS.map((act) => (
+                                <option key={act} value={act}>
+                                  {GESTURE_ACTION_LABELS[act]}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
             </PanelFrame>

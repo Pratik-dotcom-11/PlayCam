@@ -10,9 +10,13 @@ export { AirSpaceRenderer } from './AirSpaceRenderer';
 export {
   AirSpaceSettings,
   CALIBRATION_TARGET_ORDER,
-  createDefaultCalibrationTargets,
   DEFAULT_AIRSPACE_PREFERENCES,
   DEFAULT_CALIBRATION_DATA,
+  DEFAULT_GESTURE_MAPPINGS,
+  GESTURE_ACTION_LABELS,
+  GESTURE_LABELS,
+  createDefaultCalibrationTargets,
+  validateGestureMappingChange,
 } from './AirSpaceSettings';
 export { AirHandStabilityFilter, VideoLumaMonitor } from './AirTrackingStability';
 export { AirWindowManager } from './AirWindowManager';
@@ -37,11 +41,17 @@ export type {
   AirCameraSnapshot,
   AirCursorCoordinates,
   AirCursorVisualState,
+  AirDeckTab,
   AirFaceBoundingBox,
   AirFaceLandmarkFrame,
   AirGazeEstimate,
+  AirGestureActionId,
   AirGestureEvent,
   AirGestureKind,
+  AirGestureMappings,
+  AirGestureMovementInfo,
+  AirGestureName,
+  AirGestureState,
   AirHandFingerGroups,
   AirHandFingerTips,
   AirHandLandmarkFrame,

@@ -7,13 +7,21 @@ import { AirGestureRecognizer } from './AirGestureRecognizer';
 import { AirHandTracker } from './AirHandTracker';
 import { AirInteractionEngine } from './AirInteractionEngine';
 import { AirSpaceRenderer } from './AirSpaceRenderer';
-import { AirSpaceSettings } from './AirSpaceSettings';
+import {
+  AirSpaceSettings,
+  DEFAULT_GESTURE_MAPPINGS,
+  GESTURE_ACTION_LABELS,
+  validateGestureMappingChange,
+} from './AirSpaceSettings';
 import { VideoLumaMonitor } from './AirTrackingStability';
 import { AirWindowManager } from './AirWindowManager';
 import type {
+  AirDeckTab,
   AirFaceLandmarkFrame,
   AirGazeEstimate,
+  AirGestureActionId,
   AirGestureEvent,
+  AirGestureName,
   AirHandLandmarkFrame,
   AirHeadPose,
   AirInteractionEvent,
@@ -25,13 +33,34 @@ import type {
 
 export type AirSpaceListener = (snapshot: AirSpaceSnapshot) => void;
 
+const DECK_TAB_ORDER: readonly AirDeckTab[] = ['targets', 'cursor', 'gestures'];
+
 const EMPTY_GESTURE: AirGestureEvent = {
-  kind: 'neutral',
+  gestureName: 'none',
+  label: 'Neutral',
+  activeHand: 'None',
   confidence: 0,
+  state: 'IDLE',
+  progress: 0,
+  activationTimeMs: null,
+  timestampMs: 0,
+  releaseSummary: null,
   pinchRatio: 0.72,
   isPinching: false,
+  isTwoHand: false,
+  movement: {
+    deltaX: 0,
+    deltaY: 0,
+    velocityNormPerSec: 0,
+    twoHandSpreadDelta: 0,
+    twoHandRotationDeltaDeg: 0,
+    holdDurationMs: 0,
+    pinchClassification: 'none',
+    scrollDeltaY: 0,
+    navigationDeltaX: 0,
+  },
+  kind: 'neutral',
   dwellProgress: 0,
-  timestampMs: 0,
 };
 
 const EMPTY_HEAD_POSE: AirHeadPose = {
@@ -119,6 +148,9 @@ export class AirSpaceController {
   private draggingPanelId: string | null = null;
   private recentInteractions: readonly AirInteractionEvent[] = [];
   private interactionCount = 0;
+  private activeDeckTab: AirDeckTab = 'targets';
+  private lastHandledActivationMs = -1;
+  private lastTwoFingerNavMs = -1;
 
   constructor() {
     this.settings = new AirSpaceSettings();
@@ -408,6 +440,36 @@ export class AirSpaceController {
     this.emitNow();
   }
 
+  public setDeckTab(tab: AirDeckTab): void {
+    if (this.activeDeckTab === tab) return;
+    this.activeDeckTab = tab;
+    this.emitNow();
+  }
+
+  public cycleDeckTab(direction: 1 | -1 = 1): void {
+    const curIdx = DECK_TAB_ORDER.indexOf(this.activeDeckTab);
+    const nextIdx = (curIdx + direction + DECK_TAB_ORDER.length) % DECK_TAB_ORDER.length;
+    this.activeDeckTab = DECK_TAB_ORDER[nextIdx];
+    this.emitNow();
+  }
+
+  public updateGestureMapping(
+    gesture: Exclude<AirGestureName, 'none'>,
+    action: AirGestureActionId,
+  ): { readonly ok: boolean; readonly reason?: string } {
+    const current = this.settings.getPreferences().gestureMappings;
+    const validation = validateGestureMappingChange(current, gesture, action);
+    if (!validation.ok || !validation.next) {
+      return { ok: false, reason: validation.reason };
+    }
+    this.updatePreferences({ gestureMappings: validation.next });
+    return { ok: true };
+  }
+
+  public resetGestureMappings(): void {
+    this.updatePreferences({ gestureMappings: DEFAULT_GESTURE_MAPPINGS });
+  }
+
   public dispose(): void {
     this.disposed = true;
     this.launchSeq += 1;
@@ -570,6 +632,8 @@ export class AirSpaceController {
           false,
           nowMs,
           prefs.preferredHand,
+          prefs.confidenceThreshold,
+          prefs.mirrored,
         );
         const updated = this.calibrationManager.recordSample({
           hands: this.latestHands,
@@ -648,7 +712,24 @@ export class AirSpaceController {
       false,
       nowMs,
       prefs.preferredHand,
+      prefs.confidenceThreshold,
+      prefs.mirrored,
     );
+
+    const activeAction =
+      this.latestGesture.gestureName !== 'none'
+        ? prefs.gestureMappings[this.latestGesture.gestureName]
+        : 'none';
+
+    // Held precision gesture temporarily enables precision cursor scaling without clobbering user preference
+    const precisionFromGesture =
+      this.lifecycle === 'active' &&
+      activeAction === 'precision_mode_hold' &&
+      (this.latestGesture.state === 'ACTIVATED' || this.latestGesture.state === 'HOLDING');
+
+    const effectiveCursorPrefs: AirSpaceUserPreferences = precisionFromGesture
+      ? { ...prefs, precisionMode: true }
+      : prefs;
 
     const baseCursor = this.cursorController.update({
       enabled: pointerEnabled,
@@ -656,13 +737,49 @@ export class AirSpaceController {
       headPose: this.latestHeadPose,
       gaze: this.latestGaze,
       calibration: cal,
-      preferences: prefs,
+      preferences: effectiveCursorPrefs,
       viewportWidth: this.viewportSize.width,
       viewportHeight: this.viewportSize.height,
-      isSelecting: this.latestGesture.isPinching,
+      isSelecting:
+        this.latestGesture.isPinching &&
+        prefs.gestureMappings.pinch === 'click_or_drag',
       dwellProgress: this.latestDwellProgress,
       nowMs,
     });
+
+    // Execute discrete mapped actions STRICTLY ONCE per ACTIVATED edge in 'active' lifecycle
+    if (
+      this.lifecycle === 'active' &&
+      this.latestGesture.state === 'ACTIVATED' &&
+      this.latestGesture.activationTimeMs !== null &&
+      this.latestGesture.activationTimeMs !== this.lastHandledActivationMs &&
+      activeAction !== 'none' &&
+      activeAction !== 'click_or_drag' &&
+      activeAction !== 'precision_mode_hold' &&
+      activeAction !== 'grab_workspace_drag' &&
+      activeAction !== 'scroll_or_navigate'
+    ) {
+      this.lastHandledActivationMs = this.latestGesture.activationTimeMs;
+      this.executeDiscreteGestureAction(activeAction, baseCursor, nowMs);
+    }
+
+    // Two-finger horizontal swipe navigation across Spatial Deck tabs
+    if (
+      this.lifecycle === 'active' &&
+      activeAction === 'scroll_or_navigate' &&
+      this.latestGesture.state === 'HOLDING' &&
+      Math.abs(this.latestGesture.movement.navigationDeltaX) > 0.036 &&
+      nowMs - this.lastTwoFingerNavMs > 550
+    ) {
+      this.lastTwoFingerNavMs = nowMs;
+      this.cycleDeckTab(this.latestGesture.movement.navigationDeltaX > 0 ? 1 : -1);
+      this.interactionEngine.recordGestureAction(
+        'Two-Finger Switch Tab',
+        null,
+        baseCursor,
+        nowMs,
+      );
+    }
 
     const interactionTick = this.interactionEngine.process({
       lifecycle: this.lifecycle,
@@ -813,11 +930,60 @@ export class AirSpaceController {
       calibration: cal,
       panels: this.windowManager.getPanels(),
       preferences: prefs,
+      activeDeckTab: this.activeDeckTab,
       hoveredTargetId: this.hoveredTargetId,
       draggingPanelId: this.draggingPanelId,
       recentInteractions: this.recentInteractions,
       interactionCount: this.interactionCount,
     };
+  }
+
+  private executeDiscreteGestureAction(
+    action: AirGestureActionId,
+    cursor: ReturnType<AirCursorController['update']>,
+    nowMs: number,
+  ): void {
+    const prefs = this.settings.getPreferences();
+
+    switch (action) {
+      case 'toggle_controls': {
+        this.windowManager.toggleMinimize('panel-controls');
+        this.windowManager.focusPanel('panel-controls');
+        break;
+      }
+      case 'confirm_target': {
+        const targetToConfirm = this.hoveredTargetId ?? 'btn-spatial-ping';
+        this.interactionEngine.clickTargetById(targetToConfirm);
+        break;
+      }
+      case 'adjust_cursor_range_up': {
+        this.updatePreferences({ movementRange: prefs.movementRange + 0.08 });
+        break;
+      }
+      case 'adjust_cursor_range_down': {
+        this.updatePreferences({ movementRange: prefs.movementRange - 0.08 });
+        break;
+      }
+      case 'switch_panel_tab': {
+        this.cycleDeckTab(1);
+        break;
+      }
+      case 'pause_toggle': {
+        this.pause();
+        break;
+      }
+      default:
+        return;
+    }
+
+    const logged = this.interactionEngine.recordGestureAction(
+      GESTURE_ACTION_LABELS[action],
+      this.hoveredTargetId,
+      cursor,
+      nowMs,
+    );
+    this.recentInteractions = logged.recentInteractions;
+    this.interactionCount = logged.interactionCount;
   }
 
   private emitSnapshot(

@@ -20,6 +20,9 @@ export function AirSpacePage() {
     switchDevice,
     changeResolution,
     updatePreferences,
+    setDeckTab,
+    updateGestureMapping,
+    resetGestureMappings,
     focusPanel,
     toggleMinimizePanel,
     resetLayout,
@@ -76,6 +79,9 @@ export function AirSpacePage() {
           onSwitchDevice={(id) => void switchDevice(id)}
           onChangeResolution={(w, h) => void changeResolution(w, h)}
           onUpdatePreferences={updatePreferences}
+          onSetDeckTab={setDeckTab}
+          onUpdateGestureMapping={updateGestureMapping}
+          onResetGestureMappings={resetGestureMappings}
           onFocusPanel={focusPanel}
           onToggleMinimizePanel={toggleMinimizePanel}
           onResetLayout={resetLayout}

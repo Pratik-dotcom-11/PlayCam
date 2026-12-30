@@ -1,5 +1,5 @@
 import { FaceLandmarker, HandLandmarker } from '@mediapipe/tasks-vision';
-import { CALIBRATION_TARGET_ORDER } from './AirSpaceSettings';
+import { CALIBRATION_TARGET_ORDER, GESTURE_ACTION_LABELS } from './AirSpaceSettings';
 import { cameraPointToOverlayPixel, normalizedViewportToScreen } from './coordinates';
 import type {
   AirCalibrationData,
@@ -135,6 +135,11 @@ export class AirSpaceRenderer {
       (lifecycle === 'calibrating' && calibration.step === 'complete')
     ) {
       this.drawVirtualCursor(ctx, cursor, preferences, hoveredTargetLabel ?? null);
+    }
+
+    // 6. Live Gesture State Machine & Release Feedback HUD (Part 5 Visual Feedback)
+    if (lifecycle === 'active' || lifecycle === 'tracking_lost') {
+      this.drawGestureHud(ctx, w, gesture, preferences);
     }
   }
 
@@ -737,6 +742,80 @@ export class AirSpaceRenderer {
     ctx.beginPath();
     ctx.arc(x, y, (state === 'selecting' ? 5 : 3.3) * scale, 0, Math.PI * 2);
     ctx.fill();
+
+    ctx.restore();
+  }
+
+  private drawGestureHud(
+    ctx: CanvasRenderingContext2D,
+    canvasW: number,
+    gesture: AirGestureEvent,
+    preferences: AirSpaceUserPreferences,
+  ): void {
+    const hudW = Math.min(440, Math.max(290, canvasW - 40));
+    const hudX = Math.round((canvasW - hudW) * 0.5);
+    const hudY = 60;
+    const hudH = gesture.releaseSummary ? 52 : 34;
+
+    const stateColor =
+      gesture.state === 'ACTIVATED' || gesture.state === 'HOLDING'
+        ? '#C6D47B'
+        : gesture.state === 'CANDIDATE'
+          ? '#D8794D'
+          : gesture.state === 'RELEASED'
+            ? '#D8A256'
+            : gesture.state === 'TRACKING_LOST'
+              ? '#D4624C'
+              : '#8B927E';
+
+    const mappedAction =
+      gesture.gestureName !== 'none'
+        ? GESTURE_ACTION_LABELS[preferences.gestureMappings[gesture.gestureName]]
+        : 'Ready';
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(23, 23, 21, 0.88)';
+    ctx.strokeStyle =
+      gesture.state === 'ACTIVATED' || gesture.state === 'HOLDING'
+        ? 'rgba(198, 212, 123, 0.55)'
+        : gesture.state === 'CANDIDATE'
+          ? 'rgba(216, 121, 77, 0.55)'
+          : 'rgba(241, 237, 228, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.fillRect(hudX, hudY, hudW, hudH);
+    ctx.strokeRect(hudX, hudY, hudW, hudH);
+
+    // Candidate activation progress or hold indicator bar along bottom of HUD row 1
+    if (gesture.progress > 0.02) {
+      ctx.fillStyle = stateColor;
+      ctx.fillRect(hudX, hudY + 32, Math.round(hudW * gesture.progress), 2);
+    }
+
+    ctx.font = '600 11px "JetBrains Mono", monospace';
+    ctx.fillStyle = '#F1EDE4';
+    const pinchTag =
+      gesture.gestureName === 'pinch' && gesture.movement.pinchClassification !== 'none'
+        ? ` · ${gesture.movement.pinchClassification.toUpperCase()}`
+        : '';
+    ctx.fillText(
+      `${gesture.label.toUpperCase()}${pinchTag}`,
+      hudX + 12,
+      hudY + 21,
+    );
+
+    const confText =
+      gesture.confidence > 0 ? `${Math.round(gesture.confidence * 100)}%` : '--%';
+    const metaText = `${gesture.activeHand} · ${confText} · ${gesture.state}`;
+    ctx.font = '500 10.5px "JetBrains Mono", monospace';
+    ctx.fillStyle = stateColor;
+    const textWidth = ctx.measureText(metaText).width;
+    ctx.fillText(metaText, hudX + hudW - textWidth - 12, hudY + 21);
+
+    if (gesture.releaseSummary) {
+      ctx.font = '500 10px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#D8A256';
+      ctx.fillText(`${gesture.releaseSummary} · ${mappedAction}`, hudX + 12, hudY + 45);
+    }
 
     ctx.restore();
   }

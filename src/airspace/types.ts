@@ -26,10 +26,6 @@ export type AirSpaceLifecycleState =
 
 /**
  * Explicit Coordinate Space Markers
- * 1. CameraNormalizedPoint: Raw [0..1] top-left space straight from MediaPipe sensor output.
- * 2. CalibratedMovementPoint: Mirror-corrected & reach-normalized [0..1] calibrated hand space.
- * 3. NormalizedViewportPoint: Sensitivity/dead-zone/acceleration-adjusted [0..1] screen ratio.
- * 4. ScreenPoint: Physical CSS/canvas pixel space [0..width-1, 0..height-1].
  */
 export interface CameraNormalizedPoint {
   readonly space: 'camera';
@@ -81,7 +77,6 @@ export interface AirPalmOrientation {
 }
 
 export interface AirHandLandmarkFrame {
-  /** Persistent cross-frame identity key (e.g. 'Left-1', 'Right-1') */
   readonly stableId: string;
   readonly handedness: 'Left' | 'Right' | 'Unknown';
   readonly confidence: number;
@@ -94,7 +89,6 @@ export interface AirHandLandmarkFrame {
   readonly palmCenter: CameraNormalizedPoint | null;
   readonly palmOrientation: AirPalmOrientation;
   readonly fingerExtensions: FingerExtensionMap;
-  /** Normalized hand openness 0.0 (closed fist) to 1.0 (fully spread) */
   readonly openness: number;
   readonly pinchRatio: number;
   readonly partiallyOccluded: boolean;
@@ -137,25 +131,18 @@ export interface AirHeadPose {
   readonly available: boolean;
   readonly source: 'matrix' | 'landmarks' | 'none';
   readonly orientation: HeadOrientation;
-  /** Normalized centered steering vector in [-1..1] for horizontal yaw & vertical pitch */
   readonly normalizedX: number;
   readonly normalizedY: number;
   readonly direction: AirHeadDirectionLabel;
   readonly confidence: number;
 }
 
-/**
- * Optional approximate iris gaze estimation from MediaPipe iris landmarks + eyeLook blendshapes.
- * Distinct from head-direction tracking and never mislabeled as clinical eye tracking.
- */
 export interface AirGazeEstimate {
   readonly supported: boolean;
   readonly available: boolean;
   readonly confidence: number;
-  /** Centered eye-gaze offset [-1..1] relative to eye aperture */
   readonly horizontal: number;
   readonly vertical: number;
-  /** Calibrated normalized screen estimate [0..1] */
   readonly normalizedPoint: NormalizedViewportPoint;
   readonly reason: string | null;
 }
@@ -187,6 +174,40 @@ export interface AirTrackingConfidence {
   readonly availability: AirTrackingAvailability;
 }
 
+export type AirGestureName =
+  | 'none'
+  | 'pinch'
+  | 'open_palm'
+  | 'closed_fist'
+  | 'pointing'
+  | 'two_finger'
+  | 'thumb_up'
+  | 'two_hand_spread'
+  | 'two_hand_pinch_zoom'
+  | 'two_hand_swipe'
+  | 'two_hand_rotate';
+
+export type AirGestureState =
+  | 'IDLE'
+  | 'CANDIDATE'
+  | 'ACTIVATED'
+  | 'HOLDING'
+  | 'RELEASED'
+  | 'COOLDOWN'
+  | 'TRACKING_LOST';
+
+export interface AirGestureMovementInfo {
+  readonly deltaX: number;
+  readonly deltaY: number;
+  readonly velocityNormPerSec: number;
+  readonly twoHandSpreadDelta: number;
+  readonly twoHandRotationDeltaDeg: number;
+  readonly holdDurationMs: number;
+  readonly pinchClassification: 'none' | 'click' | 'drag';
+  readonly scrollDeltaY: number;
+  readonly navigationDeltaX: number;
+}
+
 export type AirGestureKind =
   | 'neutral'
   | 'pinch_select_start'
@@ -195,13 +216,37 @@ export type AirGestureKind =
   | 'dwell_confirm';
 
 export interface AirGestureEvent {
-  readonly kind: AirGestureKind;
+  readonly gestureName: AirGestureName;
+  readonly label: string;
+  readonly activeHand: 'Left' | 'Right' | 'Both' | 'None';
   readonly confidence: number;
+  readonly state: AirGestureState;
+  readonly progress: number;
+  readonly activationTimeMs: number | null;
+  readonly timestampMs: number;
+  readonly releaseSummary: string | null;
   readonly pinchRatio: number;
   readonly isPinching: boolean;
+  readonly isTwoHand: boolean;
+  readonly movement: AirGestureMovementInfo;
+  readonly kind: AirGestureKind;
   readonly dwellProgress: number;
-  readonly timestampMs: number;
 }
+
+export type AirGestureActionId =
+  | 'none'
+  | 'click_or_drag'
+  | 'precision_mode_hold'
+  | 'scroll_or_navigate'
+  | 'toggle_controls'
+  | 'confirm_target'
+  | 'grab_workspace_drag'
+  | 'adjust_cursor_range_up'
+  | 'adjust_cursor_range_down'
+  | 'switch_panel_tab'
+  | 'pause_toggle';
+
+export type AirGestureMappings = Readonly<Record<Exclude<AirGestureName, 'none'>, AirGestureActionId>>;
 
 export type AirPointerSource = 'hand' | 'head' | 'gaze' | 'none';
 
@@ -237,7 +282,8 @@ export type AirInteractionEventKind =
   | 'select_confirm'
   | 'drag_start'
   | 'drag_move'
-  | 'drag_end';
+  | 'drag_end'
+  | 'gesture_action';
 
 export interface AirInteractionEvent {
   readonly id: string;
@@ -245,7 +291,7 @@ export interface AirInteractionEvent {
   readonly targetId: string | null;
   readonly targetLabel: string | null;
   readonly screenPoint: ScreenPoint;
-  readonly triggerMethod: 'pinch' | 'dwell' | 'pointer';
+  readonly triggerMethod: 'pinch' | 'dwell' | 'pointer' | 'gesture';
   readonly timestampMs: number;
 }
 
@@ -337,6 +383,7 @@ export interface AirSpaceUserPreferences {
   readonly enableGazeTracking: boolean;
   readonly enableDwellSelect: boolean;
   readonly lowLightCompensation: boolean;
+  readonly gestureMappings: AirGestureMappings;
 }
 
 export interface AirCameraSnapshot {
@@ -349,6 +396,8 @@ export interface AirCameraSnapshot {
   readonly availableDevices: readonly CameraDeviceInfo[];
   readonly errorMessage: string | null;
 }
+
+export type AirDeckTab = 'targets' | 'cursor' | 'gestures';
 
 export interface AirSpaceSnapshot {
   readonly lifecycle: AirSpaceLifecycleState;
@@ -364,6 +413,7 @@ export interface AirSpaceSnapshot {
   readonly calibration: AirCalibrationData;
   readonly panels: readonly AirWorkspacePanel[];
   readonly preferences: AirSpaceUserPreferences;
+  readonly activeDeckTab: AirDeckTab;
   readonly hoveredTargetId: string | null;
   readonly draggingPanelId: string | null;
   readonly recentInteractions: readonly AirInteractionEvent[];

@@ -2,10 +2,13 @@ import type {
   AirCalibrationData,
   AirCalibrationTargetId,
   AirCalibrationTargetSample,
+  AirGestureActionId,
+  AirGestureMappings,
+  AirGestureName,
   AirSpaceUserPreferences,
 } from './types';
 
-const PREFS_STORAGE_KEY = 'playcam_airspace_prefs_v3';
+const PREFS_STORAGE_KEY = 'playcam_airspace_prefs_v4';
 const CALIBRATION_STORAGE_KEY = 'playcam_airspace_calibration_v3';
 
 export const CALIBRATION_TARGET_ORDER: readonly AirCalibrationTargetId[] = [
@@ -15,6 +18,123 @@ export const CALIBRATION_TARGET_ORDER: readonly AirCalibrationTargetId[] = [
   'bottom_right',
   'bottom_left',
 ];
+
+export const DEFAULT_GESTURE_MAPPINGS: AirGestureMappings = {
+  pinch: 'click_or_drag',
+  open_palm: 'toggle_controls',
+  closed_fist: 'grab_workspace_drag',
+  pointing: 'precision_mode_hold',
+  two_finger: 'scroll_or_navigate',
+  thumb_up: 'confirm_target',
+  two_hand_spread: 'adjust_cursor_range_up',
+  two_hand_pinch_zoom: 'adjust_cursor_range_down',
+  two_hand_swipe: 'switch_panel_tab',
+  two_hand_rotate: 'none',
+};
+
+export const GESTURE_ACTION_LABELS: Readonly<Record<AirGestureActionId, string>> = {
+  none: 'Unassigned',
+  click_or_drag: 'Click / Drag Target',
+  precision_mode_hold: 'Hold Precision Mode',
+  scroll_or_navigate: 'Scroll / Navigate',
+  toggle_controls: 'Toggle Controls Panel',
+  confirm_target: 'Confirm Action',
+  grab_workspace_drag: 'Grab & Drag Panel',
+  adjust_cursor_range_up: 'Expand Reach Range',
+  adjust_cursor_range_down: 'Tighten Reach Range',
+  switch_panel_tab: 'Switch Deck Tab',
+  pause_toggle: 'Pause / Resume',
+};
+
+export const GESTURE_LABELS: Readonly<Record<AirGestureName, string>> = {
+  none: 'Neutral',
+  pinch: 'Pinch',
+  open_palm: 'Open Palm',
+  closed_fist: 'Closed Fist',
+  pointing: 'Pointing',
+  two_finger: 'Two-Finger Scroll',
+  thumb_up: 'Thumb-Up',
+  two_hand_spread: 'Two-Hand Spread',
+  two_hand_pinch_zoom: 'Two-Hand Closer',
+  two_hand_swipe: 'Two-Hand Swipe',
+  two_hand_rotate: 'Two-Hand Rotate',
+};
+
+const CONTINUOUS_HOLD_ACTIONS = new Set<AirGestureActionId>([
+  'click_or_drag',
+  'precision_mode_hold',
+  'scroll_or_navigate',
+  'grab_workspace_drag',
+]);
+
+const SINGLETON_ACTIONS = new Set<AirGestureActionId>([
+  'click_or_drag',
+  'precision_mode_hold',
+  'scroll_or_navigate',
+  'grab_workspace_drag',
+  'toggle_controls',
+  'confirm_target',
+]);
+
+const INSTANT_ONLY_GESTURES = new Set<Exclude<AirGestureName, 'none'>>([
+  'thumb_up',
+  'two_hand_spread',
+  'two_hand_pinch_zoom',
+  'two_hand_swipe',
+]);
+
+/**
+ * Validates compatibility and uniqueness when customizing gesture-to-action mappings.
+ * Prevents incompatible bindings (e.g., thumb-up mapped to continuous scroll) and singleton collisions.
+ */
+export function validateGestureMappingChange(
+  current: AirGestureMappings,
+  gesture: Exclude<AirGestureName, 'none'>,
+  action: AirGestureActionId,
+): { readonly ok: boolean; readonly next?: AirGestureMappings; readonly reason?: string } {
+  if (action === 'none') {
+    return {
+      ok: true,
+      next: { ...current, [gesture]: 'none' },
+    };
+  }
+
+  // Compatibility checks
+  if (INSTANT_ONLY_GESTURES.has(gesture) && CONTINUOUS_HOLD_ACTIONS.has(action)) {
+    return {
+      ok: false,
+      reason: `"${GESTURE_LABELS[gesture]}" is a discrete trigger and cannot control continuous "${GESTURE_ACTION_LABELS[action]}".`,
+    };
+  }
+
+  if (action === 'scroll_or_navigate' && gesture !== 'two_finger' && gesture !== 'open_palm') {
+    return {
+      ok: false,
+      reason: `"${GESTURE_ACTION_LABELS[action]}" requires Two-Finger or Open Palm directional tracking.`,
+    };
+  }
+
+  // Singleton conflict prevention
+  if (SINGLETON_ACTIONS.has(action)) {
+    const conflictingGesture = (Object.keys(current) as Array<Exclude<AirGestureName, 'none'>>).find(
+      (g) => g !== gesture && current[g] === action,
+    );
+    if (conflictingGesture) {
+      return {
+        ok: false,
+        reason: `"${GESTURE_ACTION_LABELS[action]}" is already assigned to "${GESTURE_LABELS[conflictingGesture]}". Unbind it first to avoid conflicting triggers.`,
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    next: {
+      ...current,
+      [gesture]: action,
+    },
+  };
+}
 
 export function createDefaultCalibrationTargets(): Record<
   AirCalibrationTargetId,
@@ -102,6 +222,7 @@ export const DEFAULT_AIRSPACE_PREFERENCES: AirSpaceUserPreferences = {
   enableGazeTracking: false,
   enableDwellSelect: true,
   lowLightCompensation: true,
+  gestureMappings: DEFAULT_GESTURE_MAPPINGS,
 };
 
 export const DEFAULT_CALIBRATION_DATA: AirCalibrationData = {
@@ -129,10 +250,16 @@ export class AirSpaceSettings {
   private preferences: AirSpaceUserPreferences;
 
   constructor(initial?: Partial<AirSpaceUserPreferences>) {
+    const stored = this.loadStoredPreferences();
     this.preferences = {
       ...DEFAULT_AIRSPACE_PREFERENCES,
-      ...this.loadStoredPreferences(),
+      ...stored,
       ...initial,
+      gestureMappings: {
+        ...DEFAULT_GESTURE_MAPPINGS,
+        ...(stored.gestureMappings ?? {}),
+        ...(initial?.gestureMappings ?? {}),
+      },
     };
   }
 
@@ -188,6 +315,9 @@ export class AirSpaceSettings {
         typeof patch.pinchThreshold === 'number'
           ? Math.max(0.2, Math.min(0.55, patch.pinchThreshold))
           : this.preferences.pinchThreshold,
+      gestureMappings: patch.gestureMappings
+        ? { ...this.preferences.gestureMappings, ...patch.gestureMappings }
+        : this.preferences.gestureMappings,
     };
     this.preferences = next;
     this.saveStoredPreferences(next);
