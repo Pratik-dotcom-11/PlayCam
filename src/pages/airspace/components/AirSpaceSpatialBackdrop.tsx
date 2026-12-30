@@ -5,32 +5,38 @@ import type { AirHeadPose, AirSpaceLifecycleState } from '../../../airspace';
 import { probeWebGLCapabilities } from '../../../graphics';
 
 interface SpatialSceneProps {
-  readonly targetYaw: number;
-  readonly targetPitch: number;
+  readonly targetYawRef: React.RefObject<number>;
+  readonly targetPitchRef: React.RefObject<number>;
   readonly active: boolean;
+  readonly reducedMotion: boolean;
 }
 
-function SpatialHorizonScene({ targetYaw, targetPitch, active }: SpatialSceneProps) {
+function SpatialHorizonScene({
+  targetYawRef,
+  targetPitchRef,
+  active,
+  reducedMotion,
+}: SpatialSceneProps) {
   const groupRef = useRef<THREE.Group | null>(null);
   const smoothed = useRef({ x: 0, y: 0 });
 
   const { outerRingGeo, innerRingGeo, matGold, matTerracotta, matSage } = useMemo(() => {
-    const outer = new THREE.TorusGeometry(2.65, 0.012, 12, 96);
-    const inner = new THREE.TorusGeometry(1.75, 0.009, 12, 80);
+    const outer = new THREE.TorusGeometry(2.65, 0.011, 10, 88);
+    const inner = new THREE.TorusGeometry(1.75, 0.009, 10, 72);
     const gold = new THREE.MeshBasicMaterial({
       color: new THREE.Color('#F1EDE4'),
       transparent: true,
-      opacity: 0.12,
+      opacity: 0.1,
     });
     const terracotta = new THREE.MeshBasicMaterial({
       color: new THREE.Color('#D8794D'),
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.2,
     });
     const sage = new THREE.MeshBasicMaterial({
       color: new THREE.Color('#8B927E'),
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.12,
     });
     return {
       outerRingGeo: outer,
@@ -54,17 +60,21 @@ function SpatialHorizonScene({ targetYaw, targetPitch, active }: SpatialScenePro
   useFrame((_, delta) => {
     const grp = groupRef.current;
     if (!grp) return;
+    if (reducedMotion) {
+      grp.rotation.set(0.04, 0, 0);
+      return;
+    }
     const clampedDelta = Math.min(delta, 0.05);
-    const alpha = 1 - Math.exp(-5 * clampedDelta);
-    const goalY = active ? targetYaw * 0.24 : Math.sin(performance.now() * 0.00025) * 0.08;
-    const goalX = active ? targetPitch * 0.18 : 0.04;
+    const alpha = 1 - Math.exp(-4.8 * clampedDelta);
+    const goalY = active ? targetYawRef.current * 0.22 : Math.sin(performance.now() * 0.00024) * 0.07;
+    const goalX = active ? targetPitchRef.current * 0.16 : 0.04;
 
     smoothed.current.x += (goalX - smoothed.current.x) * alpha;
     smoothed.current.y += (goalY - smoothed.current.y) * alpha;
 
     grp.rotation.y = smoothed.current.y;
     grp.rotation.x = smoothed.current.x;
-    grp.rotation.z += clampedDelta * (active ? 0.04 : 0.02);
+    grp.rotation.z += clampedDelta * (active ? 0.032 : 0.014);
   });
 
   return (
@@ -84,13 +94,39 @@ function SpatialHorizonScene({ targetYaw, targetPitch, active }: SpatialScenePro
 interface AirSpaceSpatialBackdropProps {
   readonly headPose: AirHeadPose;
   readonly lifecycle: AirSpaceLifecycleState;
+  readonly reducedMotion?: boolean;
+  readonly suppressed?: boolean;
 }
 
-function AirSpaceSpatialBackdropInner({ headPose, lifecycle }: AirSpaceSpatialBackdropProps) {
+function AirSpaceSpatialBackdropInner({
+  headPose,
+  lifecycle,
+  reducedMotion = false,
+  suppressed = false,
+}: AirSpaceSpatialBackdropProps) {
   const [capabilities] = useState(() => probeWebGLCapabilities());
   const [contextLost, setContextLost] = useState(false);
+  const yawRef = useRef(headPose.normalizedX);
+  const pitchRef = useRef(headPose.normalizedY);
+  yawRef.current = headPose.normalizedX;
+  pitchRef.current = headPose.normalizedY;
+  const cleanupRef = useRef<(() => void) | null>(null);
 
-  if (!capabilities.supported || contextLost || capabilities.isSoftwareRenderer) {
+  useEffect(() => {
+    return () => {
+      cleanupRef.current?.();
+      cleanupRef.current = null;
+    };
+  }, []);
+
+  // Avoid competing dual WebGL contexts when Creative Canvas 3D is active or motion is reduced
+  if (
+    suppressed ||
+    reducedMotion ||
+    !capabilities.supported ||
+    contextLost ||
+    capabilities.isSoftwareRenderer
+  ) {
     return (
       <div
         aria-hidden="true"
@@ -103,7 +139,7 @@ function AirSpaceSpatialBackdropInner({ headPose, lifecycle }: AirSpaceSpatialBa
     headPose.available && (lifecycle === 'active' || lifecycle === 'calibrating');
 
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 opacity-75">
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 opacity-70">
       <Canvas
         dpr={[1, Math.min(capabilities.recommendedPixelRatio, 1.25)]}
         camera={{ fov: 44, near: 0.1, far: 40, position: [0, 0, 6.2] }}
@@ -113,20 +149,22 @@ function AirSpaceSpatialBackdropInner({ headPose, lifecycle }: AirSpaceSpatialBa
           powerPreference: 'high-performance',
         }}
         onCreated={({ gl }) => {
-          gl.domElement.addEventListener(
-            'webglcontextlost',
-            (e) => {
-              e.preventDefault();
-              setContextLost(true);
-            },
-            false,
-          );
+          const onLost = (e: Event) => {
+            e.preventDefault();
+            setContextLost(true);
+          };
+          gl.domElement.addEventListener('webglcontextlost', onLost, false);
+          cleanupRef.current?.();
+          cleanupRef.current = () => {
+            gl.domElement.removeEventListener('webglcontextlost', onLost, false);
+          };
         }}
       >
         <SpatialHorizonScene
-          targetYaw={headPose.normalizedX}
-          targetPitch={headPose.normalizedY}
+          targetYawRef={yawRef}
+          targetPitchRef={pitchRef}
           active={isTrackingActive}
+          reducedMotion={reducedMotion}
         />
       </Canvas>
     </div>

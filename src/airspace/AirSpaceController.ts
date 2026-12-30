@@ -1497,7 +1497,8 @@ export class AirSpaceController {
       });
     }
 
-    if (nowMs - this.lastUiEmitAtMs >= 55) {
+    const discreteStateChanged = interactionTick.commands.length > 0 || interactionTick.dwellConfirmed;
+    if (discreteStateChanged || nowMs - this.lastUiEmitAtMs >= 85) {
       this.lastUiEmitAtMs = nowMs;
       this.emitSnapshot(syncedCursor);
     }

@@ -533,6 +533,8 @@ function PanelFrame({
   return (
     <section
       data-air-panel-id={panel.id}
+      data-selected={panel.selected ? 'true' : 'false'}
+      data-dragging={isDragging ? 'true' : 'false'}
       onMouseDown={onFocus}
       style={{
         left: `${panel.bounds.x}px`,
@@ -542,8 +544,8 @@ function PanelFrame({
         zIndex: panel.zIndex,
       }}
       aria-label={displayTitle}
-      className={`max-md:!static max-md:!w-full max-md:!max-h-none md:absolute bg-[#201F1B]/95 border ${accentBorder} shadow-[0_22px_56px_rgba(0,0,0,0.62)] flex flex-col transition-colors ${
-        isDragging ? 'ring-1 ring-[#C6D47B]' : ''
+      className={`airspace-panel-chrome max-md:!static max-md:!w-full max-md:!max-h-none md:absolute border ${accentBorder} flex flex-col ${
+        isDragging ? 'ring-1 ring-[#C6D47B]/75' : ''
       }`}
     >
       {/* Draggable Titlebar */}
@@ -847,11 +849,6 @@ export function AirSpaceWorkspace({
           >
             {badge.label}
           </span>
-
-          <span className="hidden xl:inline font-mono text-[10px] tabular-nums text-[#8B927E] whitespace-nowrap">
-            {interactionMode.toUpperCase()} · P{activePriority} · {registeredTargetCount} targets
-            {scrollState.active ? ` · SCROLL ${scrollState.direction.toUpperCase()}` : ''}
-          </span>
         </div>
 
         {/* Visible Operating Mode Switcher (Precision / Navigation / Creative) */}
@@ -1027,6 +1024,7 @@ export function AirSpaceWorkspace({
             canvasState={canvasState}
             cursor={cursor}
             handsFreeActive={preferences.inputMode === 'hands_free' && lifecycle === 'active'}
+            reducedMotion={preferences.reducedMotion}
             onSelectObject={onSelectCanvasObject}
             onUpdateObject={onUpdateCanvasObject}
           />

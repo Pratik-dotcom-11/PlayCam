@@ -76,16 +76,17 @@ export function AirSpaceSetupStage({
     return (
       <div className="relative z-20 min-h-[100dvh] flex items-center justify-center p-6">
         <motion.div
-          initial={{ opacity: 0, y: 12 }}
+          initial={preferences.reducedMotion ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          className="w-full max-w-lg bg-[#24231F]/95 border border-[#D4624C]/55 p-7 space-y-5"
+          transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+          className="airspace-panel-chrome w-full max-w-lg border border-[#D4624C]/50 p-7 space-y-5"
         >
-          <div className="flex items-center gap-2.5 text-[#D4624C] text-[12px] font-mono uppercase tracking-wider">
-            <AlertTriangle className="w-4 h-4" aria-hidden="true" />
-            <span>AirSpace Initialization Error</span>
+          <div className="flex items-center gap-2 text-[#D4624C] text-[11.5px] font-medium">
+            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Initialization interrupted</span>
           </div>
 
-          <h2 className="font-display text-2xl font-bold tracking-[-0.03em] text-[#F1EDE4]">
+          <h2 className="font-display text-2xl font-semibold tracking-[-0.03em] text-[#F1EDE4]">
             Could not start spatial tracking.
           </h2>
 
@@ -105,7 +106,7 @@ export function AirSpaceSetupStage({
             <button
               type="button"
               onClick={onStopCamera}
-              className="px-5 h-10 border border-[rgba(241,237,228,0.16)] bg-[#171715] text-[#D9D3C7] text-[13px] hover:border-[#D8794D] hover:text-[#F1EDE4] transition-colors cursor-pointer"
+              className="px-5 h-10 border border-[rgba(241,237,228,0.14)] bg-[#171715] text-[#D9D3C7] text-[13px] hover:border-[#D8794D] hover:text-[#F1EDE4] transition-colors cursor-pointer"
             >
               Return to Intro
             </button>
@@ -170,9 +171,10 @@ export function AirSpaceSetupStage({
         {/* Bottom-center compact calibration guide keeping all 5 targets + center open */}
         <motion.div
           key={calibration.step}
-          initial={{ opacity: 0, y: 10 }}
+          initial={preferences.reducedMotion ? false : { opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="pointer-events-auto mx-auto w-full max-w-[540px] bg-[#171715]/94 border border-[rgba(241,237,228,0.16)] p-4 sm:p-5 space-y-3.5"
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          className="airspace-panel-chrome pointer-events-auto mx-auto w-full max-w-[540px] border border-[rgba(241,237,228,0.14)] p-4 sm:p-5 space-y-3.5"
         >
           {/* Progress segments across all 5 targets */}
           <div className="grid grid-cols-5 gap-1.5">
@@ -368,17 +370,20 @@ export function AirSpaceSetupStage({
 
   return (
     <div className="relative z-20 min-h-[100dvh] flex items-center justify-center p-6">
-      <div className="w-full max-w-md bg-[#24231F]/94 border border-[rgba(241,237,228,0.14)] p-6 sm:p-7 space-y-6">
+      <div className="airspace-panel-chrome w-full max-w-md border border-[rgba(241,237,228,0.12)] p-6 sm:p-7 space-y-6">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#D8794D]">
+            <p className="text-[11px] font-medium text-[#D8794D] capitalize">
               {lifecycle.replace(/_/g, ' ')}
             </p>
-            <h2 className="mt-1 font-display text-xl font-bold tracking-[-0.03em] text-[#F1EDE4]">
+            <h2 className="mt-1 font-display text-xl font-semibold tracking-[-0.03em] text-[#F1EDE4]">
               Preparing AirSpace
             </h2>
           </div>
-          <Loader2 className="w-5 h-5 text-[#D8794D] animate-spin shrink-0" aria-hidden="true" />
+          <Loader2
+            className={`w-5 h-5 text-[#D8794D] shrink-0 ${preferences.reducedMotion ? '' : 'animate-spin'}`}
+            aria-hidden="true"
+          />
         </div>
 
         <ul className="divide-y divide-[rgba(241,237,228,0.08)]">

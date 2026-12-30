@@ -116,12 +116,17 @@ export function AirSpacePage() {
 
   return (
     <div
-      className={`relative min-h-[100dvh] w-full bg-[#171715] text-[#F1EDE4] overflow-hidden select-none ${
+      className={`airspace-root relative min-h-[100dvh] w-full bg-[#171715] text-[#F1EDE4] overflow-hidden select-none ${
         preferences.reducedMotion ? 'motion-reduce' : ''
       }`}
     >
-      {/* Restrained 3D spatial horizon driven subtly by head orientation */}
-      <AirSpaceSpatialBackdrop headPose={headPose} lifecycle={lifecycle} />
+      {/* Restrained 3D spatial horizon driven subtly by head orientation (single WebGL context) */}
+      <AirSpaceSpatialBackdrop
+        headPose={headPose}
+        lifecycle={lifecycle}
+        reducedMotion={preferences.reducedMotion}
+        suppressed={inWorkspace && snapshot.activeSection === 'canvas'}
+      />
 
       {/* Always-mounted local camera, PlayCam effects engine & tracking overlay layer */}
       <div
@@ -155,7 +160,7 @@ export function AirSpacePage() {
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#171715]/55 via-transparent to-[#171715]/75"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#171715]/60 via-transparent to-[#171715]/78"
         />
       </div>
 

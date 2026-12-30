@@ -2,8 +2,11 @@
 
 @theme {
   --font-display: "Unbounded", system-ui, -apple-system, sans-serif;
-  --font-serif: "Unbounded", system-ui, -apple-system, sans-serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
   --font-sans: "Unbounded", system-ui, -apple-system, sans-serif;
+  --font-air-display: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  --font-air-body: "Inter", system-ui, -apple-system, sans-serif;
+  --font-air-serif: "Instrument Serif", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Core warm obsidian & editorial palette */
@@ -230,3 +233,54 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(216, 121, 77, 0.55);
 }
+
+/* AirSpace architectural typography & spatial depth system */
+.airspace-root {
+  font-family: var(--font-air-body);
+  letter-spacing: -0.008em;
+}
+
+.airspace-root h1,
+.airspace-root h2,
+.airspace-root h3,
+.airspace-root h4,
+.airspace-root .font-display {
+  font-family: var(--font-air-display);
+}
+
+.airspace-root .font-editorial-serif {
+  font-family: var(--font-air-serif);
+  letter-spacing: -0.015em;
+}
+
+.airspace-panel-chrome {
+  background: #1d1c19;
+  box-shadow:
+    0 1px 0 rgba(241, 237, 228, 0.05) inset,
+    0 18px 44px -12px rgba(0, 0, 0, 0.68);
+  transition:
+    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.airspace-panel-chrome[data-selected="true"] {
+  box-shadow:
+    0 1px 0 rgba(216, 121, 77, 0.14) inset,
+    0 24px 60px -10px rgba(0, 0, 0, 0.78);
+}
+
+.airspace-panel-chrome[data-dragging="true"] {
+  box-shadow:
+    0 1px 0 rgba(198, 212, 123, 0.22) inset,
+    0 30px 72px -8px rgba(0, 0, 0, 0.86);
+}
+
+.airspace-root.motion-reduce *,
+.airspace-root.motion-reduce *::before,
+.airspace-root.motion-reduce *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
