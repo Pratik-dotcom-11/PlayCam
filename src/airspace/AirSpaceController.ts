@@ -21,8 +21,12 @@ import {
 } from './AirSpaceSettings';
 import { VideoLumaMonitor } from './AirTrackingStability';
 import { AirWindowManager } from './AirWindowManager';
+import { PlayCamMediaPlayer } from './PlayCamMediaPlayer';
 import {
   INTERACTION_PRIORITY,
+  type AirCanvasObject,
+  type AirCanvasObjectKind,
+  type AirCreativeCanvasState,
   type AirDeckTab,
   type AirFaceLandmarkFrame,
   type AirFeedbackBanner,
@@ -41,9 +45,56 @@ import {
   type AirSpaceSnapshot,
   type AirSpaceUserPreferences,
   type AirTrackingConfidence,
+  type AirWorkspaceSection,
 } from './types';
 
 export type AirSpaceListener = (snapshot: AirSpaceSnapshot) => void;
+
+const WORKSPACE_SECTION_ORDER: readonly AirWorkspaceSection[] = [
+  'command',
+  'canvas',
+  'media',
+  'effects',
+  'settings',
+];
+
+const CANVAS_OBJECT_LABELS: Record<AirCanvasObjectKind, string> = {
+  monolith: 'Monolith',
+  orbital: 'Orbital',
+  prism: 'Prism',
+  beacon: 'Beacon',
+  helix: 'Helix',
+};
+
+const CANVAS_PALETTE = ['#D8794D', '#C6D47B', '#F1EDE4', '#8B927E', '#D8A256', '#24231F'];
+
+function createInitialCanvasState(): AirCreativeCanvasState {
+  return {
+    objects: [
+      {
+        id: 'obj-orbital-1',
+        name: 'Orbital 01',
+        kind: 'orbital',
+        color: '#D8794D',
+        position: [-1.15, 0.25, 0],
+        rotation: [0.2, 0.55, 0],
+        scale: 1.05,
+      },
+      {
+        id: 'obj-monolith-1',
+        name: 'Monolith 02',
+        kind: 'monolith',
+        color: '#8B927E',
+        position: [1.35, -0.05, -0.55],
+        rotation: [0.05, -0.42, 0],
+        scale: 0.95,
+      },
+    ],
+    selectedObjectId: 'obj-orbital-1',
+    particleTrailsEnabled: true,
+    trailBurstCount: 0,
+  };
+}
 
 const DECK_TAB_ORDER: readonly AirDeckTab[] = [
   'targets',
@@ -126,6 +177,7 @@ export class AirSpaceController {
   public readonly interactionEngine: AirInteractionEngine;
   public readonly calibrationManager: AirCalibrationManager;
   public readonly windowManager: AirWindowManager;
+  public readonly mediaPlayer: PlayCamMediaPlayer;
   public readonly renderer: AirSpaceRenderer;
   public readonly effectManager: EffectManager;
   public readonly effectRenderer: EffectRenderer;
@@ -183,12 +235,18 @@ export class AirSpaceController {
   private feedbackBanner: AirFeedbackBanner | null = null;
   private recentInteractions: readonly AirInteractionEvent[] = [];
   private interactionCount = 0;
+  private activeSection: AirWorkspaceSection = 'command';
+  private sectionHistory: AirWorkspaceSection[] = [];
   private activeDeckTab: AirDeckTab = 'targets';
   private tabHistory: AirDeckTab[] = [];
   private navMenuOpen = false;
   private pendingConfirmation: AirPendingConfirmation | null = null;
   private activeEffectId: string | null = null;
+  private activeEffectParams: Record<string, number | boolean | string> = {};
   private effectIntensity = 1.0;
+  private canvasState: AirCreativeCanvasState = createInitialCanvasState();
+  private nextCanvasObjectSeq = 3;
+  private lastTickPerfMs = 0;
 
   constructor() {
     this.settings = new AirSpaceSettings();
@@ -202,6 +260,7 @@ export class AirSpaceController {
     this.interactionEngine = new AirInteractionEngine();
     this.calibrationManager = new AirCalibrationManager(this.settings.loadStoredCalibration());
     this.windowManager = new AirWindowManager();
+    this.mediaPlayer = new PlayCamMediaPlayer();
     this.renderer = new AirSpaceRenderer();
     this.effectManager = createDefaultEffectManager();
     this.effectRenderer = new EffectRenderer();
@@ -478,6 +537,36 @@ export class AirSpaceController {
     this.emitNow();
   }
 
+  public selectPanel(panelId: string): void {
+    this.windowManager.selectPanel(panelId);
+    this.emitNow();
+  }
+
+  public resizePanel(panelId: string, width: number, height: number): void {
+    this.windowManager.resizePanel(panelId, width, height);
+    this.emitNow();
+  }
+
+  public setPanelVisible(panelId: string, visible: boolean): void {
+    this.windowManager.setPanelVisible(panelId, visible);
+    this.emitNow();
+  }
+
+  public toggleLockPanel(panelId: string): void {
+    this.windowManager.toggleLockPanel(panelId);
+    this.emitNow();
+  }
+
+  public restoreAllPanels(): void {
+    this.windowManager.restoreAllPanels();
+    this.feedbackBanner = this.interactionEngine.showFeedback(
+      'nav',
+      'All workspace panels restored',
+      performance.now(),
+    );
+    this.emitNow();
+  }
+
   public toggleMinimizePanel(panelId: string): void {
     this.windowManager.toggleMinimize(panelId);
     this.emitNow();
@@ -485,6 +574,214 @@ export class AirSpaceController {
 
   public resetPanelLayout(): void {
     this.windowManager.resetLayout();
+    this.feedbackBanner = this.interactionEngine.showFeedback(
+      'nav',
+      'Workspace layout reset',
+      performance.now(),
+    );
+    this.emitNow();
+  }
+
+  public setActiveSection(section: AirWorkspaceSection): void {
+    if (this.activeSection === section) return;
+    this.sectionHistory = [...this.sectionHistory.slice(-7), this.activeSection];
+    this.activeSection = section;
+    // Ensure the contextual controls panel is visible & unminimized when switching sections
+    this.windowManager.setPanelVisible('panel-controls', true);
+    const controlsPanel = this.windowManager.getPanel('panel-controls');
+    if (controlsPanel?.minimized) {
+      this.windowManager.toggleMinimize('panel-controls');
+    }
+    this.feedbackBanner = this.interactionEngine.showFeedback(
+      'nav',
+      `Section: ${section.charAt(0).toUpperCase()}${section.slice(1)}`,
+      performance.now(),
+    );
+    this.emitNow();
+  }
+
+  public navigateBackSection(): void {
+    if (this.sectionHistory.length === 0) return;
+    const prev = this.sectionHistory[this.sectionHistory.length - 1];
+    this.sectionHistory = this.sectionHistory.slice(0, -1);
+    this.activeSection = prev;
+    this.feedbackBanner = this.interactionEngine.showFeedback(
+      'nav',
+      `Returned to ${prev}`,
+      performance.now(),
+    );
+    this.emitNow();
+  }
+
+  public cycleSection(direction: 1 | -1 = 1): void {
+    const idx = WORKSPACE_SECTION_ORDER.indexOf(this.activeSection);
+    const nextIdx =
+      (idx + direction + WORKSPACE_SECTION_ORDER.length) % WORKSPACE_SECTION_ORDER.length;
+    this.setActiveSection(WORKSPACE_SECTION_ORDER[nextIdx]);
+  }
+
+  // Creative Canvas CRUD & spatial transforms
+  public addCanvasObject(kind: AirCanvasObjectKind): void {
+    const seq = this.nextCanvasObjectSeq++;
+    const color = CANVAS_PALETTE[(seq - 1) % CANVAS_PALETTE.length];
+    const angle = (seq * 1.1) % (Math.PI * 2);
+    const radius = Math.min(2.2, 0.65 + (seq % 4) * 0.42);
+    const nextObj: AirCanvasObject = {
+      id: `obj-${kind}-${seq}`,
+      name: `${CANVAS_OBJECT_LABELS[kind]} ${String(seq).padStart(2, '0')}`,
+      kind,
+      color,
+      position: [
+        Number((Math.cos(angle) * radius).toFixed(2)),
+        Number((((seq % 3) - 1) * 0.35).toFixed(2)),
+        Number((Math.sin(angle) * radius * 0.55).toFixed(2)),
+      ],
+      rotation: [0.1, Number((angle * 0.4).toFixed(2)), 0],
+      scale: 0.95,
+    };
+    this.canvasState = {
+      ...this.canvasState,
+      objects: [...this.canvasState.objects, nextObj],
+      selectedObjectId: nextObj.id,
+      trailBurstCount: this.canvasState.trailBurstCount + 1,
+    };
+    this.feedbackBanner = this.interactionEngine.showFeedback(
+      'effect',
+      `Added ${nextObj.name}`,
+      performance.now(),
+    );
+    this.emitNow();
+  }
+
+  public selectCanvasObject(objectId: string | null): void {
+    this.canvasState = {
+      ...this.canvasState,
+      selectedObjectId: objectId,
+    };
+    this.emitNow();
+  }
+
+  public updateCanvasObject(
+    objectId: string,
+    patch: Partial<Pick<AirCanvasObject, 'color' | 'position' | 'rotation' | 'scale'>>,
+  ): void {
+    this.canvasState = {
+      ...this.canvasState,
+      objects: this.canvasState.objects.map((obj) => {
+        if (obj.id !== objectId) return obj;
+        return {
+          ...obj,
+          color: patch.color ?? obj.color,
+          position: patch.position
+            ? [
+                Math.max(-3.2, Math.min(3.2, Number(patch.position[0].toFixed(2)))),
+                Math.max(-2.0, Math.min(2.2, Number(patch.position[1].toFixed(2)))),
+                Math.max(-2.5, Math.min(2.2, Number(patch.position[2].toFixed(2)))),
+              ]
+            : obj.position,
+          rotation: patch.rotation
+            ? [
+                Number(patch.rotation[0].toFixed(2)),
+                Number(patch.rotation[1].toFixed(2)),
+                Number(patch.rotation[2].toFixed(2)),
+              ]
+            : obj.rotation,
+          scale:
+            typeof patch.scale === 'number'
+              ? Math.max(0.4, Math.min(2.2, Number(patch.scale.toFixed(2))))
+              : obj.scale,
+        };
+      }),
+    };
+    this.emitNow();
+  }
+
+  public deleteCanvasObject(objectId: string): void {
+    const remaining = this.canvasState.objects.filter((obj) => obj.id !== objectId);
+    const nextSelected =
+      this.canvasState.selectedObjectId === objectId
+        ? remaining[0]?.id ?? null
+        : this.canvasState.selectedObjectId;
+    this.canvasState = {
+      ...this.canvasState,
+      objects: remaining,
+      selectedObjectId: nextSelected,
+    };
+    this.feedbackBanner = this.interactionEngine.showFeedback(
+      'safety',
+      'Object removed from canvas',
+      performance.now(),
+    );
+    this.emitNow();
+  }
+
+  public toggleCanvasParticles(): void {
+    this.canvasState = {
+      ...this.canvasState,
+      particleTrailsEnabled: !this.canvasState.particleTrailsEnabled,
+    };
+    this.emitNow();
+  }
+
+  public emitCanvasTrailBurst(): void {
+    this.canvasState = {
+      ...this.canvasState,
+      particleTrailsEnabled: true,
+      trailBurstCount: this.canvasState.trailBurstCount + 1,
+    };
+    this.emitNow();
+  }
+
+  public clearCanvasObjects(): void {
+    this.canvasState = {
+      ...this.canvasState,
+      objects: [],
+      selectedObjectId: null,
+    };
+    this.feedbackBanner = this.interactionEngine.showFeedback(
+      'safety',
+      'Creative Canvas cleared',
+      performance.now(),
+    );
+    this.emitNow();
+  }
+
+  // PlayCam application-level Media Controls
+  public mediaTogglePlay(): void {
+    const playing = this.mediaPlayer.togglePlay();
+    this.feedbackBanner = this.interactionEngine.showFeedback(
+      'click',
+      playing ? 'Playing PlayCam soundscape' : 'Paused PlayCam soundscape',
+      performance.now(),
+    );
+    this.emitNow();
+  }
+
+  public mediaPrev(): void {
+    this.mediaPlayer.previous();
+    this.emitNow();
+  }
+
+  public mediaNext(): void {
+    this.mediaPlayer.next();
+    this.emitNow();
+  }
+
+  public mediaSelectTrack(index: number): void {
+    this.mediaPlayer.selectTrack(index);
+    if (!this.mediaPlayer.getState().isPlaying) {
+      this.mediaPlayer.play();
+    }
+    this.emitNow();
+  }
+
+  public mediaSetVolume(volume: number): void {
+    this.mediaPlayer.setVolume(volume);
+    this.emitNow();
+  }
+
+  public mediaSeek(seconds: number): void {
+    this.mediaPlayer.seek(seconds);
     this.emitNow();
   }
 
@@ -532,6 +829,7 @@ export class AirSpaceController {
     }
     if (!effectId) {
       this.activeEffectId = null;
+      this.activeEffectParams = {};
       this.clearEffectCanvas();
       this.feedbackBanner = this.interactionEngine.showFeedback(
         'effect',
@@ -549,6 +847,7 @@ export class AirSpaceController {
     if (activated) {
       this.activeEffectId = activated.id;
       this.applyEffectIntensityToModule(activated.id, this.effectIntensity);
+      this.activeEffectParams = this.readEffectParams(activated.id);
       this.feedbackBanner = this.interactionEngine.showFeedback(
         'effect',
         `Activated ${activated.name}`,
@@ -558,11 +857,41 @@ export class AirSpaceController {
     this.emitNow();
   }
 
+  public setEffectParameter(
+    effectId: string,
+    key: string,
+    value: number | boolean | string,
+  ): void {
+    this.effectManager.setParameter(effectId, key, value);
+    if (effectId === this.activeEffectId) {
+      this.activeEffectParams = this.readEffectParams(effectId);
+    }
+    this.emitNow();
+  }
+
+  public resetActiveEffect(): void {
+    if (!this.activeEffectId) return;
+    const mod = this.effectManager.registry.get(this.activeEffectId);
+    if (!mod) return;
+    for (const p of mod.parameters) {
+      this.effectManager.setParameter(mod.id, p.key, p.defaultValue);
+    }
+    this.effectIntensity = 1.0;
+    this.activeEffectParams = this.readEffectParams(mod.id);
+    this.feedbackBanner = this.interactionEngine.showFeedback(
+      'effect',
+      `Reset ${mod.name}`,
+      performance.now(),
+    );
+    this.emitNow();
+  }
+
   public setEffectIntensity(intensity: number): void {
     const clamped = Math.max(0.2, Math.min(2.0, Number(intensity.toFixed(2))));
     this.effectIntensity = clamped;
     if (this.activeEffectId) {
       this.applyEffectIntensityToModule(this.activeEffectId, clamped);
+      this.activeEffectParams = this.readEffectParams(this.activeEffectId);
     }
     this.emitNow();
   }
@@ -662,6 +991,7 @@ export class AirSpaceController {
     this.gestureRecognizer.reset();
     this.lumaMonitor.reset();
     this.effectManager.dispose();
+    this.mediaPlayer.dispose();
     this.clearEffectCanvas();
     this.cameraManager.dispose();
     this.handTracker.dispose();
@@ -857,6 +1187,12 @@ export class AirSpaceController {
   }
 
   private tickFrame(nowMs: number): void {
+    const dtSec = this.lastTickPerfMs > 0 ? Math.min(0.15, (nowMs - this.lastTickPerfMs) / 1000) : 0;
+    this.lastTickPerfMs = nowMs;
+    if (dtSec > 0) {
+      this.mediaPlayer.tick(dtSec);
+    }
+
     const video = this.cameraManager.getVideoElement();
     const prefs = this.settings.getPreferences();
 
@@ -1110,12 +1446,17 @@ export class AirSpaceController {
       calibration: cal,
       panels: this.windowManager.getPanels(),
       preferences: prefs,
+      activeSection: this.activeSection,
+      sectionHistory: this.sectionHistory,
       activeDeckTab: this.activeDeckTab,
       tabHistory: this.tabHistory,
       navMenuOpen: this.navMenuOpen,
       pendingConfirmation: this.pendingConfirmation,
       activeEffectId: this.activeEffectId,
+      activeEffectParams: this.activeEffectParams,
       effectIntensity: this.effectIntensity,
+      canvasState: this.canvasState,
+      mediaState: this.mediaPlayer.getState(),
       interactionMode: this.interactionMode,
       activePriority: this.activePriority,
       hoveredTargetId: this.hoveredTargetId,
@@ -1146,8 +1487,12 @@ export class AirSpaceController {
         this.cycleDeckTab(cmd.direction);
         break;
       }
+      case 'cycle_section': {
+        this.cycleSection(cmd.direction);
+        break;
+      }
       case 'navigate_back': {
-        this.navigateBackTab();
+        this.navigateBackSection();
         break;
       }
       case 'adjust_range': {
@@ -1157,6 +1502,41 @@ export class AirSpaceController {
       }
       case 'adjust_effect_intensity': {
         this.setEffectIntensity(this.effectIntensity + cmd.delta);
+        break;
+      }
+      case 'scale_active_or_panel': {
+        if (this.activeSection === 'canvas' && this.canvasState.selectedObjectId) {
+          const obj = this.canvasState.objects.find(
+            (o) => o.id === this.canvasState.selectedObjectId,
+          );
+          if (obj) {
+            this.updateCanvasObject(obj.id, {
+              scale: obj.scale + cmd.spreadDelta * 2.2,
+            });
+          }
+        } else {
+          this.windowManager.scaleFocusedPanel(
+            cmd.spreadDelta * 900,
+            cmd.spreadDelta * 620,
+          );
+        }
+        break;
+      }
+      case 'rotate_active_or_effect': {
+        if (this.activeSection === 'canvas' && this.canvasState.selectedObjectId) {
+          const obj = this.canvasState.objects.find(
+            (o) => o.id === this.canvasState.selectedObjectId,
+          );
+          if (obj) {
+            const rad = (cmd.rotationDeltaDeg * Math.PI) / 180;
+            this.updateCanvasObject(obj.id, {
+              rotation: [obj.rotation[0], obj.rotation[1] + rad, obj.rotation[2]],
+            });
+          }
+        } else {
+          const delta = cmd.rotationDeltaDeg >= 0 ? 0.08 : -0.08;
+          this.setEffectIntensity(this.effectIntensity + delta);
+        }
         break;
       }
       case 'confirm_target': {
@@ -1173,6 +1553,18 @@ export class AirSpaceController {
         break;
       }
     }
+  }
+
+  private readEffectParams(effectId: string): Record<string, number | boolean | string> {
+    const mod = this.effectManager.registry.get(effectId);
+    const out: Record<string, number | boolean | string> = {};
+    if (!mod) return out;
+    const settings = this.effectManager.getSettings(effectId);
+    for (const p of mod.parameters) {
+      const val = settings?.[p.key];
+      out[p.key] = val !== undefined ? val : p.defaultValue;
+    }
+    return out;
   }
 
   private applyEffectIntensityToModule(effectId: string, intensity: number): void {

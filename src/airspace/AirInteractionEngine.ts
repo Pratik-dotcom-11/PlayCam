@@ -31,9 +31,12 @@ export type CoordinatorCommand =
   | { readonly type: 'toggle_controls' }
   | { readonly type: 'toggle_nav_menu' }
   | { readonly type: 'cycle_tab'; readonly direction: 1 | -1 }
+  | { readonly type: 'cycle_section'; readonly direction: 1 | -1 }
   | { readonly type: 'navigate_back' }
   | { readonly type: 'adjust_range'; readonly delta: number }
   | { readonly type: 'adjust_effect_intensity'; readonly delta: number }
+  | { readonly type: 'scale_active_or_panel'; readonly spreadDelta: number }
+  | { readonly type: 'rotate_active_or_effect'; readonly rotationDeltaDeg: number }
   | { readonly type: 'confirm_target'; readonly targetId: string | null }
   | { readonly type: 'request_confirmation'; readonly confirmation: AirPendingConfirmation }
   | { readonly type: 'emergency_pause' };
@@ -405,7 +408,7 @@ export class AirInteractionEngine {
         panels.find((p) => p.focused) ??
         panels[0];
 
-      if (targetPanel) {
+      if (targetPanel && !targetPanel.locked) {
         windowManager.focusPanel(targetPanel.id);
         this.draggingPanelId = targetPanel.id;
         this.dragMethod = 'gesture';
@@ -437,6 +440,8 @@ export class AirInteractionEngine {
           interactionCount: this.interactionCount,
           commands,
         };
+      } else if (targetPanel?.locked) {
+        this.showFeedback('safety', `${targetPanel.title} is locked`, nowMs);
       }
     }
 
@@ -486,51 +491,100 @@ export class AirInteractionEngine {
       gesture.activationTimeMs !== this.lastHandledActivationMs;
 
     // ─────────────────────────────────────────────────────────────────────────
-    // PRIORITY 4: Two-Hand Manipulation
+    // PRIORITY 4: Two-Hand Manipulation (Expand / Shrink / Rotate / Switch Section)
     // ─────────────────────────────────────────────────────────────────────────
-    if (gesture.isTwoHand && isFreshActivatedEdge) {
-      this.lastHandledActivationMs = gesture.activationTimeMs!;
-      if (mappedAction === 'adjust_cursor_range_up') {
-        commands.push({ type: 'adjust_range', delta: 0.08 });
-        this.showFeedback('nav', 'Expanded reach range', nowMs);
-      } else if (mappedAction === 'adjust_cursor_range_down') {
-        commands.push({ type: 'adjust_range', delta: -0.08 });
-        this.showFeedback('nav', 'Tightened reach range', nowMs);
-      } else if (mappedAction === 'switch_panel_tab') {
-        commands.push({ type: 'cycle_tab', direction: 1 });
-        this.showFeedback('nav', 'Switched section', nowMs);
-      } else if (gesture.gestureName === 'two_hand_rotate') {
-        const delta = gesture.movement.twoHandRotationDeltaDeg >= 0 ? 0.1 : -0.1;
-        commands.push({ type: 'adjust_effect_intensity', delta });
-        this.showFeedback('effect', 'Adjusted effect intensity', nowMs);
-      } else if (mappedAction === 'pause_toggle') {
-        commands.push({ type: 'emergency_pause' });
+    const sensitivity = preferences.gestureSensitivity ?? 1;
+    const isTwoHandHeld =
+      gesture.isTwoHand && (gesture.state === 'ACTIVATED' || gesture.state === 'HOLDING');
+
+    if (isTwoHandHeld) {
+      const spreadDelta = gesture.movement.twoHandSpreadDelta * sensitivity;
+      const rotDelta = gesture.movement.twoHandRotationDeltaDeg * sensitivity;
+
+      if (isFreshActivatedEdge) {
+        this.lastHandledActivationMs = gesture.activationTimeMs!;
+        if (
+          gesture.gestureName === 'two_hand_spread' ||
+          gesture.gestureName === 'two_hand_pinch_zoom'
+        ) {
+          const fallbackSpread =
+            Math.abs(spreadDelta) > 0.002
+              ? spreadDelta
+              : gesture.gestureName === 'two_hand_spread'
+                ? 0.05 * sensitivity
+                : -0.05 * sensitivity;
+          commands.push({ type: 'scale_active_or_panel', spreadDelta: fallbackSpread });
+          this.showFeedback(
+            'nav',
+            fallbackSpread >= 0 ? 'Expanding active view' : 'Shrinking active view',
+            nowMs,
+          );
+        } else if (mappedAction === 'adjust_cursor_range_up') {
+          commands.push({ type: 'adjust_range', delta: 0.08 * sensitivity });
+          this.showFeedback('nav', 'Expanded reach range', nowMs);
+        } else if (mappedAction === 'adjust_cursor_range_down') {
+          commands.push({ type: 'adjust_range', delta: -0.08 * sensitivity });
+          this.showFeedback('nav', 'Tightened reach range', nowMs);
+        } else if (mappedAction === 'switch_panel_tab') {
+          commands.push({ type: 'cycle_section', direction: 1 });
+          this.showFeedback('nav', 'Switched section', nowMs);
+        } else if (gesture.gestureName === 'two_hand_rotate') {
+          const rotationDeg = Math.abs(rotDelta) > 0.5 ? rotDelta : 12 * sensitivity;
+          commands.push({ type: 'rotate_active_or_effect', rotationDeltaDeg: rotationDeg });
+          this.showFeedback('effect', 'Rotated active target', nowMs);
+        } else if (mappedAction === 'pause_toggle') {
+          commands.push({ type: 'emergency_pause' });
+        }
+        this.interactionCount += 1;
+        this.recordEvent(
+          'gesture_action',
+          null,
+          gesture.label,
+          cursor.screenPoint,
+          'gesture',
+          nowMs,
+        );
+        return this.buildQuietResult(
+          'navigating',
+          INTERACTION_PRIORITY.TWO_HAND_MANIPULATION,
+          0,
+          false,
+          commands,
+        );
       }
-      this.interactionCount += 1;
-      this.recordEvent(
-        'gesture_action',
-        null,
-        gesture.label,
-        cursor.screenPoint,
-        'gesture',
-        nowMs,
-      );
-      return {
-        interactionMode: 'navigating',
-        activePriority: INTERACTION_PRIORITY.TWO_HAND_MANIPULATION,
-        hoveredTargetId: this.hoveredId,
-        hoveredTargetLabel: this.hoveredLabel,
-        selectedTargetId: this.selectedTargetId,
-        draggingPanelId: null,
-        activeSliderId: null,
-        scrollState: IDLE_SCROLL,
-        dwellProgress: 0,
-        dwellConfirmed: false,
-        feedbackBanner: this.feedbackBanner,
-        recentInteractions: this.recentInteractions,
-        interactionCount: this.interactionCount,
-        commands,
-      };
+
+      // Continuous live two-hand resizing & rotation driven by real tracking deltas
+      if (
+        (gesture.gestureName === 'two_hand_spread' ||
+          gesture.gestureName === 'two_hand_pinch_zoom') &&
+        Math.abs(spreadDelta) > 0.004
+      ) {
+        commands.push({ type: 'scale_active_or_panel', spreadDelta });
+        this.showFeedback(
+          'nav',
+          spreadDelta >= 0 ? 'Expanding panel / object' : 'Shrinking panel / object',
+          nowMs,
+        );
+        return this.buildQuietResult(
+          'navigating',
+          INTERACTION_PRIORITY.TWO_HAND_MANIPULATION,
+          0,
+          false,
+          commands,
+        );
+      }
+
+      if (gesture.gestureName === 'two_hand_rotate' && Math.abs(rotDelta) > 1.2) {
+        commands.push({ type: 'rotate_active_or_effect', rotationDeltaDeg: rotDelta });
+        this.showFeedback('effect', 'Rotating active target', nowMs);
+        return this.buildQuietResult(
+          'navigating',
+          INTERACTION_PRIORITY.TWO_HAND_MANIPULATION,
+          0,
+          false,
+          commands,
+        );
+      }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -671,17 +725,17 @@ export class AirInteractionEngine {
       if (Math.abs(yaw) > 22) {
         this.lastHeadNavMs = nowMs;
         const dir: 1 | -1 = yaw > 0 ? 1 : -1;
-        commands.push({ type: 'cycle_tab', direction: dir });
+        commands.push({ type: 'cycle_section', direction: dir });
         this.interactionCount += 1;
         this.recordEvent(
           'navigation',
           null,
-          dir > 0 ? 'Head Right → Next Tab' : 'Head Left → Prev Tab',
+          dir > 0 ? 'Head Right → Next Section' : 'Head Left → Prev Section',
           cursor.screenPoint,
           'head',
           nowMs,
         );
-        this.showFeedback('nav', dir > 0 ? 'Head Turn → Next Tab' : 'Head Turn → Prev Tab', nowMs);
+        this.showFeedback('nav', dir > 0 ? 'Head Turn → Next Section' : 'Head Turn → Prev Section', nowMs);
         return this.buildQuietResult('navigating', INTERACTION_PRIORITY.NAVIGATION, 0, false, commands);
       }
       if (pitch > 20) {
@@ -761,10 +815,14 @@ export class AirInteractionEngine {
     this.selectedTargetId = target.id;
     this.dwellTriggeredForHover = true;
 
-    // 1. Panel Drag Handle -> Start dragging panel
+    // 1. Panel Drag Handle -> Start dragging panel (unless locked)
     if (target.type === 'panel_handle' && target.panelId) {
       const panel = windowManager.getPanels().find((p) => p.id === target.panelId);
       if (panel) {
+        if (panel.locked) {
+          this.showFeedback('safety', `${panel.title} is locked`, nowMs);
+          return { mode: 'locked' };
+        }
         windowManager.focusPanel(panel.id);
         this.draggingPanelId = panel.id;
         this.dragMethod = 'pinch';

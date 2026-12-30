@@ -204,6 +204,7 @@ export const DEFAULT_AIRSPACE_PREFERENCES: AirSpaceUserPreferences = {
   interactionLocked: false,
   enableHeadNavigation: false,
   scrollSensitivity: 1.0,
+  gestureSensitivity: 1.0,
   pointerMode: 'auto',
   preferredHand: 'auto',
   mirrored: true,
@@ -279,6 +280,10 @@ export class AirSpaceSettings {
         typeof patch.scrollSensitivity === 'number'
           ? Math.max(0.4, Math.min(2.2, patch.scrollSensitivity))
           : this.preferences.scrollSensitivity,
+      gestureSensitivity:
+        typeof patch.gestureSensitivity === 'number'
+          ? Math.max(0.6, Math.min(1.8, patch.gestureSensitivity))
+          : this.preferences.gestureSensitivity,
       confidenceThreshold:
         typeof patch.confidenceThreshold === 'number'
           ? Math.max(0.25, Math.min(0.85, patch.confidenceThreshold))

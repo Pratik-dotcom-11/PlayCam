@@ -1,11 +1,14 @@
 import {
   Activity,
-  AlertTriangle,
   ArrowLeft,
+  Box,
   CameraOff,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   Crosshair,
   Eye,
+  EyeOff,
   FlipHorizontal2,
   GripHorizontal,
   Hand,
@@ -14,22 +17,29 @@ import {
   Menu,
   Minus,
   MousePointer2,
+  Music2,
   Pause,
   Play,
+  Plus,
   RotateCcw,
+  Settings2,
   ShieldAlert,
   SlidersHorizontal,
   Sparkles,
   Sun,
+  Trash2,
   Undo2,
   Unlock,
+  Volume2,
   X,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   GESTURE_ACTION_LABELS,
   GESTURE_LABELS,
+  type AirCanvasObject,
+  type AirCanvasObjectKind,
   type AirDeckTab,
   type AirGestureActionId,
   type AirGestureName,
@@ -39,9 +49,11 @@ import {
   type AirSpaceSnapshot,
   type AirSpaceUserPreferences,
   type AirWorkspacePanel,
+  type AirWorkspaceSection,
 } from '../../../airspace';
 import { ROUTES } from '../../../core/config/app';
 import { ALL_EFFECT_MODULES } from '../../../effects';
+import { AirCreativeCanvas3D } from './AirCreativeCanvas3D';
 import {
   useRegisterAirScrollContainer,
   useRegisterAirTarget,
@@ -59,12 +71,36 @@ interface AirSpaceWorkspaceProps {
   readonly onSwitchDevice: (deviceId: string) => void;
   readonly onChangeResolution: (width: number, height: number) => void;
   readonly onUpdatePreferences: (patch: Partial<AirSpaceUserPreferences>) => void;
+  readonly onSetActiveSection: (section: AirWorkspaceSection) => void;
+  readonly onNavigateBackSection: () => void;
   readonly onSetDeckTab: (tab: AirDeckTab) => void;
   readonly onNavigateBackTab: () => void;
   readonly onSetNavMenuOpen: (open: boolean) => void;
   readonly onToggleNavMenu: () => void;
   readonly onSetActiveEffect: (effectId: string | null) => void;
+  readonly onSetEffectParameter: (
+    effectId: string,
+    key: string,
+    value: number | boolean | string,
+  ) => void;
+  readonly onResetActiveEffect: () => void;
   readonly onSetEffectIntensity: (intensity: number) => void;
+  readonly onAddCanvasObject: (kind: AirCanvasObjectKind) => void;
+  readonly onSelectCanvasObject: (id: string | null) => void;
+  readonly onUpdateCanvasObject: (
+    id: string,
+    patch: Partial<Pick<AirCanvasObject, 'color' | 'position' | 'rotation' | 'scale'>>,
+  ) => void;
+  readonly onDeleteCanvasObject: (id: string) => void;
+  readonly onToggleCanvasParticles: () => void;
+  readonly onEmitCanvasTrailBurst: () => void;
+  readonly onClearCanvasObjects: () => void;
+  readonly onMediaTogglePlay: () => void;
+  readonly onMediaPrev: () => void;
+  readonly onMediaNext: () => void;
+  readonly onMediaSelectTrack: (index: number) => void;
+  readonly onMediaSetVolume: (volume: number) => void;
+  readonly onMediaSeek: (seconds: number) => void;
   readonly onAcceptConfirmation: () => void;
   readonly onCancelConfirmation: () => void;
   readonly onUpdateGestureMapping: (
@@ -73,17 +109,48 @@ interface AirSpaceWorkspaceProps {
   ) => { readonly ok: boolean; readonly reason?: string };
   readonly onResetGestureMappings: () => void;
   readonly onFocusPanel: (panelId: string) => void;
+  readonly onSelectPanel: (panelId: string) => void;
+  readonly onResizePanel: (panelId: string, width: number, height: number) => void;
+  readonly onSetPanelVisible: (panelId: string, visible: boolean) => void;
+  readonly onToggleLockPanel: (panelId: string) => void;
+  readonly onRestoreAllPanels: () => void;
   readonly onToggleMinimizePanel: (panelId: string) => void;
   readonly onResetLayout: () => void;
 }
 
-const DECK_TABS: readonly { readonly id: AirDeckTab; readonly label: string }[] = [
-  { id: 'targets', label: 'Targets' },
-  { id: 'effects', label: 'Effects' },
-  { id: 'cursor', label: 'Cursor' },
-  { id: 'gestures', label: 'Gestures' },
-  { id: 'settings', label: 'Settings' },
+const SECTIONS: readonly {
+  readonly id: AirWorkspaceSection;
+  readonly label: string;
+  readonly shortLabel: string;
+}[] = [
+  { id: 'command', label: 'Command Center', shortLabel: 'Command' },
+  { id: 'canvas', label: 'Creative Canvas', shortLabel: 'Canvas' },
+  { id: 'media', label: 'Media Control', shortLabel: 'Media' },
+  { id: 'effects', label: 'PlayCam Effects', shortLabel: 'Effects' },
+  { id: 'settings', label: 'AirSpace Settings', shortLabel: 'Settings' },
 ];
+
+const CANVAS_OBJECT_KINDS: readonly {
+  readonly kind: AirCanvasObjectKind;
+  readonly label: string;
+}[] = [
+  { kind: 'orbital', label: 'Orbital' },
+  { kind: 'monolith', label: 'Monolith' },
+  { kind: 'prism', label: 'Prism' },
+  { kind: 'beacon', label: 'Beacon' },
+  { kind: 'helix', label: 'Helix' },
+];
+
+const CANVAS_SWATCHES = [
+  { hex: '#D8794D', label: 'Terracotta' },
+  { hex: '#C6D47B', label: 'Chartreuse' },
+  { hex: '#F1EDE4', label: 'Ivory' },
+  { hex: '#8B927E', label: 'Sage' },
+  { hex: '#D8A256', label: 'Amber' },
+  { hex: '#24231F', label: 'Graphite' },
+] as const;
+
+const EFFECT_CATEGORIES = ['all', 'tracking', 'visual', 'face', 'gesture', 'creative'] as const;
 
 const CUSTOMIZABLE_GESTURES: readonly Exclude<AirGestureName, 'none'>[] = [
   'pinch',
@@ -118,6 +185,13 @@ const RESOLUTION_PRESETS = [
   { label: '1920×1080', width: 1920, height: 1080 },
 ] as const;
 
+function formatClock(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${String(r).padStart(2, '0')}`;
+}
+
 function getLifecycleLabel(lifecycle: AirSpaceSnapshot['lifecycle']): {
   label: string;
   colorClass: string;
@@ -137,6 +211,21 @@ function getLifecycleLabel(lifecycle: AirSpaceSnapshot['lifecycle']): {
         label: lifecycle.toUpperCase(),
         colorClass: 'border-[rgba(241,237,228,0.16)] bg-[#24231F] text-[#A8A398]',
       };
+  }
+}
+
+function SectionIcon({ section }: { readonly section: AirWorkspaceSection }) {
+  switch (section) {
+    case 'command':
+      return <Compass className="w-3.5 h-3.5" aria-hidden="true" />;
+    case 'canvas':
+      return <Box className="w-3.5 h-3.5" aria-hidden="true" />;
+    case 'media':
+      return <Music2 className="w-3.5 h-3.5" aria-hidden="true" />;
+    case 'effects':
+      return <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />;
+    case 'settings':
+      return <Settings2 className="w-3.5 h-3.5" aria-hidden="true" />;
   }
 }
 
@@ -162,7 +251,14 @@ function AirButton({
   readonly registry: AirInteractionRegistry;
   readonly id: string;
   readonly label: string;
-  readonly type?: 'button' | 'tab' | 'menu_item' | 'toggle' | 'link' | 'effect_card' | 'destructive_button';
+  readonly type?:
+    | 'button'
+    | 'tab'
+    | 'menu_item'
+    | 'toggle'
+    | 'link'
+    | 'effect_card'
+    | 'destructive_button';
   readonly panelId?: string | null;
   readonly panelZIndex?: number;
   readonly scrollContainerId?: string | null;
@@ -260,21 +356,26 @@ function AirSliderControl({
   return (
     <div className="space-y-1">
       <div className="flex justify-between font-mono text-[10px] text-[#A8A398]">
-        <span>{label}</span>
+        <span className="truncate pr-2">{label}</span>
         <span className={active ? 'text-[#C6D47B]' : 'text-[#F1EDE4]'}>
-          {value.toFixed(step < 0.1 ? 2 : 1)}
+          {value.toFixed(step < 0.1 ? 2 : step < 1 ? 1 : 0)}
           {unit}
-          {active ? ' · ADJUSTING' : ''}
+          {active ? ' · ADJ' : ''}
         </span>
       </div>
       <div
         ref={trackRef}
-        className={`relative h-6 flex items-center cursor-pointer ${
+        className={`relative h-5 flex items-center cursor-pointer ${
           hovered || active ? 'ring-1 ring-[#C6D47B]' : ''
         }`}
       >
         <div className="w-full h-1.5 bg-[#171715] border border-[rgba(241,237,228,0.12)] overflow-hidden">
-          <div className={`h-full ${active ? 'bg-[#C6D47B]' : accentClass}`} style={{ width: `${pct}%` }} />
+          <div
+            className={`h-full transition-[width] duration-75 ${
+              active ? 'bg-[#C6D47B]' : accentClass
+            }`}
+            style={{ width: `${pct}%` }}
+          />
         </div>
         <input
           type="range"
@@ -298,6 +399,11 @@ function PanelFrame({
   hoveredTargetId,
   onFocus,
   onMinimize,
+  onToggleLock,
+  onHide,
+  onResize,
+  titleOverride,
+  subtitleOverride,
   children,
 }: {
   readonly registry: AirInteractionRegistry;
@@ -306,11 +412,20 @@ function PanelFrame({
   readonly hoveredTargetId: string | null;
   readonly onFocus: () => void;
   readonly onMinimize: () => void;
+  readonly onToggleLock: () => void;
+  readonly onHide: () => void;
+  readonly onResize: (width: number, height: number) => void;
+  readonly titleOverride?: string;
+  readonly subtitleOverride?: string;
   readonly children: (scrollContainerId: string) => ReactNode;
 }) {
-  const accentBorder = panel.focused
-    ? 'border-[#D8794D]/65'
-    : 'border-[rgba(241,237,228,0.13)]';
+  const resizeStartRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  const displayTitle = titleOverride ?? panel.title;
+  const accentBorder = panel.locked
+    ? 'border-[#D8A256]/55'
+    : panel.focused || panel.selected
+      ? 'border-[#D8794D]/65'
+      : 'border-[rgba(241,237,228,0.13)]';
 
   const scrollId = `scroll-${panel.id}`;
   const scrollRef = useRegisterAirScrollContainer(registry, scrollId);
@@ -318,24 +433,77 @@ function PanelFrame({
   const dragHandleRef = useRegisterAirTarget<HTMLButtonElement>({
     registry,
     id: `drag-${panel.id}`,
-    label: `Move ${panel.title}`,
+    label: `Move ${displayTitle}`,
     type: 'panel_handle',
     priority: 2,
     panelId: panel.id,
     panelZIndex: panel.zIndex,
+    enabled: !panel.locked,
     onActivate: onFocus,
+  });
+
+  const lockRef = useRegisterAirTarget<HTMLButtonElement>({
+    registry,
+    id: `lock-${panel.id}`,
+    label: panel.locked ? `Unlock ${displayTitle}` : `Lock ${displayTitle}`,
+    type: 'toggle',
+    priority: 3,
+    panelId: panel.id,
+    panelZIndex: panel.zIndex,
+    onActivate: onToggleLock,
   });
 
   const minRef = useRegisterAirTarget<HTMLButtonElement>({
     registry,
     id: `min-${panel.id}`,
-    label: `Minimize ${panel.title}`,
+    label: `Minimize ${displayTitle}`,
     type: 'button',
     priority: 3,
     panelId: panel.id,
     panelZIndex: panel.zIndex,
     onActivate: onMinimize,
   });
+
+  const closeRef = useRegisterAirTarget<HTMLButtonElement>({
+    registry,
+    id: `hide-${panel.id}`,
+    label: `Hide ${displayTitle}`,
+    type: 'button',
+    priority: 3,
+    panelId: panel.id,
+    panelZIndex: panel.zIndex,
+    onActivate: onHide,
+  });
+
+  const startPointerResize = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (panel.locked) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    resizeStartRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      w: panel.bounds.width,
+      h: panel.bounds.height,
+    };
+  };
+
+  const movePointerResize = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const start = resizeStartRef.current;
+    if (!start || panel.locked) return;
+    onResize(start.w + (e.clientX - start.x), start.h + (e.clientY - start.y));
+  };
+
+  const endPointerResize = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!resizeStartRef.current) return;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    resizeStartRef.current = null;
+  };
+
+  if (!panel.visible) return null;
 
   return (
     <section
@@ -345,50 +513,109 @@ function PanelFrame({
         left: `${panel.bounds.x}px`,
         top: `${panel.bounds.y}px`,
         width: `${panel.bounds.width}px`,
+        maxHeight: panel.minimized ? undefined : `${panel.bounds.height}px`,
         zIndex: panel.zIndex,
       }}
-      aria-label={panel.title}
-      className={`absolute bg-[#24231F]/92 border ${accentBorder} shadow-[0_18px_48px_rgba(0,0,0,0.58)] flex flex-col transition-colors ${
+      aria-label={displayTitle}
+      className={`max-md:!static max-md:!w-full max-md:!max-h-none md:absolute bg-[#201F1B]/95 border ${accentBorder} shadow-[0_22px_56px_rgba(0,0,0,0.62)] flex flex-col transition-colors ${
         isDragging ? 'ring-1 ring-[#C6D47B]' : ''
       }`}
     >
       {/* Draggable Titlebar */}
-      <div className="h-9 px-3 border-b border-[rgba(241,237,228,0.09)] bg-[#1B1A17] flex items-center justify-between gap-2">
+      <div className="h-9 px-3 border-b border-[rgba(241,237,228,0.09)] bg-[#171715]/95 flex items-center justify-between gap-1.5 shrink-0">
         <button
           ref={dragHandleRef}
           type="button"
           onClick={onFocus}
-          title="Pinch & hold (or Closed Fist) to drag panel"
-          className={`flex-1 min-w-0 flex items-center gap-2 text-left cursor-grab active:cursor-grabbing ${
-            hoveredTargetId === `drag-${panel.id}` ? 'text-[#C6D47B]' : ''
-          }`}
+          title={
+            panel.locked
+              ? 'Panel locked — unlock to move or resize'
+              : 'Pinch & hold (or drag) to move panel'
+          }
+          className={`flex-1 min-w-0 flex items-center gap-2 text-left ${
+            panel.locked ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
+          } ${hoveredTargetId === `drag-${panel.id}` ? 'text-[#C6D47B]' : ''}`}
         >
-          <GripHorizontal className="w-3.5 h-3.5 text-[#8B927E] shrink-0" aria-hidden="true" />
+          <GripHorizontal
+            className={`w-3.5 h-3.5 shrink-0 ${panel.locked ? 'text-[#D8A256]' : 'text-[#8B927E]'}`}
+            aria-hidden="true"
+          />
           <span className="font-display text-[12px] font-medium text-[#F1EDE4] truncate">
-            {panel.title}
+            {displayTitle}
           </span>
+          {subtitleOverride ? (
+            <span className="hidden sm:inline font-mono text-[9.5px] text-[#787469] truncate">
+              · {subtitleOverride}
+            </span>
+          ) : null}
         </button>
 
-        <button
-          ref={minRef}
-          type="button"
-          onClick={onMinimize}
-          aria-label={`Toggle ${panel.title}`}
-          className={`w-6 h-6 inline-flex items-center justify-center text-[#8B927E] hover:text-[#F1EDE4] hover:bg-[#2C2A25] transition-colors cursor-pointer shrink-0 ${
-            hoveredTargetId === `min-${panel.id}` ? 'ring-1 ring-[#C6D47B]' : ''
-          }`}
-        >
-          <Minus className="w-3.5 h-3.5" />
-        </button>
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            ref={lockRef}
+            type="button"
+            onClick={onToggleLock}
+            aria-label={panel.locked ? `Unlock ${displayTitle}` : `Lock ${displayTitle}`}
+            title={panel.locked ? 'Unlock panel' : 'Lock panel position & size'}
+            className={`w-6 h-6 inline-flex items-center justify-center transition-colors cursor-pointer ${
+              panel.locked
+                ? 'text-[#D8A256] bg-[#D8A256]/12'
+                : 'text-[#8B927E] hover:text-[#F1EDE4] hover:bg-[#2C2A25]'
+            } ${hoveredTargetId === `lock-${panel.id}` ? 'ring-1 ring-[#C6D47B]' : ''}`}
+          >
+            {panel.locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+          </button>
+          <button
+            ref={minRef}
+            type="button"
+            onClick={onMinimize}
+            aria-label={`Minimize ${displayTitle}`}
+            title={panel.minimized ? 'Expand panel' : 'Minimize panel'}
+            className={`w-6 h-6 inline-flex items-center justify-center text-[#8B927E] hover:text-[#F1EDE4] hover:bg-[#2C2A25] transition-colors cursor-pointer ${
+              hoveredTargetId === `min-${panel.id}` ? 'ring-1 ring-[#C6D47B]' : ''
+            }`}
+          >
+            <Minus className="w-3.5 h-3.5" />
+          </button>
+          <button
+            ref={closeRef}
+            type="button"
+            onClick={onHide}
+            aria-label={`Hide ${displayTitle}`}
+            title="Hide panel (restore from header)"
+            className={`w-6 h-6 inline-flex items-center justify-center text-[#8B927E] hover:text-[#D4624C] hover:bg-[#2C2A25] transition-colors cursor-pointer ${
+              hoveredTargetId === `hide-${panel.id}` ? 'ring-1 ring-[#C6D47B]' : ''
+            }`}
+          >
+            <X className="w-3 h-3" />
+          </button>
+        </div>
       </div>
 
       {!panel.minimized ? (
-        <div
-          ref={scrollRef}
-          data-air-scroll-id={scrollId}
-          className="p-3.5 text-[12px] text-[#D9D3C7] space-y-2.5 max-h-[395px] overflow-y-auto"
-        >
-          {children(scrollId)}
+        <div className="relative flex-1 min-h-0 flex flex-col">
+          <div
+            ref={scrollRef}
+            data-air-scroll-id={scrollId}
+            className="flex-1 min-h-0 p-3.5 text-[12px] text-[#D9D3C7] space-y-2.5 overflow-y-auto"
+          >
+            {children(scrollId)}
+          </div>
+
+          {!panel.locked ? (
+            <button
+              type="button"
+              aria-label={`Resize ${displayTitle}`}
+              title="Drag to resize panel (or use two hands apart/together)"
+              onPointerDown={startPointerResize}
+              onPointerMove={movePointerResize}
+              onPointerUp={endPointerResize}
+              onPointerCancel={endPointerResize}
+              className="hidden md:flex absolute bottom-0 right-0 w-4 h-4 items-end justify-end p-0.5 text-[#8B927E]/65 hover:text-[#C6D47B] cursor-nwse-resize"
+            >
+              <span className="block w-2 h-2 border-r border-b border-current" />
+            </button>
+          ) : null}
         </div>
       ) : null}
     </section>
@@ -436,11 +663,27 @@ function HandTelemetryCard({ hand }: { readonly hand: AirHandLandmarkFrame }) {
   );
 }
 
+function StatusRow({
+  label,
+  value,
+  active,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly active: boolean;
+}) {
+  return (
+    <div className="flex items-center justify-between py-1 border-b border-[rgba(241,237,228,0.06)] last:border-b-0 font-mono text-[10.5px] tabular-nums">
+      <span className="text-[#8B927E]">{label}</span>
+      <span className={active ? 'text-[#C6D47B]' : 'text-[#A8A398]'}>{value}</span>
+    </div>
+  );
+}
+
 export function AirSpaceWorkspace({
   controller,
   snapshot,
   onStopCamera,
-  onPause,
   onEmergencyPause,
   onResume,
   onRecalibrate,
@@ -448,27 +691,46 @@ export function AirSpaceWorkspace({
   onSwitchDevice,
   onChangeResolution,
   onUpdatePreferences,
-  onSetDeckTab,
-  onNavigateBackTab,
+  onSetActiveSection,
+  onNavigateBackSection,
   onSetNavMenuOpen,
   onToggleNavMenu,
   onSetActiveEffect,
+  onSetEffectParameter,
+  onResetActiveEffect,
   onSetEffectIntensity,
+  onAddCanvasObject,
+  onSelectCanvasObject,
+  onUpdateCanvasObject,
+  onDeleteCanvasObject,
+  onToggleCanvasParticles,
+  onEmitCanvasTrailBurst,
+  onClearCanvasObjects,
+  onMediaTogglePlay,
+  onMediaPrev,
+  onMediaNext,
+  onMediaSelectTrack,
+  onMediaSetVolume,
+  onMediaSeek,
   onAcceptConfirmation,
   onCancelConfirmation,
   onUpdateGestureMapping,
   onResetGestureMappings,
   onFocusPanel,
+  onResizePanel,
+  onSetPanelVisible,
+  onToggleLockPanel,
+  onRestoreAllPanels,
   onToggleMinimizePanel,
   onResetLayout,
 }: AirSpaceWorkspaceProps) {
   const navigate = useNavigate();
   const registry = controller.interactionRegistry;
 
-  const [pulseCount, setPulseCount] = useState(0);
-  const [doublePulseCount, setDoublePulseCount] = useState(0);
-  const [selectedSurface, setSelectedSurface] = useState<'Orbit' | 'Grid' | 'Focus'>('Orbit');
+  const [effectCategory, setEffectCategory] =
+    useState<(typeof EFFECT_CATEGORIES)[number]>('all');
   const [mappingError, setMappingError] = useState<string | null>(null);
+  const [showGestureMap, setShowGestureMap] = useState(false);
 
   const {
     lifecycle,
@@ -480,14 +742,18 @@ export function AirSpaceWorkspace({
     faces,
     gesture,
     cursor,
+    calibration,
     panels,
     preferences,
-    activeDeckTab: deckTab,
-    tabHistory,
+    activeSection,
+    sectionHistory,
     navMenuOpen,
     pendingConfirmation,
     activeEffectId,
+    activeEffectParams,
     effectIntensity,
+    canvasState,
+    mediaState,
     interactionMode,
     activePriority,
     hoveredTargetId,
@@ -495,8 +761,6 @@ export function AirSpaceWorkspace({
     activeSliderId,
     scrollState,
     registeredTargetCount,
-    recentInteractions,
-    interactionCount,
   } = snapshot;
 
   const badge = getLifecycleLabel(lifecycle);
@@ -504,11 +768,26 @@ export function AirSpaceWorkspace({
   const interactionsLocked = lifecycle !== 'active' || preferences.interactionLocked;
   const currentRes = `${camera.width}×${camera.height}`;
   const isHovered = (id: string) => hoveredTargetId === id;
+  const hiddenPanelsCount = panels.filter((p) => !p.visible).length;
+
+  const activeSectionMeta = SECTIONS.find((s) => s.id === activeSection) ?? SECTIONS[0];
+  const selectedCanvasObj =
+    canvasState.objects.find((o) => o.id === canvasState.selectedObjectId) ?? null;
+  const currentTrack =
+    mediaState.tracks[mediaState.currentTrackIndex] ?? mediaState.tracks[0];
+  const activeEffectMod = activeEffectId
+    ? controller.effectManager.registry.get(activeEffectId) ?? null
+    : null;
+
+  const filteredEffects = useMemo(() => {
+    if (effectCategory === 'all') return ALL_EFFECT_MODULES;
+    return ALL_EFFECT_MODULES.filter((m) => m.category === effectCategory);
+  }, [effectCategory]);
 
   return (
-    <div className="relative z-20 h-[100dvh] w-full overflow-hidden">
-      {/* Top Studio Header Bar */}
-      <header className="relative z-40 h-12 px-3 sm:px-5 border-b border-[rgba(241,237,228,0.10)] bg-[#171715]/95 flex items-center justify-between gap-2">
+    <div className="relative z-20 h-[100dvh] w-full overflow-hidden flex flex-col">
+      {/* Slim Top Spatial Header */}
+      <header className="relative z-40 h-12 px-3 sm:px-5 border-b border-[rgba(241,237,228,0.10)] bg-[#171715]/92 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <Link
             to={ROUTES.landing}
@@ -516,9 +795,17 @@ export function AirSpaceWorkspace({
           >
             PlayCam
           </Link>
-          <span className="text-[rgba(241,237,228,0.18)]" aria-hidden="true">/</span>
+          <span className="text-[rgba(241,237,228,0.18)]" aria-hidden="true">
+            /
+          </span>
           <span className="font-display text-[12.5px] font-medium text-[#D8794D] whitespace-nowrap">
             AirSpace
+          </span>
+          <span className="hidden md:inline text-[rgba(241,237,228,0.18)]" aria-hidden="true">
+            /
+          </span>
+          <span className="hidden md:inline text-[12px] text-[#F1EDE4] truncate">
+            {activeSectionMeta.label}
           </span>
 
           <span
@@ -527,21 +814,35 @@ export function AirSpaceWorkspace({
             {badge.label}
           </span>
 
-          <span className="hidden xl:inline font-mono text-[10.5px] tabular-nums text-[#8B927E] whitespace-nowrap">
-            Mode {interactionMode.toUpperCase()} · P{activePriority} · Targets {registeredTargetCount} ·{' '}
-            {scrollState.active ? `SCROLL ${scrollState.direction.toUpperCase()}` : `FX ${activeEffectId ?? 'OFF'}`}
+          <span className="hidden xl:inline font-mono text-[10px] tabular-nums text-[#8B927E] whitespace-nowrap">
+            {interactionMode.toUpperCase()} · P{activePriority} · {registeredTargetCount} targets
+            {scrollState.active ? ` · SCROLL ${scrollState.direction.toUpperCase()}` : ''}
           </span>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           {tracking.lowLightWarning ? (
-            <span className="hidden md:inline-flex items-center gap-1 px-2 h-7 border border-[#D8A256]/60 bg-[#D8A256]/12 text-[#D8A256] font-mono text-[10.5px]">
+            <span className="hidden md:inline-flex items-center gap-1 px-2 h-7 border border-[#D8A256]/60 bg-[#D8A256]/12 text-[#D8A256] font-mono text-[10px]">
               <Sun className="w-3 h-3" aria-hidden="true" />
               Low Light
             </span>
           ) : null}
 
-          {/* Conventional vs Hands-Free Mode Switch */}
+          {hiddenPanelsCount > 0 ? (
+            <AirButton
+              registry={registry}
+              id="btn-restore-panels"
+              label="Restore Panels"
+              panelZIndex={45}
+              hovered={isHovered('btn-restore-panels')}
+              onActivate={onRestoreAllPanels}
+              className="px-2.5 h-8 inline-flex items-center gap-1.5 border border-[#C6D47B]/45 bg-[#C6D47B]/10 text-[#C6D47B] text-[11px] font-medium cursor-pointer whitespace-nowrap"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Restore ({hiddenPanelsCount})</span>
+            </AirButton>
+          ) : null}
+
           <AirButton
             registry={registry}
             id="btn-input-mode"
@@ -556,7 +857,7 @@ export function AirSpaceWorkspace({
             }
             className={`px-2.5 h-8 inline-flex items-center gap-1.5 border text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
               preferences.inputMode === 'hands_free'
-                ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                ? 'border-[#C6D47B]/55 bg-[#C6D47B]/12 text-[#C6D47B]'
                 : 'border-[rgba(241,237,228,0.16)] bg-[#24231F] text-[#D9D3C7]'
             }`}
           >
@@ -573,7 +874,6 @@ export function AirSpaceWorkspace({
             )}
           </AirButton>
 
-          {/* Interaction Lock Safety Toggle */}
           <AirButton
             registry={registry}
             id="btn-lock-toggle"
@@ -584,7 +884,7 @@ export function AirSpaceWorkspace({
             onActivate={() =>
               onUpdatePreferences({ interactionLocked: !preferences.interactionLocked })
             }
-            className={`px-2 h-8 inline-flex items-center gap-1 border text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
+            className={`px-2 h-8 inline-flex items-center justify-center border text-[11px] transition-colors cursor-pointer ${
               preferences.interactionLocked
                 ? 'border-[#D8A256]/70 bg-[#D8A256]/16 text-[#D8A256]'
                 : 'border-[rgba(241,237,228,0.12)] bg-[#24231F] text-[#A8A398] hover:text-[#F1EDE4]'
@@ -598,7 +898,6 @@ export function AirSpaceWorkspace({
             )}
           </AirButton>
 
-          {/* Quick Navigation Menu Button */}
           <AirButton
             registry={registry}
             id="btn-nav-menu"
@@ -614,10 +913,9 @@ export function AirSpaceWorkspace({
             }`}
           >
             <Menu className="w-3.5 h-3.5" aria-hidden="true" />
-            <span className="hidden md:inline">Menu</span>
+            <span className="hidden lg:inline">Menu</span>
           </AirButton>
 
-          {/* Emergency Pause / Resume */}
           <button
             type="button"
             onClick={isPaused ? onResume : onEmergencyPause}
@@ -626,29 +924,28 @@ export function AirSpaceWorkspace({
             {isPaused ? (
               <>
                 <Play className="w-3.5 h-3.5 text-[#C6D47B]" aria-hidden="true" />
-                <span>Resume</span>
+                <span className="hidden sm:inline">Resume</span>
               </>
             ) : (
               <>
                 <Pause className="w-3.5 h-3.5 text-[#D8A256]" aria-hidden="true" />
-                <span>Pause</span>
+                <span className="hidden sm:inline">Pause</span>
               </>
             )}
           </button>
 
-          {/* Manual Immediate Camera Stop */}
           <button
             type="button"
             onClick={onStopCamera}
-            className="px-3 h-8 inline-flex items-center gap-1.5 border border-[#D4624C]/60 bg-[#D4624C]/16 text-[#F1B4A6] text-[11.5px] font-medium hover:bg-[#D4624C]/28 transition-colors cursor-pointer whitespace-nowrap"
+            className="px-2.5 sm:px-3 h-8 inline-flex items-center gap-1.5 border border-[#D4624C]/60 bg-[#D4624C]/16 text-[#F1B4A6] text-[11.5px] font-medium hover:bg-[#D4624C]/28 transition-colors cursor-pointer whitespace-nowrap"
           >
             <CameraOff className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Stop Camera</span>
+            <span className="hidden sm:inline">Stop Camera</span>
           </button>
 
           <Link
             to={ROUTES.studio}
-            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 h-8 text-[11.5px] text-[#A8A398] hover:text-[#F1EDE4] hover:bg-[#24231F] transition-colors whitespace-nowrap"
+            className="hidden sm:inline-flex items-center gap-1 px-2 h-8 text-[11.5px] text-[#A8A398] hover:text-[#F1EDE4] hover:bg-[#24231F] transition-colors whitespace-nowrap"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Studio</span>
@@ -656,7 +953,20 @@ export function AirSpaceWorkspace({
         </div>
       </header>
 
-      {/* Safety Banner when paused, locked, or tracking lost */}
+      {/* Central Interactive 3D Stage (Mounted spaciously for Creative Canvas) */}
+      {activeSection === 'canvas' ? (
+        <div className="fixed inset-x-0 top-12 bottom-16 z-10 pointer-events-auto">
+          <AirCreativeCanvas3D
+            canvasState={canvasState}
+            cursor={cursor}
+            handsFreeActive={preferences.inputMode === 'hands_free' && lifecycle === 'active'}
+            onSelectObject={onSelectCanvasObject}
+            onUpdateObject={onUpdateCanvasObject}
+          />
+        </div>
+      ) : null}
+
+      {/* Safety Banner */}
       {interactionsLocked ? (
         <div
           role="status"
@@ -666,7 +976,7 @@ export function AirSpaceWorkspace({
             {preferences.interactionLocked
               ? 'Interaction Lock enabled — hands-free clicks suspended.'
               : isPaused
-                ? 'AirSpace is paused (Esc to toggle). Spatial interactions suspended.'
+                ? 'AirSpace is paused (Esc to resume). Spatial interactions suspended.'
                 : 'Tracking lost — active drags/clicks safely suspended until hand returns.'}
           </span>
           {preferences.interactionLocked ? (
@@ -689,15 +999,25 @@ export function AirSpaceWorkspace({
         </div>
       ) : null}
 
-      {/* Hands-Free Quick Navigation Drawer */}
+      {/* Subtle Gesture Feedback Pill (Central, non-blocking) */}
+      {snapshot.feedbackBanner ? (
+        <div
+          aria-live="polite"
+          className="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1 bg-[#171715]/92 border border-[#D8794D]/45 font-mono text-[10.5px] text-[#F1EDE4] shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+        >
+          {snapshot.feedbackBanner.text}
+        </div>
+      ) : null}
+
+      {/* Quick Navigation Drawer */}
       {navMenuOpen ? (
         <div
           role="menu"
-          className="fixed top-14 right-4 z-50 w-72 bg-[#1D1C19]/98 border border-[#D8794D]/55 shadow-[0_24px_64px_rgba(0,0,0,0.7)] p-3 space-y-2"
+          className="fixed top-14 right-4 z-50 w-72 bg-[#1D1C19]/98 border border-[#D8794D]/55 shadow-[0_24px_64px_rgba(0,0,0,0.7)] p-3 space-y-2.5"
         >
           <div className="flex items-center justify-between pb-1.5 border-b border-[rgba(241,237,228,0.1)]">
             <span className="font-display text-[12.5px] font-medium text-[#F1EDE4]">
-              Quick Navigation
+              Workspace Menu
             </span>
             <AirButton
               registry={registry}
@@ -714,48 +1034,113 @@ export function AirSpaceWorkspace({
             </AirButton>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5">
-            {DECK_TABS.map((tab) => (
+          <div className="space-y-1">
+            <span className="text-[10px] uppercase tracking-[0.14em] text-[#787469]">
+              Sections
+            </span>
+            <div className="grid grid-cols-2 gap-1">
+              {SECTIONS.map((sec) => (
+                <AirButton
+                  key={sec.id}
+                  registry={registry}
+                  id={`nav-sec-${sec.id}`}
+                  label={sec.label}
+                  type="menu_item"
+                  panelZIndex={60}
+                  priority={5}
+                  hovered={isHovered(`nav-sec-${sec.id}`)}
+                  onActivate={() => {
+                    onSetActiveSection(sec.id);
+                    onSetNavMenuOpen(false);
+                  }}
+                  className={`h-8 px-2 border text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                    activeSection === sec.id
+                      ? 'border-[#C6D47B] bg-[#C6D47B]/14 text-[#C6D47B]'
+                      : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7]'
+                  }`}
+                >
+                  <SectionIcon section={sec.id} />
+                  <span>{sec.shortLabel}</span>
+                </AirButton>
+              ))}
               <AirButton
-                key={tab.id}
                 registry={registry}
-                id={`nav-tab-${tab.id}`}
-                label={`Open ${tab.label}`}
+                id="nav-back"
+                label="Previous section"
                 type="menu_item"
                 panelZIndex={60}
                 priority={5}
-                hovered={isHovered(`nav-tab-${tab.id}`)}
+                disabled={sectionHistory.length === 0}
+                hovered={isHovered('nav-back')}
                 onActivate={() => {
-                  onSetDeckTab(tab.id);
+                  onNavigateBackSection();
                   onSetNavMenuOpen(false);
                 }}
-                className={`h-8 border text-[11px] font-medium cursor-pointer ${
-                  deckTab === tab.id
-                    ? 'border-[#C6D47B] bg-[#C6D47B]/14 text-[#C6D47B]'
-                    : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7]'
-                }`}
+                className="h-8 border border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7] text-[11px] inline-flex items-center justify-center gap-1 disabled:opacity-40 cursor-pointer"
               >
-                {tab.label}
+                <Undo2 className="w-3 h-3" />
+                Back
               </AirButton>
-            ))}
+            </div>
+          </div>
 
+          <div className="space-y-1 pt-1.5 border-t border-[rgba(241,237,228,0.1)]">
+            <span className="text-[10px] uppercase tracking-[0.14em] text-[#787469]">
+              Floating Panels
+            </span>
+            <div className="space-y-1">
+              {panels.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => onSetPanelVisible(p.id, !p.visible)}
+                  className="w-full h-7 px-2 border border-[rgba(241,237,228,0.09)] bg-[#171715] flex items-center justify-between text-[11px] text-[#D9D3C7] hover:border-[#D8794D]/50 cursor-pointer"
+                >
+                  <span className="truncate">{p.title}</span>
+                  {p.visible ? (
+                    <Eye className="w-3 h-3 text-[#C6D47B]" />
+                  ) : (
+                    <EyeOff className="w-3 h-3 text-[#787469]" />
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-[rgba(241,237,228,0.1)]">
             <AirButton
               registry={registry}
-              id="nav-back"
-              label="Previous section"
+              id="nav-restore-all"
+              label="Restore All Panels"
               type="menu_item"
               panelZIndex={60}
               priority={5}
-              disabled={tabHistory.length === 0}
-              hovered={isHovered('nav-back')}
+              hovered={isHovered('nav-restore-all')}
               onActivate={() => {
-                onNavigateBackTab();
+                onRestoreAllPanels();
                 onSetNavMenuOpen(false);
               }}
-              className="h-8 border border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7] text-[11px] inline-flex items-center justify-center gap-1 disabled:opacity-40 cursor-pointer"
+              className="h-8 border border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#F1EDE4] text-[11px] cursor-pointer"
             >
-              <Undo2 className="w-3 h-3" />
-              Back
+              Restore All
+            </AirButton>
+            <AirButton
+              registry={registry}
+              id="nav-reset-layout"
+              label="Reset Layout"
+              type="destructive_button"
+              panelZIndex={60}
+              priority={5}
+              destructive
+              destructiveDescription="Reset all floating panels back to their default positions and sizes."
+              hovered={isHovered('nav-reset-layout')}
+              onActivate={() => {
+                onResetLayout();
+                onSetNavMenuOpen(false);
+              }}
+              className="h-8 border border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D8A256] text-[11px] cursor-pointer"
+            >
+              Reset Layout
             </AirButton>
           </div>
 
@@ -801,17 +1186,17 @@ export function AirSpaceWorkspace({
             onActivate={onStopCamera}
             className="w-full h-8 border border-[#D4624C]/60 bg-[#D4624C]/16 text-[#F1B4A6] text-[11px] font-medium cursor-pointer"
           >
-            Stop Camera (Confirmed)
+            Stop Camera
           </AirButton>
         </div>
       ) : null}
 
-      {/* Destructive Action Confirmation Dialog (Hands-Free Accessible) */}
+      {/* Confirmation Dialog */}
       {pendingConfirmation ? (
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
         >
           <div className="w-full max-w-sm bg-[#24231F] border border-[#D4624C]/70 shadow-[0_28px_80px_rgba(0,0,0,0.8)] p-5 space-y-4">
             <div className="flex items-start gap-3">
@@ -858,1027 +1243,1393 @@ export function AirSpaceWorkspace({
         </div>
       ) : null}
 
-      {/* Floating Spatial Panels Layer */}
-      {panels.map((panel) => {
-        if (panel.kind === 'monitor') {
-          return (
-            <PanelFrame
-              key={panel.id}
-              registry={registry}
-              panel={panel}
-              isDragging={draggingPanelId === panel.id}
-              hoveredTargetId={hoveredTargetId}
-              onFocus={() => onFocusPanel(panel.id)}
-              onMinimize={() => onToggleMinimizePanel(panel.id)}
-            >
-              {(scrollId) => (
-                <>
-                  {hands.length === 0 ? (
-                    <div className="bg-[#171715] p-2.5 border border-[rgba(241,237,228,0.08)] font-mono text-[11px] text-[#8B927E]">
-                      HANDS (0/2): Searching frame…
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {hands.map((h) => (
-                        <HandTelemetryCard key={h.stableId} hand={h} />
-                      ))}
-                    </div>
-                  )}
+      {/* Floating Spatial Panels Layer (Responsive flex stack below md) */}
+      <div className="relative flex-1 min-h-0 max-md:p-3 max-md:pb-24 max-md:space-y-3 max-md:overflow-y-auto md:pointer-events-none">
+        <div className="md:pointer-events-auto">
+          {panels.map((panel) => {
+            if (panel.kind === 'monitor') {
+              return (
+                <PanelFrame
+                  key={panel.id}
+                  registry={registry}
+                  panel={panel}
+                  isDragging={draggingPanelId === panel.id}
+                  hoveredTargetId={hoveredTargetId}
+                  onFocus={() => onFocusPanel(panel.id)}
+                  onMinimize={() => onToggleMinimizePanel(panel.id)}
+                  onToggleLock={() => onToggleLockPanel(panel.id)}
+                  onHide={() => onSetPanelVisible(panel.id, false)}
+                  onResize={(w, h) => onResizePanel(panel.id, w, h)}
+                >
+                  {(scrollId) => (
+                    <>
+                      {hands.length === 0 ? (
+                        <div className="bg-[#171715] p-2.5 border border-[rgba(241,237,228,0.08)] font-mono text-[11px] text-[#8B927E]">
+                          HANDS (0/2): Waiting for hand…
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {hands.map((h) => (
+                            <HandTelemetryCard key={h.stableId} hand={h} />
+                          ))}
+                        </div>
+                      )}
 
-                  <div className="bg-[#171715] p-2 border border-[rgba(241,237,228,0.08)] font-mono text-[10.5px] tabular-nums space-y-1">
-                    <div className="flex justify-between text-[#8B927E]">
-                      <span>FACE / HEAD DIR</span>
-                      <span className={headPose.available ? 'text-[#C6D47B]' : 'text-[#787469]'}>
-                        {headPose.available ? headPose.direction.toUpperCase() : 'SEARCHING'}
-                      </span>
-                    </div>
-                    {headPose.available ? (
-                      <div className="flex justify-between text-[#F1EDE4]">
-                        <span>
-                          Y:{headPose.orientation.yaw}° P:{headPose.orientation.pitch}° R:
-                          {headPose.orientation.roll}°
-                        </span>
-                        <span className="text-[#A8A398]">
-                          {Math.round((faces[0]?.confidence ?? 0) * 100)}% ({headPose.source})
-                        </span>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-1">
-                    {RESOLUTION_PRESETS.map((res) => {
-                      const active = currentRes === res.label;
-                      const id = `res-${res.width}`;
-                      return (
-                        <AirButton
-                          key={res.label}
-                          registry={registry}
-                          id={id}
-                          label={`Resolution ${res.label}`}
-                          panelId={panel.id}
-                          panelZIndex={panel.zIndex}
-                          scrollContainerId={scrollId}
-                          hovered={isHovered(id)}
-                          onActivate={() => onChangeResolution(res.width, res.height)}
-                          className={`h-7 border font-mono text-[10px] cursor-pointer transition-colors ${
-                            active
-                              ? 'border-[#D8794D] bg-[#D8794D]/16 text-[#F1EDE4]'
-                              : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E] hover:text-[#F1EDE4]'
-                          }`}
-                        >
-                          {res.label}
-                        </AirButton>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex flex-wrap gap-1.5">
-                    <AirButton
-                      registry={registry}
-                      id="toggle-mirror"
-                      label="Mirror preview"
-                      type="toggle"
-                      panelId={panel.id}
-                      panelZIndex={panel.zIndex}
-                      scrollContainerId={scrollId}
-                      hovered={isHovered('toggle-mirror')}
-                      onActivate={() => onUpdatePreferences({ mirrored: !preferences.mirrored })}
-                      className={`flex-1 h-7 px-2 inline-flex items-center justify-center gap-1 border text-[11px] cursor-pointer transition-colors ${
-                        preferences.mirrored
-                          ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
-                          : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7]'
-                      }`}
-                    >
-                      <FlipHorizontal2 className="w-3 h-3" aria-hidden="true" />
-                      <span>Mirror</span>
-                    </AirButton>
-
-                    <AirButton
-                      registry={registry}
-                      id="toggle-overlay"
-                      label="Skeleton overlay"
-                      type="toggle"
-                      panelId={panel.id}
-                      panelZIndex={panel.zIndex}
-                      scrollContainerId={scrollId}
-                      hovered={isHovered('toggle-overlay')}
-                      onActivate={() =>
-                        onUpdatePreferences({
-                          showTrackingOverlay: !preferences.showTrackingOverlay,
-                        })
-                      }
-                      className={`flex-1 h-7 px-2 inline-flex items-center justify-center gap-1 border text-[11px] cursor-pointer transition-colors ${
-                        preferences.showTrackingOverlay
-                          ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
-                          : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7]'
-                      }`}
-                    >
-                      <Activity className="w-3 h-3" aria-hidden="true" />
-                      <span>Overlay</span>
-                    </AirButton>
-                  </div>
-
-                  {camera.availableDevices.length > 1 ? (
-                    <select
-                      aria-label="Camera input device"
-                      value={camera.activeDeviceId ?? ''}
-                      onChange={(e) => {
-                        if (e.target.value) onSwitchDevice(e.target.value);
-                      }}
-                      className="w-full h-8 px-2 bg-[#171715] border border-[rgba(241,237,228,0.12)] text-[11px] text-[#F1EDE4]"
-                    >
-                      {camera.availableDevices.map((dev) => (
-                        <option key={dev.deviceId} value={dev.deviceId}>
-                          {dev.label}
-                        </option>
-                      ))}
-                    </select>
-                  ) : null}
-                </>
-              )}
-            </PanelFrame>
-          );
-        }
-
-        if (panel.kind === 'diagnostics') {
-          return (
-            <PanelFrame
-              key={panel.id}
-              registry={registry}
-              panel={panel}
-              isDragging={draggingPanelId === panel.id}
-              hoveredTargetId={hoveredTargetId}
-              onFocus={() => onFocusPanel(panel.id)}
-              onMinimize={() => onToggleMinimizePanel(panel.id)}
-            >
-              {(scrollId) => (
-                <>
-                  <div className="space-y-1.5 font-mono text-[10.5px] tabular-nums">
-                    <div className="flex justify-between text-[#A8A398]">
-                      <span>Mode / Priority</span>
-                      <span className="text-[#C6D47B]">
-                        {interactionMode.toUpperCase()} (P{activePriority})
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-[#A8A398]">
-                      <span>Cursor state</span>
-                      <span className="text-[#F1EDE4]">
-                        {cursor.visualState.toUpperCase()} ({cursor.preferredHandUsed ?? cursor.source})
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-[#A8A398]">
-                      <span>Active Effect</span>
-                      <span className="text-[#D8794D] uppercase">
-                        {activeEffectId ?? 'None'} ({effectIntensity.toFixed(1)}×)
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-[#A8A398]">
-                      <span>Inference (cur / EMA)</span>
-                      <span className="text-[#F1EDE4]">
-                        {tracking.inferenceMs ?? '—'}ms / {tracking.emaInferenceMs ?? '—'}ms
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-[#A8A398]">
-                      <span>Proc FPS / Cam FPS</span>
-                      <span className="text-[#F1EDE4]">
-                        {tracking.processingFps ?? '—'} / {camera.fps ?? '—'}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-[#A8A398]">
-                      <span>Outliers / Overlaps</span>
-                      <span className="text-[#F1EDE4]">
-                        {tracking.rejectedOutliers} / {tracking.overlappedSkips}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-[#A8A398]">
-                      <span>Ambient Luma</span>
-                      <span className={tracking.lowLightWarning ? 'text-[#D8A256]' : 'text-[#C6D47B]'}>
-                        {tracking.averageLuma ?? '—'} {tracking.lowLightWarning ? '(Low)' : '(Good)'}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-[#A8A398]">
-                      <span>Iris Gaze (Approx)</span>
-                      <span className={gaze.available ? 'text-[#D8A256]' : 'text-[#787469]'}>
-                        {preferences.enableGazeTracking
-                          ? gaze.available
-                            ? `${Math.round(gaze.confidence * 100)}%`
-                            : gaze.reason ?? 'Searching'
-                          : 'Off'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-[rgba(241,237,228,0.08)] space-y-2">
-                    <AirSliderControl
-                      registry={registry}
-                      id="slider-conf-threshold"
-                      label="Confidence threshold"
-                      min={0.25}
-                      max={0.85}
-                      step={0.05}
-                      value={preferences.confidenceThreshold}
-                      panelId={panel.id}
-                      panelZIndex={panel.zIndex}
-                      scrollContainerId={scrollId}
-                      hovered={isHovered('slider-conf-threshold')}
-                      active={activeSliderId === 'slider-conf-threshold'}
-                      onChange={(val) => onUpdatePreferences({ confidenceThreshold: val })}
-                    />
-
-                    <div className="grid grid-cols-3 gap-1">
-                      <AirButton
-                        registry={registry}
-                        id="btn-diag-mesh"
-                        label="Toggle Face Mesh"
-                        type="toggle"
-                        panelId={panel.id}
-                        panelZIndex={panel.zIndex}
-                        scrollContainerId={scrollId}
-                        hovered={isHovered('btn-diag-mesh')}
-                        onActivate={() =>
-                          onUpdatePreferences({ showFaceMesh: !preferences.showFaceMesh })
-                        }
-                        className={`h-7 border text-[10px] cursor-pointer ${
-                          preferences.showFaceMesh
-                            ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
-                            : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E]'
-                        }`}
-                      >
-                        Mesh
-                      </AirButton>
-                      <AirButton
-                        registry={registry}
-                        id="btn-diag-axes"
-                        label="Toggle Head Axes"
-                        type="toggle"
-                        panelId={panel.id}
-                        panelZIndex={panel.zIndex}
-                        scrollContainerId={scrollId}
-                        hovered={isHovered('btn-diag-axes')}
-                        onActivate={() =>
-                          onUpdatePreferences({ showHeadAxes: !preferences.showHeadAxes })
-                        }
-                        className={`h-7 border text-[10px] cursor-pointer ${
-                          preferences.showHeadAxes
-                            ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
-                            : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E]'
-                        }`}
-                      >
-                        Head Axis
-                      </AirButton>
-                      <AirButton
-                        registry={registry}
-                        id="btn-diag-lowlight"
-                        label="Toggle Low-Light Boost"
-                        type="toggle"
-                        panelId={panel.id}
-                        panelZIndex={panel.zIndex}
-                        scrollContainerId={scrollId}
-                        hovered={isHovered('btn-diag-lowlight')}
-                        onActivate={() =>
-                          onUpdatePreferences({
-                            lowLightCompensation: !preferences.lowLightCompensation,
-                          })
-                        }
-                        className={`h-7 border text-[10px] cursor-pointer ${
-                          preferences.lowLightCompensation
-                            ? 'border-[#D8A256]/60 bg-[#D8A256]/12 text-[#D8A256]'
-                            : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E]'
-                        }`}
-                      >
-                        Low-Light
-                      </AirButton>
-                    </div>
-                  </div>
-                </>
-              )}
-            </PanelFrame>
-          );
-        }
-
-        if (panel.kind === 'controls') {
-          return (
-            <PanelFrame
-              key={panel.id}
-              registry={registry}
-              panel={panel}
-              isDragging={draggingPanelId === panel.id}
-              hoveredTargetId={hoveredTargetId}
-              onFocus={() => onFocusPanel(panel.id)}
-              onMinimize={() => onToggleMinimizePanel(panel.id)}
-            >
-              {(scrollId) => (
-                <>
-                  {/* 5 Hands-Free Sub-View Tabs */}
-                  <div className="grid grid-cols-5 gap-0.5 bg-[#171715] p-1 border border-[rgba(241,237,228,0.08)]">
-                    {DECK_TABS.map((t) => {
-                      const id = `tab-deck-${t.id}`;
-                      return (
-                        <AirButton
-                          key={t.id}
-                          registry={registry}
-                          id={id}
-                          label={`${t.label} tab`}
-                          type="tab"
-                          panelId={panel.id}
-                          panelZIndex={panel.zIndex}
-                          scrollContainerId={scrollId}
-                          hovered={isHovered(id)}
-                          onActivate={() => onSetDeckTab(t.id)}
-                          className={`h-7 text-[10px] font-medium cursor-pointer transition-colors ${
-                            deckTab === t.id
-                              ? 'bg-[#2C2A25] text-[#F1EDE4]'
-                              : 'text-[#8B927E] hover:text-[#D9D3C7]'
-                          }`}
-                        >
-                          {t.label}
-                        </AirButton>
-                      );
-                    })}
-                  </div>
-
-                  {deckTab === 'targets' ? (
-                    <div className="space-y-2.5">
-                      <div>
-                        <div className="flex items-center justify-between text-[11px] text-[#8B927E] mb-1.5">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Compass className="w-3.5 h-3.5 text-[#D8794D]" aria-hidden="true" />
-                            Pointer input source
+                      <div className="bg-[#171715] p-2 border border-[rgba(241,237,228,0.08)] font-mono text-[10.5px] tabular-nums space-y-1">
+                        <div className="flex justify-between text-[#8B927E]">
+                          <span>HEAD ORIENTATION</span>
+                          <span className={headPose.available ? 'text-[#C6D47B]' : 'text-[#787469]'}>
+                            {headPose.available ? headPose.direction.toUpperCase() : 'SEARCHING'}
                           </span>
                         </div>
-                        <div className="grid grid-cols-4 gap-1">
-                          {(['auto', 'hand', 'head', 'gaze'] as const).map((mode) => {
-                            const active = preferences.pointerMode === mode;
-                            const id = `ptr-mode-${mode}`;
-                            return (
-                              <AirButton
-                                key={mode}
-                                registry={registry}
-                                id={id}
-                                label={`Pointer ${mode}`}
-                                panelId={panel.id}
-                                panelZIndex={panel.zIndex}
-                                scrollContainerId={scrollId}
-                                hovered={isHovered(id)}
-                                onActivate={() =>
-                                  onUpdatePreferences({
-                                    pointerMode: mode,
-                                    ...(mode === 'gaze' ? { enableGazeTracking: true } : {}),
-                                  })
-                                }
-                                className={`h-8 border text-[10.5px] capitalize cursor-pointer transition-colors ${
-                                  active
-                                    ? 'border-[#D8794D] bg-[#D8794D]/18 text-[#F1EDE4]'
-                                    : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
-                                }`}
-                              >
-                                {mode === 'hand' ? (
-                                  <span className="inline-flex items-center gap-1">
-                                    <Hand className="w-3 h-3" aria-hidden="true" />
-                                    Hand
-                                  </span>
-                                ) : mode === 'gaze' ? (
-                                  <span className="inline-flex items-center gap-1">
-                                    <Eye className="w-3 h-3" aria-hidden="true" />
-                                    Gaze
-                                  </span>
-                                ) : (
-                                  mode
-                                )}
-                              </AirButton>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <AirButton
-                          registry={registry}
-                          id="btn-precision-toggle"
-                          label="Precision mode"
-                          type="toggle"
-                          panelId={panel.id}
-                          panelZIndex={panel.zIndex}
-                          scrollContainerId={scrollId}
-                          hovered={isHovered('btn-precision-toggle')}
-                          onActivate={() =>
-                            onUpdatePreferences({ precisionMode: !preferences.precisionMode })
-                          }
-                          className={`h-8 px-2 border flex items-center justify-between text-[10.5px] cursor-pointer ${
-                            preferences.precisionMode
-                              ? 'border-[#D8794D] bg-[#D8794D]/16 text-[#F1EDE4]'
-                              : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E]'
-                          }`}
-                        >
-                          <span>Precision</span>
-                          <span className="font-mono">{preferences.precisionMode ? 'ON' : 'OFF'}</span>
-                        </AirButton>
-
-                        <AirButton
-                          registry={registry}
-                          id="btn-dwell-toggle"
-                          label="Dwell click"
-                          type="toggle"
-                          panelId={panel.id}
-                          panelZIndex={panel.zIndex}
-                          scrollContainerId={scrollId}
-                          hovered={isHovered('btn-dwell-toggle')}
-                          onActivate={() =>
-                            onUpdatePreferences({
-                              enableDwellSelect: !preferences.enableDwellSelect,
-                            })
-                          }
-                          className={`h-8 px-2 border flex items-center justify-between text-[10.5px] cursor-pointer ${
-                            preferences.enableDwellSelect
-                              ? 'border-[#C6D47B]/60 bg-[#C6D47B]/10 text-[#C6D47B]'
-                              : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E]'
-                          }`}
-                        >
-                          <span>Dwell</span>
-                          <span className="font-mono">
-                            {preferences.enableDwellSelect ? 'ON' : 'OFF'}
-                          </span>
-                        </AirButton>
-                      </div>
-
-                      <div>
-                        <div className="text-[11px] text-[#8B927E] mb-1.5">
-                          Spatial selection targets
-                        </div>
-                        <div className="grid grid-cols-3 gap-1.5">
-                          {(['Orbit', 'Grid', 'Focus'] as const).map((mode) => {
-                            const id = `surface-${mode.toLowerCase()}`;
-                            const selected = selectedSurface === mode;
-                            return (
-                              <AirButton
-                                key={mode}
-                                registry={registry}
-                                id={id}
-                                label={`Select ${mode}`}
-                                panelId={panel.id}
-                                panelZIndex={panel.zIndex}
-                                scrollContainerId={scrollId}
-                                hovered={isHovered(id)}
-                                onActivate={() => setSelectedSurface(mode)}
-                                className={`h-8 border text-[11.5px] font-medium cursor-pointer transition-colors ${
-                                  selected
-                                    ? 'border-[#C6D47B] bg-[#C6D47B]/14 text-[#C6D47B]'
-                                    : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7]'
-                                }`}
-                              >
-                                {mode}
-                              </AirButton>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <AirButton
-                        registry={registry}
-                        id="btn-spatial-ping"
-                        label="Trigger spatial pulse"
-                        panelId={panel.id}
-                        panelZIndex={panel.zIndex}
-                        scrollContainerId={scrollId}
-                        hovered={isHovered('btn-spatial-ping')}
-                        onActivate={() => setPulseCount((c) => c + 1)}
-                        onDoubleActivate={() => setDoublePulseCount((c) => c + 1)}
-                        className="w-full h-9 px-3 border flex items-center justify-between text-[12px] font-medium cursor-pointer transition-colors border-[#D8794D]/60 bg-[#D8794D]/14 text-[#F1EDE4]"
-                      >
-                        <span className="inline-flex items-center gap-2">
-                          <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                          Click / Double-Click Target
-                        </span>
-                        <span className="font-mono text-[10.5px] tabular-nums">
-                          1×:{pulseCount} · 2×:{doublePulseCount}
-                        </span>
-                      </AirButton>
-
-                      <div className="max-h-14 overflow-hidden space-y-0.5 font-mono text-[10px] text-[#A8A398] border-t border-[rgba(241,237,228,0.08)] pt-1.5">
-                        {recentInteractions.length === 0 ? (
-                          <div className="text-[#787469] inline-flex items-center gap-1">
-                            <AlertTriangle className="w-3 h-3 text-[#8B927E]" aria-hidden="true" />
-                            <span>Pinch or dwell any registered target…</span>
+                        {headPose.available ? (
+                          <div className="flex justify-between text-[#F1EDE4]">
+                            <span>
+                              Y:{headPose.orientation.yaw}° P:{headPose.orientation.pitch}°
+                            </span>
+                            <span className="text-[#A8A398]">
+                              {Math.round((faces[0]?.confidence ?? 0) * 100)}%
+                            </span>
                           </div>
-                        ) : (
-                          recentInteractions.slice(0, 3).map((ev) => (
-                            <div key={ev.id} className="flex justify-between gap-2 truncate">
-                              <span className="truncate">
-                                {ev.targetLabel ?? ev.targetId ?? ev.kind}
-                              </span>
-                              <span className="text-[#C6D47B] shrink-0">{ev.triggerMethod}</span>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                      <div className="font-mono text-[10px] text-[#787469] text-right">
-                        Total actions: {interactionCount}
-                      </div>
-                    </div>
-                  ) : deckTab === 'effects' ? (
-                    /* Real PlayCam Effects Library inside AirSpace */
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between text-[11px] text-[#8B927E]">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 text-[#D8794D]" aria-hidden="true" />
-                          Live PlayCam Effects
-                        </span>
-                        <AirButton
-                          registry={registry}
-                          id="fx-clear"
-                          label="Clear Effect"
-                          panelId={panel.id}
-                          panelZIndex={panel.zIndex}
-                          scrollContainerId={scrollId}
-                          hovered={isHovered('fx-clear')}
-                          onActivate={() => onSetActiveEffect(null)}
-                          className="text-[10.5px] text-[#D8794D] hover:underline cursor-pointer"
-                        >
-                          Turn Off
-                        </AirButton>
+                        ) : null}
                       </div>
 
-                      <AirSliderControl
-                        registry={registry}
-                        id="slider-effect-intensity"
-                        label="Effect intensity"
-                        min={0.2}
-                        max={2.0}
-                        step={0.1}
-                        value={effectIntensity}
-                        unit="×"
-                        panelId={panel.id}
-                        panelZIndex={panel.zIndex}
-                        scrollContainerId={scrollId}
-                        hovered={isHovered('slider-effect-intensity')}
-                        active={activeSliderId === 'slider-effect-intensity'}
-                        onChange={onSetEffectIntensity}
-                        accentClass="bg-[#C6D47B]"
-                      />
-
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {ALL_EFFECT_MODULES.map((fx) => {
-                          const active = activeEffectId === fx.id;
-                          const id = `fx-card-${fx.id}`;
+                      <div className="grid grid-cols-3 gap-1">
+                        {RESOLUTION_PRESETS.map((res) => {
+                          const active = currentRes === res.label;
+                          const id = `res-${res.width}`;
                           return (
                             <AirButton
-                              key={fx.id}
+                              key={res.label}
                               registry={registry}
                               id={id}
-                              label={fx.name}
-                              type="effect_card"
+                              label={`Resolution ${res.label}`}
                               panelId={panel.id}
                               panelZIndex={panel.zIndex}
                               scrollContainerId={scrollId}
                               hovered={isHovered(id)}
-                              onActivate={() => onSetActiveEffect(active ? null : fx.id)}
-                              className={`p-2 border text-left transition-colors cursor-pointer ${
+                              onActivate={() => onChangeResolution(res.width, res.height)}
+                              className={`h-7 border font-mono text-[10px] cursor-pointer transition-colors ${
                                 active
-                                  ? 'border-[#C6D47B] bg-[#C6D47B]/14 text-[#F1EDE4]'
-                                  : 'border-[rgba(241,237,228,0.1)] bg-[#171715] text-[#D9D3C7] hover:border-[#D8794D]'
+                                  ? 'border-[#D8794D] bg-[#D8794D]/16 text-[#F1EDE4]'
+                                  : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E] hover:text-[#F1EDE4]'
                               }`}
                             >
-                              <div className="font-mono text-[10.5px] font-semibold truncate">
-                                {fx.name}
-                              </div>
-                              <div className="text-[9.5px] text-[#8B927E] capitalize truncate">
-                                {fx.category}
-                              </div>
+                              {res.label}
                             </AirButton>
                           );
                         })}
                       </div>
+
+                      <div className="flex gap-1.5">
+                        <AirButton
+                          registry={registry}
+                          id="toggle-mirror"
+                          label="Mirror preview"
+                          type="toggle"
+                          panelId={panel.id}
+                          panelZIndex={panel.zIndex}
+                          scrollContainerId={scrollId}
+                          hovered={isHovered('toggle-mirror')}
+                          onActivate={() =>
+                            onUpdatePreferences({ mirrored: !preferences.mirrored })
+                          }
+                          className={`flex-1 h-7 px-2 inline-flex items-center justify-center gap-1 border text-[11px] cursor-pointer ${
+                            preferences.mirrored
+                              ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                              : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7]'
+                          }`}
+                        >
+                          <FlipHorizontal2 className="w-3 h-3" aria-hidden="true" />
+                          <span>Mirror</span>
+                        </AirButton>
+
+                        <AirButton
+                          registry={registry}
+                          id="toggle-overlay"
+                          label="Skeleton overlay"
+                          type="toggle"
+                          panelId={panel.id}
+                          panelZIndex={panel.zIndex}
+                          scrollContainerId={scrollId}
+                          hovered={isHovered('toggle-overlay')}
+                          onActivate={() =>
+                            onUpdatePreferences({
+                              showTrackingOverlay: !preferences.showTrackingOverlay,
+                            })
+                          }
+                          className={`flex-1 h-7 px-2 inline-flex items-center justify-center gap-1 border text-[11px] cursor-pointer ${
+                            preferences.showTrackingOverlay
+                              ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                              : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7]'
+                          }`}
+                        >
+                          <Activity className="w-3 h-3" aria-hidden="true" />
+                          <span>Overlay</span>
+                        </AirButton>
+                      </div>
+                    </>
+                  )}
+                </PanelFrame>
+              );
+            }
+
+            if (panel.kind === 'diagnostics') {
+              return (
+                <PanelFrame
+                  key={panel.id}
+                  registry={registry}
+                  panel={panel}
+                  isDragging={draggingPanelId === panel.id}
+                  hoveredTargetId={hoveredTargetId}
+                  onFocus={() => onFocusPanel(panel.id)}
+                  onMinimize={() => onToggleMinimizePanel(panel.id)}
+                  onToggleLock={() => onToggleLockPanel(panel.id)}
+                  onHide={() => onSetPanelVisible(panel.id, false)}
+                  onResize={(w, h) => onResizePanel(panel.id, w, h)}
+                >
+                  {() => (
+                    <div className="space-y-1">
+                      <StatusRow
+                        label="Inference (cur / EMA)"
+                        value={`${tracking.inferenceMs ?? '—'} / ${tracking.emaInferenceMs ?? '—'} ms`}
+                        active={tracking.inferenceMs !== null}
+                      />
+                      <StatusRow
+                        label="Processing / Cam FPS"
+                        value={`${tracking.processingFps ?? '—'} / ${camera.fps ?? '—'}`}
+                        active={tracking.processingFps !== null}
+                      />
+                      <StatusRow
+                        label="Active Gesture"
+                        value={`${gesture.label} (${gesture.state})`}
+                        active={gesture.gestureName !== 'none'}
+                      />
+                      <StatusRow
+                        label="Ambient Luma"
+                        value={`${tracking.averageLuma ?? '—'}${tracking.lowLightWarning ? ' LOW' : ''}`}
+                        active={!tracking.lowLightWarning}
+                      />
+                      <StatusRow
+                        label="Active Effect"
+                        value={activeEffectId ?? 'None'}
+                        active={activeEffectId !== null}
+                      />
                     </div>
-                  ) : deckTab === 'cursor' ? (
-                    <div className="space-y-2.5 text-[11px]">
-                      <div>
-                        <div className="text-[#8B927E] mb-1">Preferred hand</div>
-                        <div className="grid grid-cols-3 gap-1">
-                          {(['auto', 'Right', 'Left'] as const).map((handOpt) => {
-                            const id = `hand-opt-${handOpt}`;
-                            return (
+                  )}
+                </PanelFrame>
+              );
+            }
+
+            if (panel.kind === 'controls') {
+              return (
+                <PanelFrame
+                  key={panel.id}
+                  registry={registry}
+                  panel={panel}
+                  isDragging={draggingPanelId === panel.id}
+                  hoveredTargetId={hoveredTargetId}
+                  onFocus={() => onFocusPanel(panel.id)}
+                  onMinimize={() => onToggleMinimizePanel(panel.id)}
+                  onToggleLock={() => onToggleLockPanel(panel.id)}
+                  onHide={() => onSetPanelVisible(panel.id, false)}
+                  onResize={(w, h) => onResizePanel(panel.id, w, h)}
+                  titleOverride={activeSectionMeta.label}
+                  subtitleOverride={panel.locked ? 'LOCKED' : undefined}
+                >
+                  {(scrollId) => (
+                    <>
+                      {/* ── SECTION A: COMMAND CENTER ── */}
+                      {activeSection === 'command' && (
+                        <div className="space-y-3">
+                          <div className="bg-[#171715] border border-[rgba(241,237,228,0.08)] p-2.5">
+                            <StatusRow
+                              label="Camera"
+                              value={camera.ready ? `${camera.width}×${camera.height}` : camera.status}
+                              active={camera.ready}
+                            />
+                            <StatusRow
+                              label="Hand Tracking"
+                              value={
+                                tracking.availability.handAvailable
+                                  ? `${tracking.handsDetected}/2 (${Math.round(tracking.hand * 100)}%)`
+                                  : 'Unavailable'
+                              }
+                              active={tracking.handsDetected > 0}
+                            />
+                            <StatusRow
+                              label="Face Tracking"
+                              value={
+                                tracking.availability.faceAvailable
+                                  ? `${tracking.facesDetected}/1 (${Math.round(tracking.face * 100)}%)`
+                                  : 'Unavailable'
+                              }
+                              active={tracking.facesDetected > 0}
+                            />
+                            <StatusRow
+                              label="Head Tracking"
+                              value={headPose.available ? headPose.direction : 'Idle'}
+                              active={headPose.available}
+                            />
+                            <StatusRow
+                              label="Gaze (Optional)"
+                              value={
+                                preferences.enableGazeTracking
+                                  ? gaze.available
+                                    ? `${Math.round(gaze.confidence * 100)}%`
+                                    : 'Searching'
+                                  : 'Off'
+                              }
+                              active={preferences.enableGazeTracking && gaze.available}
+                            />
+                            <StatusRow
+                              label="Interaction Mode"
+                              value={`${interactionMode.toUpperCase()} · P${activePriority}`}
+                              active={lifecycle === 'active'}
+                            />
+                            <StatusRow
+                              label="Calibration"
+                              value={
+                                calibration.completed
+                                  ? `Ready (${calibration.sampleCount} samples)`
+                                  : 'Pending'
+                              }
+                              active={calibration.completed}
+                            />
+                          </div>
+
+                          <div className="bg-[#171715] border border-[rgba(241,237,228,0.08)] p-2.5 space-y-1.5">
+                            <div className="flex items-center justify-between font-mono text-[10.5px]">
+                              <span className="text-[#8B927E]">GESTURE</span>
+                              <span className="text-[#C6D47B]">
+                                {gesture.label} · {gesture.state}
+                              </span>
+                            </div>
+                            <div className="h-1.5 bg-[#24231F] overflow-hidden">
+                              <div
+                                className="h-full bg-[#D8794D] transition-[width] duration-75"
+                                style={{ width: `${Math.round(gesture.progress * 100)}%` }}
+                              />
+                            </div>
+                            <p className="text-[10.5px] text-[#787469]">
+                              Pinch = select · Hold = move · Two hands = expand/shrink · Open palm =
+                              menu · Head turn = switch section.
+                            </p>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <AirButton
+                              registry={registry}
+                              id="cmd-recalibrate"
+                              label="Recalibrate"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('cmd-recalibrate')}
+                              onActivate={onRecalibrate}
+                              className="h-8 border border-[#D8794D]/55 bg-[#D8794D]/14 text-[#F1EDE4] text-[11px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <Crosshair className="w-3.5 h-3.5" />
+                              Recalibrate
+                            </AirButton>
+                            <AirButton
+                              registry={registry}
+                              id="cmd-open-canvas"
+                              label="Open 3D Canvas"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('cmd-open-canvas')}
+                              onActivate={() => onSetActiveSection('canvas')}
+                              className="h-8 border border-[rgba(241,237,228,0.14)] bg-[#171715] text-[#C6D47B] text-[11px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <Box className="w-3.5 h-3.5" />
+                              3D Canvas
+                            </AirButton>
+                            <AirButton
+                              registry={registry}
+                              id="cmd-open-effects"
+                              label="PlayCam Effects"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('cmd-open-effects')}
+                              onActivate={() => onSetActiveSection('effects')}
+                              className="h-8 border border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7] text-[11px] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <Sparkles className="w-3.5 h-3.5" />
+                              Effects
+                            </AirButton>
+                            <AirButton
+                              registry={registry}
+                              id="cmd-restore-panels"
+                              label="Restore Panels"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('cmd-restore-panels')}
+                              onActivate={onRestoreAllPanels}
+                              className="h-8 border border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7] text-[11px] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <LayoutGrid className="w-3.5 h-3.5" />
+                              Restore UI
+                            </AirButton>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* ── SECTION B: CREATIVE CANVAS ── */}
+                      {activeSection === 'canvas' && (
+                        <div className="space-y-3">
+                          <div className="space-y-1.5">
+                            <span className="text-[10px] uppercase tracking-[0.14em] text-[#8B927E]">
+                              Add 3D Sculpture
+                            </span>
+                            <div className="grid grid-cols-3 gap-1">
+                              {CANVAS_OBJECT_KINDS.map((item) => {
+                                const id = `canvas-add-${item.kind}`;
+                                return (
+                                  <AirButton
+                                    key={item.kind}
+                                    registry={registry}
+                                    id={id}
+                                    label={`Add ${item.label}`}
+                                    panelId={panel.id}
+                                    panelZIndex={panel.zIndex}
+                                    scrollContainerId={scrollId}
+                                    hovered={isHovered(id)}
+                                    onActivate={() => onAddCanvasObject(item.kind)}
+                                    className="h-7 border border-[rgba(241,237,228,0.12)] bg-[#171715] text-[10.5px] text-[#F1EDE4] hover:border-[#C6D47B] inline-flex items-center justify-center gap-1 cursor-pointer"
+                                  >
+                                    <Plus className="w-3 h-3 text-[#C6D47B]" />
+                                    {item.label}
+                                  </AirButton>
+                                );
+                              })}
                               <AirButton
-                                key={handOpt}
                                 registry={registry}
-                                id={id}
-                                label={`Hand ${handOpt}`}
+                                id="canvas-burst"
+                                label="Particle Burst"
                                 panelId={panel.id}
                                 panelZIndex={panel.zIndex}
                                 scrollContainerId={scrollId}
-                                hovered={isHovered(id)}
-                                onActivate={() => onUpdatePreferences({ preferredHand: handOpt })}
-                                className={`h-7 border capitalize cursor-pointer ${
-                                  preferences.preferredHand === handOpt
-                                    ? 'border-[#C6D47B] bg-[#C6D47B]/12 text-[#C6D47B]'
-                                    : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E]'
+                                hovered={isHovered('canvas-burst')}
+                                onActivate={onEmitCanvasTrailBurst}
+                                className="h-7 border border-[#D8A256]/45 bg-[#D8A256]/10 text-[10.5px] text-[#D8A256] inline-flex items-center justify-center gap-1 cursor-pointer"
+                              >
+                                <Sparkles className="w-3 h-3" />
+                                Burst
+                              </AirButton>
+                            </div>
+                          </div>
+
+                          <div className="flex gap-1.5">
+                            <AirButton
+                              registry={registry}
+                              id="canvas-trails-toggle"
+                              label="Toggle Particle Trails"
+                              type="toggle"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('canvas-trails-toggle')}
+                              onActivate={onToggleCanvasParticles}
+                              className={`flex-1 h-7 border text-[10.5px] font-medium cursor-pointer ${
+                                canvasState.particleTrailsEnabled
+                                  ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                                  : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E]'
+                              }`}
+                            >
+                              Trails: {canvasState.particleTrailsEnabled ? 'On' : 'Off'}
+                            </AirButton>
+                            <AirButton
+                              registry={registry}
+                              id="canvas-clear-all"
+                              label="Clear Canvas"
+                              type="destructive_button"
+                              destructive
+                              destructiveDescription="Remove all 3D objects from the Creative Canvas."
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('canvas-clear-all')}
+                              onActivate={onClearCanvasObjects}
+                              className="px-3 h-7 border border-[#D4624C]/45 bg-[#171715] text-[#F1B4A6] text-[10.5px] cursor-pointer"
+                            >
+                              Clear
+                            </AirButton>
+                          </div>
+
+                          {canvasState.objects.length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {canvasState.objects.map((obj) => (
+                                <button
+                                  key={obj.id}
+                                  type="button"
+                                  onClick={() => onSelectCanvasObject(obj.id)}
+                                  className={`px-2 py-1 border text-[10px] font-mono inline-flex items-center gap-1.5 cursor-pointer ${
+                                    obj.id === canvasState.selectedObjectId
+                                      ? 'border-[#C6D47B] bg-[#C6D47B]/14 text-[#F1EDE4]'
+                                      : 'border-[rgba(241,237,228,0.10)] bg-[#171715] text-[#A8A398]'
+                                  }`}
+                                >
+                                  <span
+                                    className="w-2 h-2 rounded-full"
+                                    style={{ backgroundColor: obj.color }}
+                                  />
+                                  {obj.name}
+                                </button>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="p-3 border border-[rgba(241,237,228,0.08)] bg-[#171715] text-[11px] text-[#8B927E]">
+                              Canvas is empty — add a 3D sculpture above.
+                            </div>
+                          )}
+
+                          {selectedCanvasObj ? (
+                            <div className="bg-[#171715] border border-[rgba(241,237,228,0.08)] p-2.5 space-y-2.5">
+                              <div className="flex items-center justify-between">
+                                <span className="font-mono text-[10.5px] text-[#C6D47B]">
+                                  {selectedCanvasObj.name}
+                                </span>
+                                <AirButton
+                                  registry={registry}
+                                  id="canvas-delete-selected"
+                                  label={`Delete ${selectedCanvasObj.name}`}
+                                  type="destructive_button"
+                                  destructive
+                                  destructiveDescription={`Permanently remove "${selectedCanvasObj.name}" from the Creative Canvas?`}
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('canvas-delete-selected')}
+                                  onActivate={() => onDeleteCanvasObject(selectedCanvasObj.id)}
+                                  className="px-2 h-6 border border-[#D4624C]/55 bg-[#D4624C]/12 text-[#F1B4A6] text-[10px] inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                  Delete
+                                </AirButton>
+                              </div>
+
+                              <div className="grid grid-cols-6 gap-1">
+                                {CANVAS_SWATCHES.map((sw) => (
+                                  <button
+                                    key={sw.hex}
+                                    type="button"
+                                    title={sw.label}
+                                    onClick={() =>
+                                      onUpdateCanvasObject(selectedCanvasObj.id, { color: sw.hex })
+                                    }
+                                    style={{ backgroundColor: sw.hex }}
+                                    className={`h-6 border cursor-pointer ${
+                                      selectedCanvasObj.color.toUpperCase() === sw.hex
+                                        ? 'border-[#F1EDE4] ring-1 ring-[#C6D47B]'
+                                        : 'border-[rgba(241,237,228,0.2)]'
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+
+                              <AirSliderControl
+                                registry={registry}
+                                id="canvas-scale"
+                                label="Scale / Resize"
+                                min={0.4}
+                                max={2.2}
+                                step={0.05}
+                                value={selectedCanvasObj.scale}
+                                unit="×"
+                                panelId={panel.id}
+                                panelZIndex={panel.zIndex}
+                                scrollContainerId={scrollId}
+                                hovered={isHovered('canvas-scale')}
+                                active={activeSliderId === 'canvas-scale'}
+                                onChange={(val) =>
+                                  onUpdateCanvasObject(selectedCanvasObj.id, { scale: val })
+                                }
+                              />
+                              <AirSliderControl
+                                registry={registry}
+                                id="canvas-pos-x"
+                                label="Position X"
+                                min={-3.0}
+                                max={3.0}
+                                step={0.1}
+                                value={selectedCanvasObj.position[0]}
+                                panelId={panel.id}
+                                panelZIndex={panel.zIndex}
+                                scrollContainerId={scrollId}
+                                hovered={isHovered('canvas-pos-x')}
+                                active={activeSliderId === 'canvas-pos-x'}
+                                onChange={(val) =>
+                                  onUpdateCanvasObject(selectedCanvasObj.id, {
+                                    position: [
+                                      val,
+                                      selectedCanvasObj.position[1],
+                                      selectedCanvasObj.position[2],
+                                    ],
+                                  })
+                                }
+                              />
+                              <AirSliderControl
+                                registry={registry}
+                                id="canvas-pos-y"
+                                label="Position Y"
+                                min={-1.8}
+                                max={2.0}
+                                step={0.1}
+                                value={selectedCanvasObj.position[1]}
+                                panelId={panel.id}
+                                panelZIndex={panel.zIndex}
+                                scrollContainerId={scrollId}
+                                hovered={isHovered('canvas-pos-y')}
+                                active={activeSliderId === 'canvas-pos-y'}
+                                onChange={(val) =>
+                                  onUpdateCanvasObject(selectedCanvasObj.id, {
+                                    position: [
+                                      selectedCanvasObj.position[0],
+                                      val,
+                                      selectedCanvasObj.position[2],
+                                    ],
+                                  })
+                                }
+                              />
+                              <AirSliderControl
+                                registry={registry}
+                                id="canvas-rot-y"
+                                label="Rotate Yaw"
+                                min={-3.14}
+                                max={3.14}
+                                step={0.1}
+                                value={selectedCanvasObj.rotation[1]}
+                                unit=" rad"
+                                accentClass="bg-[#C6D47B]"
+                                panelId={panel.id}
+                                panelZIndex={panel.zIndex}
+                                scrollContainerId={scrollId}
+                                hovered={isHovered('canvas-rot-y')}
+                                active={activeSliderId === 'canvas-rot-y'}
+                                onChange={(val) =>
+                                  onUpdateCanvasObject(selectedCanvasObj.id, {
+                                    rotation: [
+                                      selectedCanvasObj.rotation[0],
+                                      val,
+                                      selectedCanvasObj.rotation[2],
+                                    ],
+                                  })
+                                }
+                              />
+                            </div>
+                          ) : null}
+                        </div>
+                      )}
+
+                      {/* ── SECTION C: MEDIA CONTROL (PlayCam Built-In Audio) ── */}
+                      {activeSection === 'media' && (
+                        <div className="space-y-3">
+                          <div className="bg-[#171715] border border-[rgba(241,237,228,0.08)] p-3 space-y-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <div className="font-display text-[14px] font-medium text-[#F1EDE4]">
+                                  {currentTrack.title}
+                                </div>
+                                <div className="text-[11px] text-[#8B927E]">
+                                  {currentTrack.subtitle}
+                                </div>
+                              </div>
+                              <span
+                                className="w-2.5 h-2.5 rounded-full mt-1 shrink-0"
+                                style={{
+                                  backgroundColor: mediaState.isPlaying
+                                    ? currentTrack.accent
+                                    : '#4D4A43',
+                                }}
+                              />
+                            </div>
+
+                            <AirSliderControl
+                              registry={registry}
+                              id="media-seek"
+                              label={`Progress (${formatClock(mediaState.progressSec)} / ${formatClock(mediaState.durationSec)})`}
+                              min={0}
+                              max={Math.max(1, mediaState.durationSec)}
+                              step={1}
+                              value={mediaState.progressSec}
+                              unit="s"
+                              accentClass="bg-[#D8A256]"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('media-seek')}
+                              active={activeSliderId === 'media-seek'}
+                              onChange={onMediaSeek}
+                            />
+
+                            <div className="grid grid-cols-3 gap-1.5 pt-1">
+                              <AirButton
+                                registry={registry}
+                                id="media-prev"
+                                label="Previous Track"
+                                panelId={panel.id}
+                                panelZIndex={panel.zIndex}
+                                scrollContainerId={scrollId}
+                                hovered={isHovered('media-prev')}
+                                onActivate={onMediaPrev}
+                                className="h-9 border border-[rgba(241,237,228,0.12)] bg-[#24231F] text-[#F1EDE4] inline-flex items-center justify-center cursor-pointer"
+                              >
+                                <ChevronLeft className="w-4 h-4" />
+                              </AirButton>
+                              <AirButton
+                                registry={registry}
+                                id="media-play-pause"
+                                label={mediaState.isPlaying ? 'Pause Audio' : 'Play Audio'}
+                                panelId={panel.id}
+                                panelZIndex={panel.zIndex}
+                                scrollContainerId={scrollId}
+                                hovered={isHovered('media-play-pause')}
+                                onActivate={onMediaTogglePlay}
+                                className="h-9 border border-[#D8794D] bg-[#D8794D]/22 text-[#F1EDE4] inline-flex items-center justify-center cursor-pointer"
+                              >
+                                {mediaState.isPlaying ? (
+                                  <Pause className="w-4 h-4" />
+                                ) : (
+                                  <Play className="w-4 h-4" />
+                                )}
+                              </AirButton>
+                              <AirButton
+                                registry={registry}
+                                id="media-next"
+                                label="Next Track"
+                                panelId={panel.id}
+                                panelZIndex={panel.zIndex}
+                                scrollContainerId={scrollId}
+                                hovered={isHovered('media-next')}
+                                onActivate={onMediaNext}
+                                className="h-9 border border-[rgba(241,237,228,0.12)] bg-[#24231F] text-[#F1EDE4] inline-flex items-center justify-center cursor-pointer"
+                              >
+                                <ChevronRight className="w-4 h-4" />
+                              </AirButton>
+                            </div>
+                          </div>
+
+                          <div className="bg-[#171715] border border-[rgba(241,237,228,0.08)] p-2.5 space-y-1.5">
+                            <div className="flex items-center gap-1.5 text-[10.5px] text-[#8B927E]">
+                              <Volume2 className="w-3.5 h-3.5 text-[#D8794D]" />
+                              <span>Playback Volume</span>
+                            </div>
+                            <AirSliderControl
+                              registry={registry}
+                              id="media-volume"
+                              label="Gain"
+                              min={0}
+                              max={1}
+                              step={0.05}
+                              value={mediaState.volume}
+                              accentClass="bg-[#C6D47B]"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('media-volume')}
+                              active={activeSliderId === 'media-volume'}
+                              onChange={onMediaSetVolume}
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            {mediaState.tracks.map((tr, idx) => {
+                              const active = idx === mediaState.currentTrackIndex;
+                              const id = `media-track-${tr.id}`;
+                              return (
+                                <AirButton
+                                  key={tr.id}
+                                  registry={registry}
+                                  id={id}
+                                  label={`Play ${tr.title}`}
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered(id)}
+                                  onActivate={() => onMediaSelectTrack(idx)}
+                                  className={`w-full px-2.5 py-2 border text-left flex items-center justify-between gap-2 cursor-pointer ${
+                                    active
+                                      ? 'border-[#D8794D]/65 bg-[#D8794D]/12 text-[#F1EDE4]'
+                                      : 'border-[rgba(241,237,228,0.08)] bg-[#171715] text-[#A8A398] hover:text-[#F1EDE4]'
+                                  }`}
+                                >
+                                  <div className="min-w-0">
+                                    <div className="text-[11.5px] font-medium truncate">
+                                      {tr.title}
+                                    </div>
+                                    <div className="text-[10px] text-[#787469] truncate">
+                                      {tr.subtitle}
+                                    </div>
+                                  </div>
+                                  <span className="font-mono text-[10px] shrink-0">
+                                    {formatClock(tr.durationSec)}
+                                  </span>
+                                </AirButton>
+                              );
+                            })}
+                          </div>
+
+                          <p className="text-[10px] text-[#787469] leading-relaxed">
+                            Built-in PlayCam Web Audio soundscapes. Controls apply only inside
+                            PlayCam and do not control external desktop apps.
+                          </p>
+                        </div>
+                      )}
+
+                      {/* ── SECTION D: PLAYCAM EFFECTS ── */}
+                      {activeSection === 'effects' && (
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap gap-1">
+                            {EFFECT_CATEGORIES.map((cat) => (
+                              <button
+                                key={cat}
+                                type="button"
+                                onClick={() => setEffectCategory(cat)}
+                                className={`px-2 h-6 border text-[10px] uppercase tracking-wider cursor-pointer ${
+                                  effectCategory === cat
+                                    ? 'border-[#D8794D] bg-[#D8794D]/16 text-[#F1EDE4]'
+                                    : 'border-[rgba(241,237,228,0.10)] bg-[#171715] text-[#8B927E]'
                                 }`}
                               >
-                                {handOpt}
-                              </AirButton>
-                            );
-                          })}
-                        </div>
-                      </div>
+                                {cat}
+                              </button>
+                            ))}
+                          </div>
 
-                      <AirSliderControl
-                        registry={registry}
-                        id="slider-cursor-sens"
-                        label="Cursor sensitivity"
-                        min={0.5}
-                        max={1.8}
-                        step={0.05}
-                        value={preferences.handSensitivity}
-                        unit="×"
-                        panelId={panel.id}
-                        panelZIndex={panel.zIndex}
-                        scrollContainerId={scrollId}
-                        hovered={isHovered('slider-cursor-sens')}
-                        active={activeSliderId === 'slider-cursor-sens'}
-                        onChange={(val) => onUpdatePreferences({ handSensitivity: val })}
-                      />
-
-                      <AirSliderControl
-                        registry={registry}
-                        id="slider-cursor-smooth"
-                        label="Filtering responsiveness"
-                        min={0.1}
-                        max={0.85}
-                        step={0.02}
-                        value={preferences.cursorSmoothing}
-                        panelId={panel.id}
-                        panelZIndex={panel.zIndex}
-                        scrollContainerId={scrollId}
-                        hovered={isHovered('slider-cursor-smooth')}
-                        active={activeSliderId === 'slider-cursor-smooth'}
-                        onChange={(val) => onUpdatePreferences({ cursorSmoothing: val })}
-                      />
-
-                      <AirSliderControl
-                        registry={registry}
-                        id="slider-cursor-range"
-                        label="Movement reach range"
-                        min={0.65}
-                        max={1.35}
-                        step={0.05}
-                        value={preferences.movementRange}
-                        unit="×"
-                        panelId={panel.id}
-                        panelZIndex={panel.zIndex}
-                        scrollContainerId={scrollId}
-                        hovered={isHovered('slider-cursor-range')}
-                        active={activeSliderId === 'slider-cursor-range'}
-                        onChange={(val) => onUpdatePreferences({ movementRange: val })}
-                        accentClass="bg-[#C6D47B]"
-                      />
-
-                      <AirSliderControl
-                        registry={registry}
-                        id="slider-cursor-deadzone"
-                        label="Dead zone"
-                        min={0}
-                        max={0.025}
-                        step={0.001}
-                        value={preferences.deadZone}
-                        panelId={panel.id}
-                        panelZIndex={panel.zIndex}
-                        scrollContainerId={scrollId}
-                        hovered={isHovered('slider-cursor-deadzone')}
-                        active={activeSliderId === 'slider-cursor-deadzone'}
-                        onChange={(val) => onUpdatePreferences({ deadZone: val })}
-                      />
-
-                      <AirButton
-                        registry={registry}
-                        id="btn-recalibrate-cursor"
-                        label="Recalibrate 5-Point Bounds"
-                        panelId={panel.id}
-                        panelZIndex={panel.zIndex}
-                        scrollContainerId={scrollId}
-                        hovered={isHovered('btn-recalibrate-cursor')}
-                        onActivate={onRecalibrate}
-                        className="w-full h-8 border border-[#D8794D]/60 bg-[#D8794D]/14 text-[#F1EDE4] inline-flex items-center justify-center gap-1.5 text-[11px] font-medium hover:bg-[#D8794D]/26 cursor-pointer"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5 text-[#D8794D]" aria-hidden="true" />
-                        <span>Recalibrate 5-Point Bounds</span>
-                      </AirButton>
-                    </div>
-                  ) : deckTab === 'gestures' ? (
-                    <div className="space-y-2.5 text-[11px]">
-                      <div className="bg-[#171715] p-2.5 border border-[rgba(241,237,228,0.08)] space-y-1.5 font-mono text-[10.5px] tabular-nums">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[#F1EDE4] font-semibold truncate">
-                            {gesture.label}
-                          </span>
-                          <span
-                            className={
-                              gesture.state === 'ACTIVATED' || gesture.state === 'HOLDING'
-                                ? 'text-[#C6D47B]'
-                                : gesture.state === 'CANDIDATE'
-                                  ? 'text-[#D8794D]'
-                                  : gesture.state === 'TRACKING_LOST'
-                                    ? 'text-[#D4624C]'
-                                    : 'text-[#8B927E]'
-                            }
-                          >
-                            {gesture.state}
-                          </span>
-                        </div>
-                        <div className="w-full h-1.5 bg-[#24231F] overflow-hidden">
-                          <div
-                            className="h-full bg-[#C6D47B] transition-all duration-75"
-                            style={{ width: `${Math.round(gesture.progress * 100)}%` }}
-                          />
-                        </div>
-                        <div className="flex justify-between text-[#A8A398]">
-                          <span>Hand: {gesture.activeHand}</span>
-                          <span>
-                            Conf {Math.round(gesture.confidence * 100)}% · Hold{' '}
-                            {gesture.movement.holdDurationMs}ms
-                          </span>
-                        </div>
-                      </div>
-
-                      <AirSliderControl
-                        registry={registry}
-                        id="slider-pinch-threshold"
-                        label="Pinch proximity threshold"
-                        min={0.2}
-                        max={0.55}
-                        step={0.02}
-                        value={preferences.pinchThreshold}
-                        panelId={panel.id}
-                        panelZIndex={panel.zIndex}
-                        scrollContainerId={scrollId}
-                        hovered={isHovered('slider-pinch-threshold')}
-                        active={activeSliderId === 'slider-pinch-threshold'}
-                        onChange={(val) => onUpdatePreferences({ pinchThreshold: val })}
-                      />
-
-                      {mappingError ? (
-                        <div
-                          role="alert"
-                          className="p-2 border border-[#D4624C]/60 bg-[#D4624C]/14 text-[#F1B4A6] text-[10.5px] leading-snug"
-                        >
-                          {mappingError}
-                        </div>
-                      ) : null}
-
-                      <div className="space-y-1.5 border-t border-[rgba(241,237,228,0.08)] pt-2">
-                        <div className="flex items-center justify-between text-[10.5px] text-[#8B927E]">
-                          <span>Gesture mappings</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setMappingError(null);
-                              onResetGestureMappings();
-                            }}
-                            className="text-[#D8794D] hover:underline cursor-pointer"
-                          >
-                            Reset defaults
-                          </button>
-                        </div>
-
-                        <div className="space-y-1.5">
-                          {CUSTOMIZABLE_GESTURES.map((gName) => {
-                            const assignedAction = preferences.gestureMappings[gName];
-                            return (
-                              <label
-                                key={gName}
-                                className="flex items-center justify-between gap-2 bg-[#171715] px-2 py-1.5 border border-[rgba(241,237,228,0.07)]"
-                              >
-                                <span className="text-[10.5px] text-[#D9D3C7] truncate">
-                                  {GESTURE_LABELS[gName]}
-                                </span>
-                                <select
-                                  aria-label={`Action for ${GESTURE_LABELS[gName]}`}
-                                  value={assignedAction}
-                                  onChange={(e) => {
-                                    const res = onUpdateGestureMapping(
-                                      gName,
-                                      e.target.value as AirGestureActionId,
-                                    );
-                                    if (!res.ok) {
-                                      setMappingError(res.reason ?? 'Invalid gesture mapping.');
-                                    } else {
-                                      setMappingError(null);
-                                    }
-                                  }}
-                                  className="max-w-[140px] h-6 px-1.5 bg-[#24231F] border border-[rgba(241,237,228,0.12)] text-[10px] text-[#F1EDE4]"
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <AirButton
+                              registry={registry}
+                              id="fx-clear"
+                              label="Clear Effect"
+                              type="effect_card"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('fx-clear')}
+                              onActivate={() => onSetActiveEffect(null)}
+                              className={`h-8 border text-[10.5px] font-medium cursor-pointer ${
+                                !activeEffectId
+                                  ? 'border-[#C6D47B] bg-[#C6D47B]/12 text-[#C6D47B]'
+                                  : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                              }`}
+                            >
+                              Off / Clear
+                            </AirButton>
+                            {filteredEffects.map((mod) => {
+                              const active = activeEffectId === mod.id;
+                              const id = `fx-${mod.id}`;
+                              return (
+                                <AirButton
+                                  key={mod.id}
+                                  registry={registry}
+                                  id={id}
+                                  label={mod.name}
+                                  type="effect_card"
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered(id)}
+                                  onActivate={() =>
+                                    onSetActiveEffect(active ? null : mod.id)
+                                  }
+                                  className={`h-8 px-2 border text-[10.5px] font-medium truncate cursor-pointer ${
+                                    active
+                                      ? 'border-[#D8794D] bg-[#D8794D]/22 text-[#F1EDE4]'
+                                      : 'border-[rgba(241,237,228,0.10)] bg-[#171715] text-[#D9D3C7] hover:border-[#D8794D]/50'
+                                  }`}
                                 >
-                                  {ALL_ACTION_OPTIONS.map((act) => (
-                                    <option key={act} value={act}>
-                                      {GESTURE_ACTION_LABELS[act]}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                            );
-                          })}
+                                  {mod.name}
+                                </AirButton>
+                              );
+                            })}
+                          </div>
+
+                          <div className="bg-[#171715] border border-[rgba(241,237,228,0.08)] p-2.5 space-y-2.5">
+                            <AirSliderControl
+                              registry={registry}
+                              id="fx-intensity"
+                              label="Effect Intensity"
+                              min={0.2}
+                              max={2.0}
+                              step={0.1}
+                              value={effectIntensity}
+                              unit="×"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('fx-intensity')}
+                              active={activeSliderId === 'fx-intensity'}
+                              onChange={onSetEffectIntensity}
+                            />
+
+                            {activeEffectMod ? (
+                              <div className="pt-2 border-t border-[rgba(241,237,228,0.08)] space-y-2">
+                                <div className="flex items-center justify-between">
+                                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#C6D47B]">
+                                    {activeEffectMod.name} Settings
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={onResetActiveEffect}
+                                    className="text-[10px] text-[#8B927E] hover:text-[#F1EDE4] inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <RotateCcw className="w-3 h-3" />
+                                    Reset
+                                  </button>
+                                </div>
+
+                                {activeEffectMod.parameters.map((param) => {
+                                  const rawVal = activeEffectParams[param.key] ?? param.defaultValue;
+                                  if (param.kind === 'range') {
+                                    return (
+                                      <AirSliderControl
+                                        key={param.key}
+                                        registry={registry}
+                                        id={`fxp-${activeEffectMod.id}-${param.key}`}
+                                        label={param.label}
+                                        min={param.min}
+                                        max={param.max}
+                                        step={param.step}
+                                        value={typeof rawVal === 'number' ? rawVal : param.defaultValue}
+                                        accentClass="bg-[#8B927E]"
+                                        panelId={panel.id}
+                                        panelZIndex={panel.zIndex}
+                                        scrollContainerId={scrollId}
+                                        hovered={isHovered(`fxp-${activeEffectMod.id}-${param.key}`)}
+                                        active={
+                                          activeSliderId === `fxp-${activeEffectMod.id}-${param.key}`
+                                        }
+                                        onChange={(val) =>
+                                          onSetEffectParameter(activeEffectMod.id, param.key, val)
+                                        }
+                                      />
+                                    );
+                                  }
+
+                                  if (param.kind === 'toggle') {
+                                    const on = Boolean(rawVal);
+                                    return (
+                                      <button
+                                        key={param.key}
+                                        type="button"
+                                        onClick={() =>
+                                          onSetEffectParameter(activeEffectMod.id, param.key, !on)
+                                        }
+                                        className={`w-full h-7 px-2 border flex items-center justify-between text-[11px] cursor-pointer ${
+                                          on
+                                            ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                                            : 'border-[rgba(241,237,228,0.12)] bg-[#24231F] text-[#A8A398]'
+                                        }`}
+                                      >
+                                        <span>{param.label}</span>
+                                        <span className="font-mono text-[10px]">
+                                          {on ? 'ON' : 'OFF'}
+                                        </span>
+                                      </button>
+                                    );
+                                  }
+
+                                  return (
+                                    <label key={param.key} className="block space-y-1">
+                                      <span className="font-mono text-[10px] text-[#A8A398]">
+                                        {param.label}
+                                      </span>
+                                      <select
+                                        value={String(rawVal)}
+                                        onChange={(e) =>
+                                          onSetEffectParameter(
+                                            activeEffectMod.id,
+                                            param.key,
+                                            e.target.value,
+                                          )
+                                        }
+                                        className="w-full h-7 px-2 bg-[#24231F] border border-[rgba(241,237,228,0.14)] text-[11px] text-[#F1EDE4]"
+                                      >
+                                        {param.options.map((opt) => (
+                                          <option key={opt.value} value={opt.value}>
+                                            {opt.label}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <p className="text-[10.5px] text-[#787469]">
+                                Select any PlayCam effect above to adjust its live parameters.
+                              </p>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    </div>
-                  ) : (
-                    /* Settings Tab: Input Mode, Head Navigation, Scroll Speed, Safety Controls */
-                    <div className="space-y-2.5 text-[11px]">
+                      )}
+
+                      {/* ── SECTION E: AIRSPACE SETTINGS ── */}
+                      {activeSection === 'settings' && (
+                        <div className="space-y-3">
+                          <div className="space-y-2 bg-[#171715] border border-[rgba(241,237,228,0.08)] p-2.5">
+                            <AirSliderControl
+                              registry={registry}
+                              id="set-hand-sens"
+                              label="Cursor Sensitivity"
+                              min={0.7}
+                              max={2.0}
+                              step={0.1}
+                              value={preferences.handSensitivity}
+                              unit="×"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('set-hand-sens')}
+                              active={activeSliderId === 'set-hand-sens'}
+                              onChange={(val) => onUpdatePreferences({ handSensitivity: val })}
+                            />
+                            <AirSliderControl
+                              registry={registry}
+                              id="set-gesture-sens"
+                              label="Gesture Sensitivity"
+                              min={0.6}
+                              max={1.8}
+                              step={0.1}
+                              value={preferences.gestureSensitivity}
+                              unit="×"
+                              accentClass="bg-[#C6D47B]"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('set-gesture-sens')}
+                              active={activeSliderId === 'set-gesture-sens'}
+                              onChange={(val) => onUpdatePreferences({ gestureSensitivity: val })}
+                            />
+                            <AirSliderControl
+                              registry={registry}
+                              id="set-smoothing"
+                              label="Cursor Smoothing"
+                              min={0.1}
+                              max={0.85}
+                              step={0.05}
+                              value={preferences.cursorSmoothing}
+                              accentClass="bg-[#8B927E]"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('set-smoothing')}
+                              active={activeSliderId === 'set-smoothing'}
+                              onChange={(val) => onUpdatePreferences({ cursorSmoothing: val })}
+                            />
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <span className="text-[10px] uppercase tracking-[0.14em] text-[#8B927E]">
+                              Preferred Hand
+                            </span>
+                            <div className="grid grid-cols-3 gap-1">
+                              {(['auto', 'Right', 'Left'] as const).map((hand) => (
+                                <AirButton
+                                  key={hand}
+                                  registry={registry}
+                                  id={`set-hand-${hand}`}
+                                  label={`Hand ${hand}`}
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered(`set-hand-${hand}`)}
+                                  onActivate={() => onUpdatePreferences({ preferredHand: hand })}
+                                  className={`h-7 border text-[10.5px] capitalize cursor-pointer ${
+                                    preferences.preferredHand === hand
+                                      ? 'border-[#C6D47B] bg-[#C6D47B]/14 text-[#C6D47B]'
+                                      : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7]'
+                                  }`}
+                                >
+                                  {hand}
+                                </AirButton>
+                              ))}
+                            </div>
+                          </div>
+
+                          {camera.availableDevices.length > 0 ? (
+                            <label className="block space-y-1">
+                              <span className="text-[10px] uppercase tracking-[0.14em] text-[#8B927E]">
+                                Camera Device
+                              </span>
+                              <select
+                                aria-label="Select camera"
+                                value={camera.activeDeviceId ?? ''}
+                                onChange={(e) => {
+                                  if (e.target.value) onSwitchDevice(e.target.value);
+                                }}
+                                className="w-full h-8 px-2 bg-[#171715] border border-[rgba(241,237,228,0.12)] text-[11px] text-[#F1EDE4]"
+                              >
+                                {camera.availableDevices.map((dev) => (
+                                  <option key={dev.deviceId} value={dev.deviceId}>
+                                    {dev.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          ) : null}
+
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <AirButton
+                              registry={registry}
+                              id="set-head-nav"
+                              label="Head Navigation"
+                              type="toggle"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('set-head-nav')}
+                              onActivate={() =>
+                                onUpdatePreferences({
+                                  enableHeadNavigation: !preferences.enableHeadNavigation,
+                                })
+                              }
+                              className={`h-7 border text-[10.5px] cursor-pointer ${
+                                preferences.enableHeadNavigation
+                                  ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                                  : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                              }`}
+                            >
+                              Head Nav: {preferences.enableHeadNavigation ? 'On' : 'Off'}
+                            </AirButton>
+                            <AirButton
+                              registry={registry}
+                              id="set-gaze"
+                              label="Gaze Tracking"
+                              type="toggle"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('set-gaze')}
+                              onActivate={() =>
+                                onUpdatePreferences({
+                                  enableGazeTracking: !preferences.enableGazeTracking,
+                                })
+                              }
+                              className={`h-7 border text-[10.5px] cursor-pointer ${
+                                preferences.enableGazeTracking
+                                  ? 'border-[#D8A256]/60 bg-[#D8A256]/12 text-[#D8A256]'
+                                  : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                              }`}
+                            >
+                              Gaze: {preferences.enableGazeTracking ? 'On' : 'Off'}
+                            </AirButton>
+                            <AirButton
+                              registry={registry}
+                              id="set-skeleton"
+                              label="Skeleton Overlay"
+                              type="toggle"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('set-skeleton')}
+                              onActivate={() =>
+                                onUpdatePreferences({
+                                  showTrackingOverlay: !preferences.showTrackingOverlay,
+                                })
+                              }
+                              className={`h-7 border text-[10.5px] cursor-pointer ${
+                                preferences.showTrackingOverlay
+                                  ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                                  : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                              }`}
+                            >
+                              Skeleton: {preferences.showTrackingOverlay ? 'On' : 'Off'}
+                            </AirButton>
+                            <AirButton
+                              registry={registry}
+                              id="set-mesh"
+                              label="Face Mesh"
+                              type="toggle"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('set-mesh')}
+                              onActivate={() =>
+                                onUpdatePreferences({
+                                  showFaceMesh: !preferences.showFaceMesh,
+                                })
+                              }
+                              className={`h-7 border text-[10.5px] cursor-pointer ${
+                                preferences.showFaceMesh
+                                  ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                                  : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                              }`}
+                            >
+                              Face Mesh: {preferences.showFaceMesh ? 'On' : 'Off'}
+                            </AirButton>
+                            <AirButton
+                              registry={registry}
+                              id="set-axes"
+                              label="Head Axes"
+                              type="toggle"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('set-axes')}
+                              onActivate={() =>
+                                onUpdatePreferences({
+                                  showHeadAxes: !preferences.showHeadAxes,
+                                })
+                              }
+                              className={`h-7 border text-[10.5px] cursor-pointer ${
+                                preferences.showHeadAxes
+                                  ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                                  : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                              }`}
+                            >
+                              Head Axes: {preferences.showHeadAxes ? 'On' : 'Off'}
+                            </AirButton>
+                            <AirButton
+                              registry={registry}
+                              id="set-lowlight"
+                              label="Low-Light Boost"
+                              type="toggle"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('set-lowlight')}
+                              onActivate={() =>
+                                onUpdatePreferences({
+                                  lowLightCompensation: !preferences.lowLightCompensation,
+                                })
+                              }
+                              className={`h-7 border text-[10.5px] cursor-pointer ${
+                                preferences.lowLightCompensation
+                                  ? 'border-[#D8A256]/60 bg-[#D8A256]/12 text-[#D8A256]'
+                                  : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                              }`}
+                            >
+                              Low-Light: {preferences.lowLightCompensation ? 'On' : 'Off'}
+                            </AirButton>
+                          </div>
+
+                          <div className="pt-1 border-t border-[rgba(241,237,228,0.08)] space-y-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setShowGestureMap((v) => !v)}
+                              className="w-full h-7 px-2 border border-[rgba(241,237,228,0.12)] bg-[#171715] flex items-center justify-between text-[11px] text-[#D9D3C7] cursor-pointer"
+                            >
+                              <span className="inline-flex items-center gap-1.5">
+                                <SlidersHorizontal className="w-3 h-3 text-[#D8794D]" />
+                                Custom Gesture Mappings
+                              </span>
+                              <span className="font-mono text-[10px] text-[#8B927E]">
+                                {showGestureMap ? 'Hide' : 'Edit'}
+                              </span>
+                            </button>
+
+                            {showGestureMap ? (
+                              <div className="space-y-1.5 pt-1">
+                                {mappingError ? (
+                                  <div className="text-[10px] text-[#F1B4A6] bg-[#D4624C]/15 border border-[#D4624C]/40 px-2 py-1">
+                                    {mappingError}
+                                  </div>
+                                ) : null}
+                                {CUSTOMIZABLE_GESTURES.map((g) => (
+                                  <div key={g} className="flex items-center justify-between gap-2">
+                                    <span className="text-[10.5px] text-[#A8A398] truncate">
+                                      {GESTURE_LABELS[g]}
+                                    </span>
+                                    <select
+                                      value={preferences.gestureMappings[g]}
+                                      onChange={(e) => {
+                                        const res = onUpdateGestureMapping(
+                                          g,
+                                          e.target.value as AirGestureActionId,
+                                        );
+                                        setMappingError(res.ok ? null : res.reason ?? 'Conflict');
+                                      }}
+                                      className="w-36 h-6 px-1 bg-[#171715] border border-[rgba(241,237,228,0.12)] text-[10px] text-[#F1EDE4]"
+                                    >
+                                      {ALL_ACTION_OPTIONS.map((act) => (
+                                        <option key={act} value={act}>
+                                          {GESTURE_ACTION_LABELS[act]}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onResetGestureMappings();
+                                    setMappingError(null);
+                                  }}
+                                  className="w-full h-6 border border-[rgba(241,237,228,0.12)] bg-[#171715] text-[10px] text-[#8B927E] hover:text-[#F1EDE4] cursor-pointer"
+                                >
+                                  Reset Gesture Mappings
+                                </button>
+                              </div>
+                            ) : null}
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-[rgba(241,237,228,0.08)]">
+                            <AirButton
+                              registry={registry}
+                              id="set-recalibrate"
+                              label="Recalibrate"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('set-recalibrate')}
+                              onActivate={onRecalibrate}
+                              className="h-8 border border-[#D8794D]/55 bg-[#D8794D]/12 text-[#F1EDE4] text-[11px] cursor-pointer"
+                            >
+                              Recalibrate
+                            </AirButton>
+                            <AirButton
+                              registry={registry}
+                              id="set-clear-cal"
+                              label="Clear Calibration"
+                              type="destructive_button"
+                              destructive
+                              destructiveDescription="Clear saved calibration data and restart 5-point calibration?"
+                              panelId={panel.id}
+                              panelZIndex={panel.zIndex}
+                              scrollContainerId={scrollId}
+                              hovered={isHovered('set-clear-cal')}
+                              onActivate={onClearCalibration}
+                              className="h-8 border border-[#D4624C]/45 bg-[#171715] text-[#F1B4A6] text-[11px] cursor-pointer"
+                            >
+                              Clear Cal
+                            </AirButton>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </PanelFrame>
+              );
+            }
+
+            // Optional floating navigation/session panel
+            return (
+              <PanelFrame
+                key={panel.id}
+                registry={registry}
+                panel={panel}
+                isDragging={draggingPanelId === panel.id}
+                hoveredTargetId={hoveredTargetId}
+                onFocus={() => onFocusPanel(panel.id)}
+                onMinimize={() => onToggleMinimizePanel(panel.id)}
+                onToggleLock={() => onToggleLockPanel(panel.id)}
+                onHide={() => onSetPanelVisible(panel.id, false)}
+                onResize={(w, h) => onResizePanel(panel.id, w, h)}
+              >
+                {(scrollId) => (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-1.5">
                       <AirButton
                         registry={registry}
-                        id="set-head-nav"
-                        label="Head-based navigation"
-                        type="toggle"
+                        id="sess-restore"
+                        label="Restore Panels"
                         panelId={panel.id}
                         panelZIndex={panel.zIndex}
                         scrollContainerId={scrollId}
-                        hovered={isHovered('set-head-nav')}
-                        onActivate={() =>
-                          onUpdatePreferences({
-                            enableHeadNavigation: !preferences.enableHeadNavigation,
-                          })
-                        }
-                        className={`w-full h-8 px-2.5 border flex items-center justify-between cursor-pointer ${
-                          preferences.enableHeadNavigation
-                            ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
-                            : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7]'
-                        }`}
+                        hovered={isHovered('sess-restore')}
+                        onActivate={onRestoreAllPanels}
+                        className="h-8 border border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#F1EDE4] text-[11px] cursor-pointer"
                       >
-                        <span>Head-Based Navigation</span>
-                        <span className="font-mono">
-                          {preferences.enableHeadNavigation ? 'ON' : 'OFF'}
-                        </span>
+                        Restore All
                       </AirButton>
-
-                      <AirSliderControl
+                      <AirButton
                         registry={registry}
-                        id="slider-scroll-sens"
-                        label="Two-finger scroll speed"
-                        min={0.4}
-                        max={2.2}
-                        step={0.1}
-                        value={preferences.scrollSensitivity}
-                        unit="×"
+                        id="sess-reset"
+                        label="Reset Layout"
+                        type="destructive_button"
+                        destructive
+                        destructiveDescription="Reset all panels to their default positions and dimensions."
                         panelId={panel.id}
                         panelZIndex={panel.zIndex}
                         scrollContainerId={scrollId}
-                        hovered={isHovered('slider-scroll-sens')}
-                        active={activeSliderId === 'slider-scroll-sens'}
-                        onChange={(val) => onUpdatePreferences({ scrollSensitivity: val })}
-                      />
-
-                      <div className="pt-1.5 border-t border-[rgba(241,237,228,0.08)] space-y-1.5">
-                        <AirButton
-                          registry={registry}
-                          id="set-reset-layout-confirm"
-                          label="Reset Layout"
-                          type="destructive_button"
-                          panelId={panel.id}
-                          panelZIndex={panel.zIndex}
-                          scrollContainerId={scrollId}
-                          destructive
-                          destructiveDescription="Moves all floating panels back to their default positions."
-                          hovered={isHovered('set-reset-layout-confirm')}
-                          onActivate={onResetLayout}
-                          className="w-full h-8 border border-[#D8A256]/55 bg-[#171715] text-[#D8A256] text-[11px] cursor-pointer"
-                        >
-                          Reset Panel Layout
-                        </AirButton>
-
-                        <AirButton
-                          registry={registry}
-                          id="set-clear-calibration"
-                          label="Clear Calibration"
-                          type="destructive_button"
-                          panelId={panel.id}
-                          panelZIndex={panel.zIndex}
-                          scrollContainerId={scrollId}
-                          destructive
-                          destructiveDescription="Deletes your saved 5-point calibration bounds and restarts calibration."
-                          hovered={isHovered('set-clear-calibration')}
-                          onActivate={onClearCalibration}
-                          className="w-full h-8 border border-[#D4624C]/55 bg-[#D4624C]/12 text-[#F1B4A6] text-[11px] cursor-pointer"
-                        >
-                          Clear Calibration Bounds
-                        </AirButton>
-                      </div>
+                        hovered={isHovered('sess-reset')}
+                        onActivate={onResetLayout}
+                        className="h-8 border border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D8A256] text-[11px] cursor-pointer"
+                      >
+                        Reset Layout
+                      </AirButton>
                     </div>
-                  )}
-                </>
-              )}
-            </PanelFrame>
+                    <p className="text-[10.5px] text-[#787469]">
+                      Two hands apart/together resize the focused panel or selected 3D object.
+                    </p>
+                  </div>
+                )}
+              </PanelFrame>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Floating Bottom Spatial Navigation Dock */}
+      <nav
+        aria-label="AirSpace Sections"
+        className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 max-w-[96vw] px-2 py-1.5 bg-[#171715]/95 border border-[rgba(241,237,228,0.14)] shadow-[0_18px_48px_rgba(0,0,0,0.68)] flex items-center gap-1 overflow-x-auto"
+      >
+        <AirButton
+          registry={registry}
+          id="dock-back"
+          label="Previous section"
+          type="button"
+          panelZIndex={50}
+          priority={4}
+          disabled={sectionHistory.length === 0}
+          hovered={isHovered('dock-back')}
+          onActivate={onNavigateBackSection}
+          className="h-9 px-2 border border-transparent text-[#8B927E] hover:text-[#F1EDE4] disabled:opacity-30 cursor-pointer shrink-0"
+          title="Return to previous section"
+        >
+          <Undo2 className="w-3.5 h-3.5" />
+        </AirButton>
+
+        {SECTIONS.map((sec) => {
+          const active = activeSection === sec.id;
+          const id = `dock-sec-${sec.id}`;
+          return (
+            <AirButton
+              key={sec.id}
+              registry={registry}
+              id={id}
+              label={sec.label}
+              type="tab"
+              panelZIndex={50}
+              priority={4}
+              hovered={isHovered(id)}
+              onActivate={() => onSetActiveSection(sec.id)}
+              className={`h-9 px-3 border inline-flex items-center gap-1.5 text-[11.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                active
+                  ? 'border-[#D8794D] bg-[#D8794D]/18 text-[#F1EDE4]'
+                  : 'border-transparent text-[#A8A398] hover:text-[#F1EDE4] hover:bg-[#24231F]'
+              }`}
+            >
+              <SectionIcon section={sec.id} />
+              <span>{sec.shortLabel}</span>
+            </AirButton>
           );
-        }
+        })}
 
-        // Navigation & Session panel
-        return (
-          <PanelFrame
-            key={panel.id}
-            registry={registry}
-            panel={panel}
-            isDragging={draggingPanelId === panel.id}
-            hoveredTargetId={hoveredTargetId}
-            onFocus={() => onFocusPanel(panel.id)}
-            onMinimize={() => onToggleMinimizePanel(panel.id)}
-          >
-            {(scrollId) => (
-              <div className="space-y-2">
-                <div className="grid grid-cols-2 gap-1.5">
-                  <AirButton
-                    registry={registry}
-                    id="btn-open-effects"
-                    label="Open Effects"
-                    panelId={panel.id}
-                    panelZIndex={panel.zIndex}
-                    scrollContainerId={scrollId}
-                    hovered={isHovered('btn-open-effects')}
-                    onActivate={() => onSetDeckTab('effects')}
-                    className="h-8 border border-[#D8794D]/55 bg-[#D8794D]/14 text-[#F1EDE4] text-[11px] inline-flex items-center justify-center gap-1 cursor-pointer"
-                  >
-                    <Sparkles className="w-3 h-3 text-[#D8794D]" aria-hidden="true" />
-                    Effects
-                  </AirButton>
-
-                  <AirButton
-                    registry={registry}
-                    id="btn-nav-back-panel"
-                    label="Previous Section"
-                    panelId={panel.id}
-                    panelZIndex={panel.zIndex}
-                    scrollContainerId={scrollId}
-                    disabled={tabHistory.length === 0}
-                    hovered={isHovered('btn-nav-back-panel')}
-                    onActivate={onNavigateBackTab}
-                    className="h-8 border border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7] text-[11px] inline-flex items-center justify-center gap-1 disabled:opacity-40 cursor-pointer"
-                  >
-                    <Undo2 className="w-3 h-3" aria-hidden="true" />
-                    Back
-                  </AirButton>
-                </div>
-
-                <AirButton
-                  registry={registry}
-                  id="btn-reset-layout"
-                  label="Reset panel layout"
-                  panelId={panel.id}
-                  panelZIndex={panel.zIndex}
-                  scrollContainerId={scrollId}
-                  hovered={isHovered('btn-reset-layout')}
-                  onActivate={onResetLayout}
-                  className="w-full h-8 px-3 border border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7] text-[11.5px] inline-flex items-center justify-between hover:border-[#D8794D] cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-2">
-                    <LayoutGrid className="w-3.5 h-3.5 text-[#8B927E]" aria-hidden="true" />
-                    Reset Workspace Layout
-                  </span>
-                </AirButton>
-
-                <div className="grid grid-cols-2 gap-1.5 pt-1">
-                  <AirButton
-                    registry={registry}
-                    id="link-studio"
-                    label="Open Studio"
-                    type="link"
-                    panelId={panel.id}
-                    panelZIndex={panel.zIndex}
-                    scrollContainerId={scrollId}
-                    hovered={isHovered('link-studio')}
-                    onActivate={() => navigate(ROUTES.studio)}
-                    className="h-8 border border-[rgba(241,237,228,0.12)] bg-[#171715] text-[11.5px] text-[#F1EDE4] inline-flex items-center justify-center hover:border-[#D8794D] cursor-pointer"
-                  >
-                    Open Studio
-                  </AirButton>
-                  <AirButton
-                    registry={registry}
-                    id="link-home"
-                    label="Exit to Home"
-                    type="link"
-                    panelId={panel.id}
-                    panelZIndex={panel.zIndex}
-                    scrollContainerId={scrollId}
-                    hovered={isHovered('link-home')}
-                    onActivate={() => navigate(ROUTES.landing)}
-                    className="h-8 border border-[rgba(241,237,228,0.12)] bg-[#171715] text-[11.5px] text-[#A8A398] inline-flex items-center justify-center hover:text-[#F1EDE4] hover:border-[#D8794D] cursor-pointer"
-                  >
-                    Home
-                  </AirButton>
-                </div>
-
-                <AirButton
-                  registry={registry}
-                  id="btn-recalibrate-nav"
-                  label="Recalibrate"
-                  panelId={panel.id}
-                  panelZIndex={panel.zIndex}
-                  scrollContainerId={scrollId}
-                  hovered={isHovered('btn-recalibrate-nav')}
-                  onActivate={onRecalibrate}
-                  className="w-full h-8 border border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7] text-[11px] inline-flex items-center justify-center gap-1.5 hover:border-[#D8794D] cursor-pointer"
-                >
-                  <Crosshair className="w-3.5 h-3.5 text-[#D8794D]" aria-hidden="true" />
-                  <span>Recalibrate</span>
-                </AirButton>
-              </div>
-            )}
-          </PanelFrame>
-        );
-      })}
+        <AirButton
+          registry={registry}
+          id="dock-menu"
+          label="Workspace Menu"
+          type="menu_item"
+          panelZIndex={50}
+          priority={4}
+          hovered={isHovered('dock-menu')}
+          onActivate={onToggleNavMenu}
+          className={`h-9 px-2.5 border inline-flex items-center gap-1 text-[11px] cursor-pointer shrink-0 ${
+            navMenuOpen
+              ? 'border-[#C6D47B] bg-[#C6D47B]/14 text-[#C6D47B]'
+              : 'border-transparent text-[#8B927E] hover:text-[#F1EDE4] hover:bg-[#24231F]'
+          }`}
+        >
+          <Menu className="w-3.5 h-3.5" />
+        </AirButton>
+      </nav>
     </div>
   );
 }

@@ -28,6 +28,7 @@ export {
 } from './AirSpaceSettings';
 export { AirHandStabilityFilter, VideoLumaMonitor } from './AirTrackingStability';
 export { AirWindowManager } from './AirWindowManager';
+export { PLAYCAM_AMBIENT_TRACKS, PlayCamMediaPlayer } from './PlayCamMediaPlayer';
 export {
   calibratedToNormalizedViewport,
   cameraPointToOverlayPixel,
@@ -48,6 +49,9 @@ export type {
   AirCalibrationTargetId,
   AirCalibrationTargetSample,
   AirCameraSnapshot,
+  AirCanvasObject,
+  AirCanvasObjectKind,
+  AirCreativeCanvasState,
   AirCursorCoordinates,
   AirCursorVisualState,
   AirDeckTab,
@@ -74,6 +78,8 @@ export type {
   AirInteractionMode,
   AirInteractionPriority,
   AirInteractionTarget,
+  AirMediaState,
+  AirMediaTrackInfo,
   AirPalmFacing,
   AirPalmOrientation,
   AirPanelBounds,
@@ -90,6 +96,7 @@ export type {
   AirTrackingAvailability,
   AirTrackingConfidence,
   AirWorkspacePanel,
+  AirWorkspaceSection,
   CalibratedMovementPoint,
   CameraNormalizedPoint,
   NormalizedViewportPoint,

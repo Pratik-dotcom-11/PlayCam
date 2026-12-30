@@ -469,7 +469,59 @@ export interface AirWorkspacePanel {
   readonly zIndex: number;
   readonly focused: boolean;
   readonly minimized: boolean;
+  readonly visible: boolean;
+  readonly selected: boolean;
+  readonly locked: boolean;
   readonly accent: 'terracotta' | 'chartreuse' | 'sage';
+}
+
+export type AirWorkspaceSection =
+  | 'command'
+  | 'canvas'
+  | 'media'
+  | 'effects'
+  | 'settings';
+
+export type AirCanvasObjectKind =
+  | 'monolith'
+  | 'orbital'
+  | 'prism'
+  | 'beacon'
+  | 'helix';
+
+export interface AirCanvasObject {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: AirCanvasObjectKind;
+  readonly color: string;
+  readonly position: readonly [number, number, number];
+  readonly rotation: readonly [number, number, number];
+  readonly scale: number;
+}
+
+export interface AirCreativeCanvasState {
+  readonly objects: readonly AirCanvasObject[];
+  readonly selectedObjectId: string | null;
+  readonly particleTrailsEnabled: boolean;
+  readonly trailBurstCount: number;
+}
+
+export interface AirMediaTrackInfo {
+  readonly id: string;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly durationSec: number;
+  readonly baseFreqHz: number;
+  readonly accent: string;
+}
+
+export interface AirMediaState {
+  readonly tracks: readonly AirMediaTrackInfo[];
+  readonly currentTrackIndex: number;
+  readonly isPlaying: boolean;
+  readonly volume: number;
+  readonly progressSec: number;
+  readonly durationSec: number;
 }
 
 export interface AirSpaceUserPreferences {
@@ -477,6 +529,7 @@ export interface AirSpaceUserPreferences {
   readonly interactionLocked: boolean;
   readonly enableHeadNavigation: boolean;
   readonly scrollSensitivity: number;
+  readonly gestureSensitivity: number;
   readonly pointerMode: 'auto' | 'hand' | 'head' | 'gaze';
   readonly preferredHand: 'auto' | 'Right' | 'Left';
   readonly mirrored: boolean;
@@ -529,12 +582,17 @@ export interface AirSpaceSnapshot {
   readonly calibration: AirCalibrationData;
   readonly panels: readonly AirWorkspacePanel[];
   readonly preferences: AirSpaceUserPreferences;
+  readonly activeSection: AirWorkspaceSection;
+  readonly sectionHistory: readonly AirWorkspaceSection[];
   readonly activeDeckTab: AirDeckTab;
   readonly tabHistory: readonly AirDeckTab[];
   readonly navMenuOpen: boolean;
   readonly pendingConfirmation: AirPendingConfirmation | null;
   readonly activeEffectId: string | null;
+  readonly activeEffectParams: Readonly<Record<string, number | boolean | string>>;
   readonly effectIntensity: number;
+  readonly canvasState: AirCreativeCanvasState;
+  readonly mediaState: AirMediaState;
   readonly interactionMode: AirInteractionMode;
   readonly activePriority: AirInteractionPriority;
   readonly hoveredTargetId: string | null;

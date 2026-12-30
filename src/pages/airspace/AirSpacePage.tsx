@@ -6,39 +6,8 @@ import { AirSpaceWorkspace } from './components/AirSpaceWorkspace';
 import { useAirSpace } from './useAirSpace';
 
 export function AirSpacePage() {
-  const {
-    controller,
-    snapshot,
-    videoRef,
-    effectCanvasRef,
-    canvasRef,
-    launch,
-    stopCamera,
-    pause,
-    emergencyPause,
-    resume,
-    startCalibration,
-    captureCalibrationTarget,
-    enterWorkspaceAfterCalibration,
-    enterWorkspaceFallback,
-    switchDevice,
-    changeResolution,
-    updatePreferences,
-    setDeckTab,
-    navigateBackTab,
-    setNavMenuOpen,
-    toggleNavMenu,
-    setActiveEffect,
-    setEffectIntensity,
-    acceptPendingConfirmation,
-    cancelPendingConfirmation,
-    clearStoredCalibration,
-    updateGestureMapping,
-    resetGestureMappings,
-    focusPanel,
-    toggleMinimizePanel,
-    resetLayout,
-  } = useAirSpace();
+  const air = useAirSpace();
+  const { snapshot, videoRef, effectCanvasRef, canvasRef } = air;
 
   const { lifecycle, camera, tracking, preferences, headPose } = snapshot;
   const showVideoLayer = lifecycle !== 'inactive' && lifecycle !== 'error';
@@ -54,25 +23,17 @@ export function AirSpacePage() {
       }
       if (e.key === 'Escape') {
         if (snapshot.pendingConfirmation) {
-          cancelPendingConfirmation();
+          air.cancelPendingConfirmation();
         } else if (snapshot.navMenuOpen) {
-          setNavMenuOpen(false);
+          air.setNavMenuOpen(false);
         } else if (inWorkspace && lifecycle === 'active') {
-          emergencyPause();
+          air.emergencyPause();
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    cancelPendingConfirmation,
-    emergencyPause,
-    inWorkspace,
-    lifecycle,
-    setNavMenuOpen,
-    snapshot.navMenuOpen,
-    snapshot.pendingConfirmation,
-  ]);
+  }, [air, inWorkspace, lifecycle, snapshot.navMenuOpen, snapshot.pendingConfirmation]);
 
   return (
     <div className="relative min-h-[100dvh] w-full bg-[#171715] text-[#F1EDE4] overflow-hidden select-none">
@@ -91,9 +52,11 @@ export function AirSpacePage() {
           autoPlay
           playsInline
           muted
-          className={`absolute inset-0 w-full h-full object-cover opacity-55 transition-[filter] duration-300 ${
-            preferences.mirrored ? '-scale-x-100' : ''
-          } ${lowLightBoostActive ? 'brightness-125 contrast-105' : ''}`}
+          className={`absolute inset-0 w-full h-full object-cover transition-[filter,opacity] duration-300 ${
+            snapshot.activeSection === 'canvas' ? 'opacity-28' : 'opacity-58'
+          } ${preferences.mirrored ? '-scale-x-100' : ''} ${
+            lowLightBoostActive ? 'brightness-125 contrast-105' : ''
+          }`}
         />
         {/* Real PlayCam Effects Engine render canvas */}
         <canvas
@@ -109,50 +72,72 @@ export function AirSpacePage() {
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#171715]/55 via-transparent to-[#171715]/70"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#171715]/55 via-transparent to-[#171715]/75"
         />
       </div>
 
       {/* Stage-driven AirSpace experience */}
       {lifecycle === 'inactive' ? (
-        <AirSpaceIntro onLaunch={() => void launch()} />
+        <AirSpaceIntro onLaunch={() => void air.launch()} />
       ) : inWorkspace ? (
         <AirSpaceWorkspace
-          controller={controller}
+          controller={air.controller}
           snapshot={snapshot}
-          onStopCamera={stopCamera}
-          onPause={pause}
-          onEmergencyPause={emergencyPause}
-          onResume={resume}
-          onRecalibrate={startCalibration}
-          onClearCalibration={clearStoredCalibration}
-          onSwitchDevice={(id) => void switchDevice(id)}
-          onChangeResolution={(w, h) => void changeResolution(w, h)}
-          onUpdatePreferences={updatePreferences}
-          onSetDeckTab={setDeckTab}
-          onNavigateBackTab={navigateBackTab}
-          onSetNavMenuOpen={setNavMenuOpen}
-          onToggleNavMenu={toggleNavMenu}
-          onSetActiveEffect={setActiveEffect}
-          onSetEffectIntensity={setEffectIntensity}
-          onAcceptConfirmation={acceptPendingConfirmation}
-          onCancelConfirmation={cancelPendingConfirmation}
-          onUpdateGestureMapping={updateGestureMapping}
-          onResetGestureMappings={resetGestureMappings}
-          onFocusPanel={focusPanel}
-          onToggleMinimizePanel={toggleMinimizePanel}
-          onResetLayout={resetLayout}
+          onStopCamera={air.stopCamera}
+          onPause={air.pause}
+          onEmergencyPause={air.emergencyPause}
+          onResume={air.resume}
+          onRecalibrate={air.startCalibration}
+          onClearCalibration={air.clearStoredCalibration}
+          onSwitchDevice={(id) => void air.switchDevice(id)}
+          onChangeResolution={(w, h) => void air.changeResolution(w, h)}
+          onUpdatePreferences={air.updatePreferences}
+          onSetActiveSection={air.setActiveSection}
+          onNavigateBackSection={air.navigateBackSection}
+          onSetDeckTab={air.setDeckTab}
+          onNavigateBackTab={air.navigateBackTab}
+          onSetNavMenuOpen={air.setNavMenuOpen}
+          onToggleNavMenu={air.toggleNavMenu}
+          onSetActiveEffect={air.setActiveEffect}
+          onSetEffectParameter={air.setEffectParameter}
+          onResetActiveEffect={air.resetActiveEffect}
+          onSetEffectIntensity={air.setEffectIntensity}
+          onAddCanvasObject={air.addCanvasObject}
+          onSelectCanvasObject={air.selectCanvasObject}
+          onUpdateCanvasObject={air.updateCanvasObject}
+          onDeleteCanvasObject={air.deleteCanvasObject}
+          onToggleCanvasParticles={air.toggleCanvasParticles}
+          onEmitCanvasTrailBurst={air.emitCanvasTrailBurst}
+          onClearCanvasObjects={air.clearCanvasObjects}
+          onMediaTogglePlay={air.mediaTogglePlay}
+          onMediaPrev={air.mediaPrev}
+          onMediaNext={air.mediaNext}
+          onMediaSelectTrack={air.mediaSelectTrack}
+          onMediaSetVolume={air.mediaSetVolume}
+          onMediaSeek={air.mediaSeek}
+          onAcceptConfirmation={air.acceptPendingConfirmation}
+          onCancelConfirmation={air.cancelPendingConfirmation}
+          onUpdateGestureMapping={air.updateGestureMapping}
+          onResetGestureMappings={air.resetGestureMappings}
+          onFocusPanel={air.focusPanel}
+          onSelectPanel={air.selectPanel}
+          onResizePanel={air.resizePanel}
+          onSetPanelVisible={air.setPanelVisible}
+          onToggleLockPanel={air.toggleLockPanel}
+          onRestoreAllPanels={air.restoreAllPanels}
+          onToggleMinimizePanel={air.toggleMinimizePanel}
+          onResetLayout={air.resetLayout}
         />
       ) : (
         <AirSpaceSetupStage
           snapshot={snapshot}
-          onRetryLaunch={() => void launch()}
-          onStopCamera={stopCamera}
-          onCaptureTarget={captureCalibrationTarget}
-          onRestartCalibration={startCalibration}
-          onEnterWorkspace={enterWorkspaceAfterCalibration}
-          onSkipCalibration={enterWorkspaceFallback}
-          onUpdatePreferences={updatePreferences}
+          onRetryLaunch={() => void air.launch()}
+          onStopCamera={air.stopCamera}
+          onCaptureTarget={air.captureCalibrationTarget}
+          onRestartCalibration={air.startCalibration}
+          onEnterWorkspace={air.enterWorkspaceAfterCalibration}
+          onSkipCalibration={air.enterWorkspaceFallback}
+          onUpdatePreferences={air.updatePreferences}
         />
       )}
     </div>

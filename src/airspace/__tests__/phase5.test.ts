@@ -536,7 +536,7 @@ test('Two-finger scrolling smooths velocity inside bounded panel containers, sto
     nowMs: 2500,
   });
   assert.ok(
-    headNavRes.commands.some((c) => c.type === 'cycle_tab' && c.direction === 1),
+    headNavRes.commands.some((c) => c.type === 'cycle_section' && c.direction === 1),
   );
 });
 
