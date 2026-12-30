@@ -39,16 +39,6 @@ function ChapterOverlaysInner({
               aria-labelledby={`heading-${section.id}`}
               className="relative w-full min-h-[108vh] flex flex-col justify-between px-6 sm:px-10 lg:px-14 pt-24 sm:pt-28 pb-10 sm:pb-14"
             >
-              {/* Atmospheric edgeless scrims protecting left display typography and lower deck */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 w-full md:w-[70%] bg-gradient-to-r from-[#171715]/92 via-[#171715]/48 to-transparent"
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-[52%] bg-gradient-to-t from-[#171715]/92 via-[#171715]/38 to-transparent"
-              />
-
               <div className="relative mx-auto w-full max-w-[1440px] flex-1 flex flex-col justify-between gap-12">
                 {/* Top chapter hairline cue */}
                 <div className="flex items-center justify-between gap-6">
@@ -120,16 +110,7 @@ function ChapterOverlaysInner({
               aria-labelledby={`heading-${section.id}`}
               className="relative w-full min-h-[118vh] flex flex-col justify-end md:justify-center px-6 sm:px-10 lg:px-14 pt-28 pb-16 sm:pb-24"
             >
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 w-[68%] hidden md:block bg-gradient-to-r from-[#171715]/90 via-[#171715]/44 to-transparent"
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-[#171715]/95 via-[#171715]/52 to-transparent md:hidden"
-              />
-
-              {/* Monograph plate composition: large editorial serif numeral + crisp hairline datum ledger */}
+              {/* Monograph plate composition: large editorial numeral + crisp hairline datum ledger */}
               <div className="relative mx-auto w-full max-w-[1440px]">
                 <div
                   data-chapter-card={section.id}
@@ -191,15 +172,6 @@ function ChapterOverlaysInner({
               aria-labelledby={`heading-${section.id}`}
               className="relative w-full min-h-[118vh] flex flex-col justify-end md:justify-center px-6 sm:px-10 lg:px-14 pt-28 pb-16 sm:pb-24"
             >
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 right-0 w-[68%] hidden md:block bg-gradient-to-l from-[#171715]/90 via-[#171715]/44 to-transparent"
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-[#171715]/95 via-[#171715]/52 to-transparent md:hidden"
-              />
-
               {/* Right-shifted editorial essay: leads with extended display voice */}
               <div className="relative mx-auto w-full max-w-[1440px]">
                 <div
@@ -248,15 +220,6 @@ function ChapterOverlaysInner({
               aria-labelledby={`heading-${section.id}`}
               className="relative w-full min-h-[144vh] flex flex-col justify-between px-6 sm:px-10 lg:px-14 pt-28 sm:pt-36 pb-14 sm:pb-20"
             >
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 w-full md:w-[66%] bg-gradient-to-r from-[#171715]/88 via-[#171715]/40 to-transparent"
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-[44%] bg-gradient-to-t from-[#171715]/92 via-[#171715]/45 to-transparent"
-              />
-
               {/* Wide exhibition sequence: upper-left display + full-width bottom formation ledger */}
               <div
                 data-chapter-card={section.id}
@@ -354,15 +317,6 @@ function ChapterOverlaysInner({
               aria-labelledby={`heading-${section.id}`}
               className="relative w-full min-h-[118vh] flex flex-col justify-end md:justify-center px-6 sm:px-10 lg:px-14 pt-28 pb-16 sm:pb-24"
             >
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 right-0 w-[66%] hidden md:block bg-gradient-to-l from-[#171715]/90 via-[#171715]/44 to-transparent"
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-[60%] bg-gradient-to-t from-[#171715]/94 via-[#171715]/52 to-transparent md:hidden"
-              />
-
               {/* Right-aligned tactile manifesto with hairline vocabulary band */}
               <div className="relative mx-auto w-full max-w-[1440px]">
                 <div
@@ -425,16 +379,6 @@ function ChapterOverlaysInner({
             aria-labelledby={`heading-${section.id}`}
             className="relative w-full min-h-[124vh] flex flex-col justify-between px-6 sm:px-10 lg:px-14 pt-24 sm:pt-28 pb-16 sm:pb-24"
           >
-            {/* Subtle edge scrims only — keep the central glowing portal completely open */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 h-[28%] bg-gradient-to-b from-[#171715]/78 to-transparent"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-[48%] bg-gradient-to-t from-[#171715]/96 via-[#171715]/68 to-transparent"
-            />
-
             <div className="relative mx-auto w-full max-w-[1440px] flex-1 flex flex-col justify-between">
               {/* Top edge framing line */}
               <div className="flex flex-wrap items-center justify-between gap-4">
