@@ -45,7 +45,7 @@ export function LandingLayout({ children }: LandingLayoutProps) {
           <div className="flex items-center shrink-0">
             <Link
               to={ROUTES.studio}
-              className="px-4 py-2 min-h-[40px] inline-flex items-center justify-center rounded-[2px] bg-[#D8794D] text-[#171715] text-sm font-semibold hover:bg-[#E38C63] transition-colors whitespace-nowrap shrink-0"
+              className="px-4 py-2 min-h-[40px] inline-flex items-center justify-center bg-[#D8794D] text-[#171715] text-sm font-semibold hover:bg-[#E38C63] transition-colors whitespace-nowrap shrink-0"
             >
               Open Studio
             </Link>

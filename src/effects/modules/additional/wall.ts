@@ -111,14 +111,14 @@ export const wallEffect: PlayCamEffectModule = {
         const th = cellH - pad * 2;
 
         if (e > 0.04) {
-          const hue = 188 + (1 - e) * 85;
-          ctx.fillStyle = `hsla(${hue}, 88%, 62%, ${e * opacity})`;
+          const hue = 18 + (1 - e) * 50;
+          ctx.fillStyle = `hsla(${hue}, 64%, 56%, ${e * opacity})`;
           ctx.fillRect(x, y, tw, th);
-          ctx.strokeStyle = `hsla(${hue}, 95%, 80%, ${e * 0.85})`;
+          ctx.strokeStyle = `hsla(${hue}, 68%, 74%, ${e * 0.85})`;
           ctx.lineWidth = 1.25;
           ctx.strokeRect(x, y, tw, th);
         } else {
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+          ctx.strokeStyle = 'rgba(241, 237, 228, 0.06)';
           ctx.lineWidth = 1;
           ctx.strokeRect(x, y, tw, th);
         }

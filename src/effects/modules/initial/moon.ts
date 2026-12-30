@@ -33,9 +33,9 @@ function ensureMoonTexture(): HTMLCanvasElement {
     const r = size * 0.48;
 
     const baseGrad = mctx.createRadialGradient(cx - r * 0.25, cy - r * 0.25, r * 0.12, cx, cy, r);
-    baseGrad.addColorStop(0, '#F8FAFC');
-    baseGrad.addColorStop(0.55, '#CBD5E1');
-    baseGrad.addColorStop(1, '#64748B');
+    baseGrad.addColorStop(0, '#F1EDE4');
+    baseGrad.addColorStop(0.55, '#C7BEB0');
+    baseGrad.addColorStop(1, '#787469');
 
     mctx.beginPath();
     mctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -58,9 +58,9 @@ function ensureMoonTexture(): HTMLCanvasElement {
       const y = ny * size;
       const cr = nr * size;
       const cg = mctx.createRadialGradient(x + cr * 0.12, y + cr * 0.12, cr * 0.1, x, y, cr);
-      cg.addColorStop(0, `rgba(71, 85, 105, ${alpha})`);
-      cg.addColorStop(0.85, `rgba(100, 116, 139, ${alpha * 0.5})`);
-      cg.addColorStop(1, 'rgba(148, 163, 184, 0)');
+      cg.addColorStop(0, `rgba(92, 84, 74, ${alpha})`);
+      cg.addColorStop(0.85, `rgba(120, 116, 105, ${alpha * 0.5})`);
+      cg.addColorStop(1, 'rgba(168, 163, 152, 0)');
       mctx.fillStyle = cg;
       mctx.beginPath();
       mctx.arc(x, y, cr, 0, Math.PI * 2);
@@ -145,11 +145,11 @@ export const moonEffect: PlayCamEffectModule = {
     const mx = moonPos.x;
     const my = moonPos.y;
 
-    // Soft nocturnal tint across frame
+    // Soft warm nocturnal tint across frame
     const ambient = ctx.createRadialGradient(mx, my, radius * 0.4, mx, my, Math.max(w, h) * 0.72);
-    ambient.addColorStop(0, `rgba(103, 232, 249, ${0.14 * glow})`);
-    ambient.addColorStop(0.38, `rgba(139, 92, 246, ${0.09 * glow})`);
-    ambient.addColorStop(1, 'rgba(6, 7, 16, 0.26)');
+    ambient.addColorStop(0, `rgba(216, 121, 77, ${0.14 * glow})`);
+    ambient.addColorStop(0.38, `rgba(216, 162, 86, ${0.09 * glow})`);
+    ambient.addColorStop(1, 'rgba(23, 23, 21, 0.26)');
     ctx.fillStyle = ambient;
     ctx.fillRect(0, 0, w, h);
 
@@ -158,7 +158,7 @@ export const moonEffect: PlayCamEffectModule = {
       const sx = (((i * 197.3) % 100) / 100) * w;
       const sy = (((i * 73.1) % 68) / 100) * h;
       const twinkle = 0.18 + (Math.sin(timeSeconds * 1.8 + i * 2.1) * 0.5 + 0.5) * 0.45;
-      ctx.fillStyle = `rgba(226, 232, 240, ${twinkle})`;
+      ctx.fillStyle = `rgba(241, 237, 228, ${twinkle})`;
       ctx.beginPath();
       ctx.arc(sx, sy, i % 4 === 0 ? 1.7 : 1.0, 0, Math.PI * 2);
       ctx.fill();
@@ -166,9 +166,9 @@ export const moonEffect: PlayCamEffectModule = {
 
     // Outer corona halo
     const corona = ctx.createRadialGradient(mx, my, radius * 0.85, mx, my, radius * 2.5);
-    corona.addColorStop(0, `rgba(226, 232, 240, ${0.42 * glow})`);
-    corona.addColorStop(0.35, `rgba(103, 232, 249, ${0.18 * glow})`);
-    corona.addColorStop(1, 'rgba(6, 7, 11, 0)');
+    corona.addColorStop(0, `rgba(241, 237, 228, ${0.42 * glow})`);
+    corona.addColorStop(0.35, `rgba(216, 121, 77, ${0.18 * glow})`);
+    corona.addColorStop(1, 'rgba(23, 23, 21, 0)');
     ctx.fillStyle = corona;
     ctx.beginPath();
     ctx.arc(mx, my, radius * 2.5, 0, Math.PI * 2);
@@ -179,7 +179,7 @@ export const moonEffect: PlayCamEffectModule = {
       ctx.save();
       ctx.translate(mx, my);
       ctx.rotate(-0.22);
-      ctx.strokeStyle = 'rgba(186, 230, 253, 0.2)';
+      ctx.strokeStyle = 'rgba(216, 162, 86, 0.24)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.ellipse(0, 0, radius * 1.68, radius * 0.42, 0, 0, Math.PI * 2);
@@ -198,13 +198,13 @@ export const moonEffect: PlayCamEffectModule = {
     // Dynamic lunar phase shadow terminator
     const shadowShift = phase * radius * 1.65;
     if (Math.abs(phase) > 0.02) {
-      ctx.fillStyle = 'rgba(7, 10, 22, 0.82)';
+      ctx.fillStyle = 'rgba(23, 23, 21, 0.86)';
       ctx.beginPath();
       ctx.arc(mx + shadowShift, my, radius * 1.04, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Cool rim light highlight
+    // Warm rim light highlight
     const rim = ctx.createRadialGradient(
       mx - radius * 0.35,
       my - radius * 0.35,
@@ -213,8 +213,8 @@ export const moonEffect: PlayCamEffectModule = {
       my,
       radius * 1.02,
     );
-    rim.addColorStop(0, 'rgba(255, 255, 255, 0)');
-    rim.addColorStop(1, 'rgba(103, 232, 249, 0.35)');
+    rim.addColorStop(0, 'rgba(241, 237, 228, 0)');
+    rim.addColorStop(1, 'rgba(216, 121, 77, 0.34)');
     ctx.fillStyle = rim;
     ctx.fillRect(mx - radius, my - radius, radius * 2, radius * 2);
     ctx.restore();
@@ -226,7 +226,7 @@ export const moonEffect: PlayCamEffectModule = {
         const sx = mx + Math.cos(ang) * radius * s.orbit;
         const sy = my + Math.sin(ang) * radius * s.orbit * 0.45;
         const alpha = 0.35 + (Math.sin(timeSeconds * 3 + s.twinkle) * 0.5 + 0.5) * 0.6;
-        ctx.fillStyle = `rgba(241, 245, 249, ${alpha})`;
+        ctx.fillStyle = `rgba(241, 237, 228, ${alpha})`;
         ctx.beginPath();
         ctx.arc(sx, sy, s.size, 0, Math.PI * 2);
         ctx.fill();

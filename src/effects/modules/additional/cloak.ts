@@ -95,7 +95,7 @@ export const cloakEffect: PlayCamEffectModule = {
     if (!mask) {
       // Subtle scanning indicator while Pose segmentation warms up
       ctx.font = '500 11px "JetBrains Mono", monospace';
-      ctx.fillStyle = 'rgba(203, 213, 225, 0.82)';
+      ctx.fillStyle = 'rgba(241, 237, 228, 0.82)';
       const label = 'INITIALIZING PERSON SEGMENTATION…';
       ctx.fillText(label, w * 0.5 - ctx.measureText(label).width * 0.5, h - 48);
       return;
@@ -116,21 +116,21 @@ export const cloakEffect: PlayCamEffectModule = {
     if (bgPlateCanvas && mode !== 'phantom') {
       // Fill silhouette with background plate so user dissolves cleanly into room
       wctx.drawImage(bgPlateCanvas, 0, 0, w, h);
-      wctx.fillStyle = `rgba(14, 20, 38, ${0.28 * shimmer})`;
+      wctx.fillStyle = `rgba(23, 23, 21, ${0.28 * shimmer})`;
       wctx.fillRect(0, 0, w, h);
     } else {
       // Optical refraction shimmer fill
       const grad = wctx.createLinearGradient(0, 0, w, h);
-      grad.addColorStop(0, 'rgba(34, 211, 238, 0.35)');
-      grad.addColorStop(0.5, 'rgba(13, 16, 30, 0.85)');
-      grad.addColorStop(1, 'rgba(139, 92, 246, 0.42)');
+      grad.addColorStop(0, 'rgba(216, 121, 77, 0.35)');
+      grad.addColorStop(0.5, 'rgba(23, 23, 21, 0.85)');
+      grad.addColorStop(1, 'rgba(198, 212, 123, 0.38)');
       wctx.fillStyle = grad;
       wctx.fillRect(0, 0, w, h);
     }
 
     // Add animated refraction scanlines inside the cloaked silhouette
     if (shimmer > 0.05) {
-      wctx.fillStyle = `rgba(103, 232, 249, ${0.14 * shimmer})`;
+      wctx.fillStyle = `rgba(216, 121, 77, ${0.14 * shimmer})`;
       const stripeGap = 16;
       const drift = (timeSeconds * 42) % stripeGap;
       for (let y = -stripeGap + drift; y < h; y += stripeGap) {
@@ -167,7 +167,7 @@ export const cloakEffect: PlayCamEffectModule = {
         ectx.save();
         ectx.drawImage(workCanvas, 0, 0);
         ectx.globalCompositeOperation = 'source-in';
-        ectx.fillStyle = `rgba(34, 211, 238, ${0.42 * shimmer})`;
+        ectx.fillStyle = `rgba(198, 212, 123, ${0.38 * shimmer})`;
         ectx.fillRect(0, 0, w, h);
         ectx.restore();
 

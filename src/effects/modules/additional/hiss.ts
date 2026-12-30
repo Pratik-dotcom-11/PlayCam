@@ -50,7 +50,7 @@ export const hissEffect: PlayCamEffectModule = {
       label: 'Signal color',
       defaultValue: 'cyan-rose',
       options: [
-        { label: 'Cyan & Rose', value: 'cyan-rose' },
+        { label: 'Terracotta & Chartreuse', value: 'cyan-rose' },
         { label: 'Amber Static', value: 'amber' },
         { label: 'Monochrome CRT', value: 'mono' },
       ],
@@ -121,7 +121,7 @@ export const hissEffect: PlayCamEffectModule = {
     }
 
     // 2. CRT scanlines & subtle rolling interference bar
-    ctx.fillStyle = 'rgba(4, 6, 12, 0.22)';
+    ctx.fillStyle = 'rgba(18, 18, 16, 0.22)';
     for (let y = 0; y < h; y += 4) {
       ctx.fillRect(0, y, w, 1);
     }
@@ -129,10 +129,10 @@ export const hissEffect: PlayCamEffectModule = {
     const rollY = (timeSeconds * 150) % h;
     const barColor =
       tone === 'amber'
-        ? 'rgba(251, 191, 36, 0.14)'
+        ? 'rgba(216, 162, 86, 0.14)'
         : tone === 'mono'
-          ? 'rgba(241, 245, 249, 0.12)'
-          : 'rgba(34, 211, 238, 0.14)';
+          ? 'rgba(241, 237, 228, 0.12)'
+          : 'rgba(216, 121, 77, 0.14)';
     const barGrad = ctx.createLinearGradient(0, rollY - 40, 0, rollY + 40);
     barGrad.addColorStop(0, 'rgba(0,0,0,0)');
     barGrad.addColorStop(0.5, barColor);
@@ -142,7 +142,7 @@ export const hissEffect: PlayCamEffectModule = {
 
     // 3. Static hiss grain speckles
     const grainCount = Math.round(36 + total * 60);
-    ctx.fillStyle = tone === 'amber' ? 'rgba(253, 224, 71, 0.35)' : 'rgba(248, 250, 252, 0.32)';
+    ctx.fillStyle = tone === 'amber' ? 'rgba(216, 162, 86, 0.35)' : 'rgba(241, 237, 228, 0.32)';
     for (let g = 0; g < grainCount; g++) {
       const gx = ((Math.sin(timeSeconds * 97 + g * 12.9898) * 43758.5453) % 1 + 1) % 1 * w;
       const gy = ((Math.sin(timeSeconds * 53 + g * 78.233) * 43758.5453) % 1 + 1) % 1 * h;
@@ -162,9 +162,9 @@ export const hissEffect: PlayCamEffectModule = {
       const curR = r.radius + (r.maxRadius - r.radius) * Math.pow(t, 0.75);
       const alpha = (1 - t) * 0.92;
       const colorA =
-        tone === 'amber' ? `rgba(251, 191, 36, ${alpha})` : tone === 'mono' ? `rgba(241, 245, 249, ${alpha})` : `rgba(34, 211, 238, ${alpha})`;
+        tone === 'amber' ? `rgba(216, 162, 86, ${alpha})` : tone === 'mono' ? `rgba(241, 237, 228, ${alpha})` : `rgba(216, 121, 77, ${alpha})`;
       const colorB =
-        tone === 'amber' ? `rgba(249, 115, 22, ${alpha})` : tone === 'mono' ? `rgba(148, 163, 184, ${alpha})` : `rgba(244, 63, 94, ${alpha})`;
+        tone === 'amber' ? `rgba(212, 98, 76, ${alpha})` : tone === 'mono' ? `rgba(168, 163, 152, ${alpha})` : `rgba(198, 212, 123, ${alpha})`;
 
       ctx.strokeStyle = i % 2 === 0 ? colorA : colorB;
       ctx.lineWidth = 2.6 * (1 - t * 0.6);

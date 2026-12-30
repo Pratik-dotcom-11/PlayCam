@@ -259,7 +259,7 @@ export function renderVisionOverlay(
     const palette =
       typeof options.effectParams.palette === 'string'
         ? options.effectParams.palette
-        : 'cyan-violet';
+        : 'terracotta';
     const colors = getHandColors(palette);
     const tipIndices = new Set<number>([
       HAND_LANDMARK_INDICES.thumbTip,

@@ -56,7 +56,7 @@ export const armFlapEffect: PlayCamEffectModule = {
       }
       const t = p.life / p.maxLife;
       const r = p.radius + t * 140;
-      ctx.strokeStyle = `rgba(34, 211, 238, ${(1 - t) * 0.72})`;
+      ctx.strokeStyle = `rgba(216, 121, 77, ${(1 - t) * 0.72})`;
       ctx.lineWidth = 3 * (1 - t) + 1;
       ctx.beginPath();
       const start = p.dir < 0 ? Math.PI * 0.65 : -Math.PI * 0.35;
@@ -111,9 +111,9 @@ export const armFlapEffect: PlayCamEffectModule = {
         const tipY = shoulder.y + Math.sin(angle) * len + Math.max(0, -lift) * 12;
 
         const grad = ctx.createLinearGradient(shoulder.x, shoulder.y, tipX, tipY);
-        grad.addColorStop(0, 'rgba(139, 92, 246, 0.72)');
-        grad.addColorStop(0.65, 'rgba(34, 211, 238, 0.55)');
-        grad.addColorStop(1, 'rgba(34, 211, 238, 0.08)');
+        grad.addColorStop(0, 'rgba(216, 121, 77, 0.74)');
+        grad.addColorStop(0.65, 'rgba(216, 162, 86, 0.54)');
+        grad.addColorStop(1, 'rgba(198, 212, 123, 0.10)');
         ctx.strokeStyle = grad;
         ctx.lineWidth = 10 - u * 4;
         ctx.lineCap = 'round';

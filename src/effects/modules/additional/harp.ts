@@ -133,7 +133,7 @@ export const harpEffect: PlayCamEffectModule = {
             if (crossed) {
               const s = STRINGS[i];
               s.energy = 1;
-              const hue = 185 + (i / count) * 95;
+              const hue = 18 + (i / count) * 56;
               for (let k = 0; k < 6; k++) {
                 SPARKS.push({
                   x: sx,
@@ -156,7 +156,7 @@ export const harpEffect: PlayCamEffectModule = {
     }
 
     // Subtle bridge rails
-    ctx.strokeStyle = 'rgba(203, 213, 225, 0.28)';
+    ctx.strokeStyle = 'rgba(168, 163, 152, 0.28)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(marginX - 18, topY);
@@ -173,10 +173,10 @@ export const harpEffect: PlayCamEffectModule = {
 
       const baseX = marginX + (usableW * i) / (count - 1);
       const amp = s.energy * 18;
-      const hue = 185 + (i / count) * 95;
+      const hue = 18 + (i / count) * 56;
 
       if (s.energy > 0.05) {
-        ctx.strokeStyle = `hsla(${hue}, 92%, 66%, ${0.38 * s.energy})`;
+        ctx.strokeStyle = `hsla(${hue}, 64%, 58%, ${0.38 * s.energy})`;
         ctx.lineWidth = 9 * s.energy + 2;
         ctx.beginPath();
         ctx.moveTo(baseX, topY);
@@ -186,15 +186,15 @@ export const harpEffect: PlayCamEffectModule = {
 
       ctx.strokeStyle =
         s.energy > 0.05
-          ? `hsla(${hue}, 95%, 84%, ${0.58 + s.energy * 0.42})`
-          : 'rgba(203, 213, 225, 0.34)';
+          ? `hsla(${hue}, 68%, 74%, ${0.58 + s.energy * 0.42})`
+          : 'rgba(168, 163, 152, 0.34)';
       ctx.lineWidth = 1.4 + s.energy * 1.4;
       ctx.beginPath();
       ctx.moveTo(baseX, topY);
       ctx.quadraticCurveTo(baseX + Math.sin(s.phase) * amp, (topY + bottomY) * 0.5, baseX, bottomY);
       ctx.stroke();
 
-      ctx.fillStyle = s.energy > 0.08 ? `hsl(${hue}, 95%, 74%)` : 'rgba(148, 163, 184, 0.55)';
+      ctx.fillStyle = s.energy > 0.08 ? `hsl(${hue}, 68%, 68%)` : 'rgba(139, 146, 126, 0.55)';
       ctx.beginPath();
       ctx.arc(baseX, topY, 3, 0, Math.PI * 2);
       ctx.arc(baseX, bottomY, 3, 0, Math.PI * 2);
@@ -202,7 +202,7 @@ export const harpEffect: PlayCamEffectModule = {
 
       if (showNotes) {
         ctx.font = '500 10px "JetBrains Mono", monospace';
-        ctx.fillStyle = s.energy > 0.12 ? `hsl(${hue}, 95%, 80%)` : 'rgba(155, 165, 183, 0.72)';
+        ctx.fillStyle = s.energy > 0.12 ? `hsl(${hue}, 70%, 76%)` : 'rgba(168, 163, 152, 0.72)';
         const nw = ctx.measureText(s.note).width;
         ctx.fillText(s.note, baseX - nw * 0.5, topY - 10);
       }
@@ -220,7 +220,7 @@ export const harpEffect: PlayCamEffectModule = {
       sp.y += sp.vy * deltaSeconds;
       sp.vx *= 0.94;
       sp.vy *= 0.94;
-      ctx.fillStyle = `hsla(${sp.hue}, 95%, 78%, ${sp.life * 1.6})`;
+      ctx.fillStyle = `hsla(${sp.hue}, 70%, 72%, ${sp.life * 1.6})`;
       ctx.beginPath();
       ctx.arc(sp.x, sp.y, 2.5 * (sp.life / 0.55) + 0.8, 0, Math.PI * 2);
       ctx.fill();

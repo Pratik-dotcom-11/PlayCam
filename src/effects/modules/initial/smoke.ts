@@ -40,12 +40,12 @@ let poolCursor = 0;
 
 function getSmokeColors(palette: string): [string, string] {
   if (palette === 'ember') {
-    return ['251, 146, 60', '244, 114, 182'];
+    return ['216, 162, 86', '212, 98, 76'];
   }
   if (palette === 'mist') {
-    return ['226, 232, 240', '148, 163, 184'];
+    return ['241, 237, 228', '139, 146, 126'];
   }
-  return ['34, 211, 238', '139, 92, 246'];
+  return ['216, 121, 77', '198, 212, 123'];
 }
 
 function buildSprite(rgb: string): HTMLCanvasElement {
@@ -123,8 +123,8 @@ export const smokeEffect: PlayCamEffectModule = {
       label: 'Smoke tint',
       defaultValue: 'aurora',
       options: [
-        { label: 'Aurora Cyan/Violet', value: 'aurora' },
-        { label: 'Silver Mist', value: 'mist' },
+        { label: 'Terracotta & Chartreuse', value: 'aurora' },
+        { label: 'Ivory Mist', value: 'mist' },
         { label: 'Ember Glow', value: 'ember' },
       ],
     },
@@ -276,10 +276,10 @@ export const smokeEffect: PlayCamEffectModule = {
     if (handAnchor && primaryHand && (primaryHand.isPinching || gestureMode === 'closed_fist' || gestureMode === 'open_palm')) {
       ctx.globalAlpha = 0.65;
       ctx.strokeStyle = primaryHand.isPinching
-        ? '#22D3EE'
+        ? '#C6D47B'
         : gestureMode === 'closed_fist'
-          ? '#F43F5E'
-          : '#A78BFA';
+          ? '#D4624C'
+          : '#D8794D';
       ctx.lineWidth = 1.6;
       const ringR = primaryHand.isPinching
         ? 24 + Math.sin(timeSeconds * 8) * 3

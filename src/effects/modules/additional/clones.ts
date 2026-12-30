@@ -51,7 +51,7 @@ export const clonesEffect: PlayCamEffectModule = {
       label: 'Echo tint',
       defaultValue: 'chromatic',
       options: [
-        { label: 'Chromatic Cyan/Violet', value: 'chromatic' },
+        { label: 'Warm Terracotta/Chartreuse', value: 'chromatic' },
         { label: 'Natural Ghost', value: 'natural' },
         { label: 'RGB Split', value: 'rgb' },
       ],
@@ -93,8 +93,8 @@ export const clonesEffect: PlayCamEffectModule = {
 
     const tintPalette =
       palette === 'rgb'
-        ? ['rgba(244, 63, 94, 0.35)', 'rgba(52, 211, 153, 0.32)', 'rgba(34, 211, 238, 0.35)']
-        : ['rgba(34, 211, 238, 0.34)', 'rgba(139, 92, 246, 0.34)', 'rgba(103, 232, 249, 0.25)'];
+        ? ['rgba(212, 98, 76, 0.35)', 'rgba(139, 146, 126, 0.32)', 'rgba(241, 237, 228, 0.28)']
+        : ['rgba(216, 121, 77, 0.34)', 'rgba(198, 212, 123, 0.32)', 'rgba(216, 162, 86, 0.26)'];
 
     ctx.save();
     ctx.globalCompositeOperation = 'screen';

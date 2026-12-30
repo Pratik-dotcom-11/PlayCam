@@ -114,8 +114,8 @@ export const boxesEffect: PlayCamEffectModule = {
             ...rect,
             label: `BODY ${idx + 1}`,
             sublabel: '33 PTS',
-            color: 'rgba(139, 92, 246, 0.85)',
-            accent: '#C4B5FD',
+            color: 'rgba(139, 146, 126, 0.88)',
+            accent: '#8B927E',
           });
         });
       }
@@ -132,8 +132,8 @@ export const boxesEffect: PlayCamEffectModule = {
             ...rect,
             label: `FACE ${idx + 1}`,
             sublabel: orient ? `Y:${orient.yaw}° P:${orient.pitch}°` : '478 PTS',
-            color: 'rgba(103, 232, 249, 0.92)',
-            accent: '#67E8F9',
+            color: 'rgba(241, 237, 228, 0.92)',
+            accent: '#F1EDE4',
           });
         });
       }
@@ -149,8 +149,8 @@ export const boxesEffect: PlayCamEffectModule = {
             ...rect,
             label: `${hand.handedness.toUpperCase()} HAND`,
             sublabel: `${Math.round(hand.confidence * 100)}%`,
-            color: 'rgba(34, 211, 238, 0.95)',
-            accent: '#22D3EE',
+            color: 'rgba(216, 121, 77, 0.95)',
+            accent: '#D8794D',
           });
         });
       }
@@ -172,13 +172,13 @@ export const boxesEffect: PlayCamEffectModule = {
       const y1 = cy + size * 0.78;
       const cl = 22;
 
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
+      ctx.strokeStyle = 'rgba(216, 121, 77, 0.36)';
       ctx.lineWidth = 1.5;
       ctx.setLineDash([6, 8]);
       ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
       ctx.setLineDash([]);
 
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.72)';
+      ctx.strokeStyle = 'rgba(216, 121, 77, 0.78)';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.moveTo(x0, y0 + cl); ctx.lineTo(x0, y0); ctx.lineTo(x0 + cl, y0);
@@ -188,7 +188,7 @@ export const boxesEffect: PlayCamEffectModule = {
       ctx.stroke();
 
       ctx.font = '500 11px "JetBrains Mono", monospace';
-      ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
+      ctx.fillStyle = 'rgba(241, 237, 228, 0.72)';
       const msg = 'SCANNING FOR SUBJECTS…';
       ctx.fillText(msg, cx - ctx.measureText(msg).width * 0.5, y1 + 22);
       return;
@@ -226,9 +226,9 @@ export const boxesEffect: PlayCamEffectModule = {
       // Animated horizontal scan bar inside box
       const scanY = box.y0 + ((Math.sin(timeSeconds * 2.1) * 0.5 + 0.5) * bh);
       const scanGrad = ctx.createLinearGradient(box.x0, scanY, box.x1, scanY);
-      scanGrad.addColorStop(0, 'rgba(34,211,238,0)');
+      scanGrad.addColorStop(0, 'rgba(216, 121, 77, 0)');
       scanGrad.addColorStop(0.5, box.color.replace(/[\d.]+\)$/, '0.38)'));
-      scanGrad.addColorStop(1, 'rgba(34,211,238,0)');
+      scanGrad.addColorStop(1, 'rgba(216, 121, 77, 0)');
       ctx.strokeStyle = scanGrad;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -249,7 +249,7 @@ export const boxesEffect: PlayCamEffectModule = {
       const labelText = `${box.label}  ${box.sublabel}`;
       const tw = ctx.measureText(labelText).width;
       const tagY = Math.max(22, box.y0 - 6);
-      ctx.fillStyle = 'rgba(6, 7, 11, 0.84)';
+      ctx.fillStyle = 'rgba(23, 23, 21, 0.88)';
       ctx.fillRect(box.x0, tagY - 15, tw + 12, 18);
       ctx.fillStyle = box.accent;
       ctx.fillText(labelText, box.x0 + 6, tagY - 2);
@@ -258,7 +258,7 @@ export const boxesEffect: PlayCamEffectModule = {
       if (showMetrics) {
         const metrics = `${Math.round(bw)}×${Math.round(bh)}px  (${Math.round(cx)},${Math.round(cy)})`;
         ctx.font = '500 10px "JetBrains Mono", monospace';
-        ctx.fillStyle = 'rgba(203, 213, 225, 0.8)';
+        ctx.fillStyle = 'rgba(241, 237, 228, 0.80)';
         ctx.fillText(metrics, box.x0 + 2, Math.min(h - 8, box.y1 + 13));
       }
     }

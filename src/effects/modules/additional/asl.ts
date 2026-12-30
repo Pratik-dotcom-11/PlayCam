@@ -96,7 +96,7 @@ export const aslEffect: PlayCamEffectModule = {
         if (!activeCode && match.code !== '—') activeCode = match.code;
 
         if (showSkeleton) {
-          ctx.strokeStyle = 'rgba(34, 211, 238, 0.72)';
+          ctx.strokeStyle = 'rgba(216, 121, 77, 0.78)';
           ctx.lineWidth = 2;
           ctx.beginPath();
           for (const conn of HandLandmarker.HAND_CONNECTIONS) {
@@ -111,7 +111,7 @@ export const aslEffect: PlayCamEffectModule = {
           [4, 8, 12, 16, 20].forEach((tipIdx, i) => {
             const p = pts[tipIdx];
             if (!p) return;
-            ctx.fillStyle = match.extended[i] ? '#22D3EE' : 'rgba(148, 163, 184, 0.55)';
+            ctx.fillStyle = match.extended[i] ? '#C6D47B' : 'rgba(139, 146, 126, 0.55)';
             ctx.beginPath();
             ctx.arc(p.x, p.y, match.extended[i] ? 6 : 4, 0, Math.PI * 2);
             ctx.fill();
@@ -125,30 +125,28 @@ export const aslEffect: PlayCamEffectModule = {
         const panelW = 176;
         const panelH = showFingerBars ? 72 : 46;
 
-        ctx.fillStyle = 'rgba(6, 7, 11, 0.88)';
-        ctx.strokeStyle = match.code !== '—' ? 'rgba(34, 211, 238, 0.7)' : 'rgba(255,255,255,0.16)';
+        ctx.fillStyle = 'rgba(23, 23, 21, 0.90)';
+        ctx.strokeStyle = match.code !== '—' ? 'rgba(198, 212, 123, 0.72)' : 'rgba(241, 237, 228, 0.16)';
         ctx.lineWidth = 1.25;
-        ctx.beginPath();
-        ctx.roundRect(panelX, panelY, panelW, panelH, 10);
-        ctx.fill();
-        ctx.stroke();
+        ctx.fillRect(panelX, panelY, panelW, panelH);
+        ctx.strokeRect(panelX, panelY, panelW, panelH);
 
         ctx.font = '600 12px "JetBrains Mono", monospace';
-        ctx.fillStyle = match.code !== '—' ? '#22D3EE' : '#9BA5B7';
+        ctx.fillStyle = match.code !== '—' ? '#C6D47B' : '#A8A398';
         ctx.fillText(match.label, panelX + 12, panelY + 21);
 
-        ctx.font = '400 10px "Plus Jakarta Sans", sans-serif';
-        ctx.fillStyle = '#CBD5E1';
+        ctx.font = '400 10px "Inter", sans-serif';
+        ctx.fillStyle = '#D9D3C7';
         ctx.fillText(match.hint, panelX + 12, panelY + 36);
 
         if (showFingerBars) {
           FINGER_NAMES.forEach((letter, i) => {
             const bx = panelX + 12 + i * 31;
             const by = panelY + 47;
-            ctx.fillStyle = match.extended[i] ? '#22D3EE' : 'rgba(255,255,255,0.14)';
+            ctx.fillStyle = match.extended[i] ? '#C6D47B' : 'rgba(241, 237, 228, 0.14)';
             ctx.fillRect(bx, by, 23, 6);
             ctx.font = '500 9px "JetBrains Mono", monospace';
-            ctx.fillStyle = match.extended[i] ? '#F4F6FA' : '#6F7B90';
+            ctx.fillStyle = match.extended[i] ? '#F1EDE4' : '#787469';
             ctx.fillText(letter, bx + 8, by + 17);
           });
         }
@@ -165,16 +163,18 @@ export const aslEffect: PlayCamEffectModule = {
         totalW += ctx.measureText(item).width + textGap + 12;
       }
       const startX = Math.max(12, (w - totalW) * 0.5);
-      ctx.fillStyle = 'rgba(6, 7, 11, 0.78)';
-      ctx.beginPath();
-      ctx.roundRect(startX, stripY, Math.min(w - 24, totalW), 26, 7);
-      ctx.fill();
+      const stripW = Math.min(w - 24, totalW);
+      ctx.fillStyle = 'rgba(23, 23, 21, 0.88)';
+      ctx.fillRect(startX, stripY, stripW, 26);
+      ctx.strokeStyle = 'rgba(241, 237, 228, 0.12)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(startX, stripY, stripW, 26);
 
       let curX = startX + 10;
       for (const item of SUPPORTED_SIGNS) {
         const iw = ctx.measureText(item).width;
         if (curX + iw > w - 18) break;
-        ctx.fillStyle = activeCode === item ? '#22D3EE' : '#9BA5B7';
+        ctx.fillStyle = activeCode === item ? '#C6D47B' : '#A8A398';
         ctx.fillText(item, curX, stripY + 16);
         curX += iw + textGap + 12;
       }

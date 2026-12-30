@@ -4,22 +4,22 @@ import type { PlayCamEffectModule } from '../../types';
 function getFramePalette(style: string): { primary: string; secondary: string; soft: string } {
   if (style === 'cinema') {
     return {
-      primary: 'rgba(244, 246, 250, 0.88)',
-      secondary: 'rgba(251, 191, 36, 0.65)',
-      soft: 'rgba(244, 246, 250, 0.22)',
+      primary: 'rgba(241, 237, 228, 0.88)',
+      secondary: 'rgba(216, 162, 86, 0.68)',
+      soft: 'rgba(241, 237, 228, 0.22)',
     };
   }
   if (style === 'violet') {
     return {
-      primary: 'rgba(167, 139, 250, 0.9)',
-      secondary: 'rgba(34, 211, 238, 0.72)',
-      soft: 'rgba(139, 92, 246, 0.28)',
+      primary: 'rgba(139, 146, 126, 0.92)',
+      secondary: 'rgba(198, 212, 123, 0.72)',
+      soft: 'rgba(139, 146, 126, 0.28)',
     };
   }
   return {
-    primary: 'rgba(34, 211, 238, 0.92)',
-    secondary: 'rgba(139, 92, 246, 0.72)',
-    soft: 'rgba(34, 211, 238, 0.24)',
+    primary: 'rgba(216, 121, 77, 0.92)',
+    secondary: 'rgba(198, 212, 123, 0.72)',
+    soft: 'rgba(216, 121, 77, 0.26)',
   };
 }
 
@@ -40,9 +40,9 @@ export const frameEffect: PlayCamEffectModule = {
       label: 'Frame style',
       defaultValue: 'optical',
       options: [
-        { label: 'Optical Cyan', value: 'optical' },
+        { label: 'Terracotta Optical', value: 'optical' },
         { label: 'Cinema Letterbox', value: 'cinema' },
-        { label: 'Prism Violet', value: 'violet' },
+        { label: 'Sage & Chartreuse', value: 'violet' },
       ],
     },
     { kind: 'range', key: 'padding', label: 'Frame inset', min: 16, max: 72, step: 2, defaultValue: 32 },
@@ -69,8 +69,8 @@ export const frameEffect: PlayCamEffectModule = {
         h * 0.5,
         Math.hypot(w, h) * 0.58,
       );
-      grad.addColorStop(0, 'rgba(4, 6, 11, 0)');
-      grad.addColorStop(1, `rgba(4, 6, 11, ${vignette})`);
+      grad.addColorStop(0, 'rgba(18, 18, 16, 0)');
+      grad.addColorStop(1, `rgba(18, 18, 16, ${vignette})`);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
     }
@@ -82,7 +82,7 @@ export const frameEffect: PlayCamEffectModule = {
       const targetH = w / 2.35;
       const barH = Math.max(0, (h - targetH) * 0.5);
       if (barH > 4) {
-        ctx.fillStyle = 'rgba(4, 6, 11, 0.92)';
+        ctx.fillStyle = 'rgba(18, 18, 16, 0.92)';
         ctx.fillRect(0, 0, w, barH);
         ctx.fillRect(0, h - barH, w, barH);
         topEdge = Math.max(pad, barH + 14);
@@ -132,7 +132,7 @@ export const frameEffect: PlayCamEffectModule = {
     // Subtle rule-of-thirds guides + center reticle
     if (showGuides) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(244, 246, 250, 0.1)';
+      ctx.strokeStyle = 'rgba(241, 237, 228, 0.12)';
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 6]);
       ctx.beginPath();
@@ -208,7 +208,7 @@ export const frameEffect: PlayCamEffectModule = {
 
     // Clean corner typography
     ctx.font = '500 11px "JetBrains Mono", monospace';
-    ctx.fillStyle = 'rgba(244, 246, 250, 0.78)';
+    ctx.fillStyle = 'rgba(241, 237, 228, 0.80)';
     ctx.fillText('PLAYCAM OPTICAL', x0 + 12, y0 + 20);
     const aspectLabel = letterbox ? '2.35:1' : `${Math.round(w)}×${Math.round(h)}`;
     const tw = ctx.measureText(aspectLabel).width;

@@ -36,7 +36,7 @@ export const handFilmEffect: PlayCamEffectModule = {
       label: 'Film stock',
       defaultValue: 'cyan-noir',
       options: [
-        { label: 'Cyan Noir', value: 'cyan-noir' },
+        { label: 'Terracotta Noir', value: 'cyan-noir' },
         { label: 'Kodak Amber', value: 'amber' },
         { label: 'Clean Neutral', value: 'neutral' },
       ],
@@ -99,21 +99,19 @@ export const handFilmEffect: PlayCamEffectModule = {
           TRAILS.splice(i, 1);
           continue;
         }
-        ctx.strokeStyle = `rgba(34, 211, 238, ${tr.life * 0.45})`;
+        ctx.strokeStyle = `rgba(216, 121, 77, ${tr.life * 0.45})`;
         ctx.lineWidth = 1;
         ctx.strokeRect(tr.x, tr.y, tr.w, tr.h);
       }
     }
 
     // Slight dim around outside film frame
-    ctx.fillStyle = 'rgba(4, 6, 12, 0.35)';
+    ctx.fillStyle = 'rgba(18, 18, 16, 0.36)';
     ctx.fillRect(0, 0, context.canvasWidth, context.canvasHeight);
 
     // 35mm film strip backing
-    ctx.fillStyle = 'rgba(6, 7, 11, 0.94)';
-    ctx.beginPath();
-    ctx.roundRect(x - 8, y - railH, width + 16, height + railH * 2, 8);
-    ctx.fill();
+    ctx.fillStyle = 'rgba(23, 23, 21, 0.94)';
+    ctx.fillRect(x - 8, y - railH, width + 16, height + railH * 2);
 
     // Aspect-preserving live camera window inside frame
     ctx.save();
@@ -124,17 +122,17 @@ export const handFilmEffect: PlayCamEffectModule = {
     drawCoverMirrored(ctx, videoElement, videoElement.videoWidth, videoElement.videoHeight, projection);
 
     if (grade === 'cyan-noir') {
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.18)';
+      ctx.fillStyle = 'rgba(216, 121, 77, 0.16)';
       ctx.fillRect(x, y, width, height);
     } else if (grade === 'amber') {
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
+      ctx.fillStyle = 'rgba(216, 162, 86, 0.20)';
       ctx.fillRect(x, y, width, height);
     }
 
     // Subtle film gate reticle & timecode stamp
     const cx = x + width * 0.5;
     const cy = y + height * 0.5;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+    ctx.strokeStyle = 'rgba(241, 237, 228, 0.32)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(cx - 10, cy); ctx.lineTo(cx + 10, cy);
@@ -143,7 +141,7 @@ export const handFilmEffect: PlayCamEffectModule = {
     ctx.restore();
 
     // Film sprocket holes along top and bottom rails
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
+    ctx.fillStyle = 'rgba(241, 237, 228, 0.74)';
     const holeSpacing = 24;
     for (let hx = x + 6; hx < x + width - 12; hx += holeSpacing) {
       ctx.fillRect(hx, y - railH + 5, 10, 8);
@@ -153,20 +151,20 @@ export const handFilmEffect: PlayCamEffectModule = {
     // Frame stamp
     const frameNo = Math.floor(timeSeconds * 24) % 9999;
     ctx.font = '500 9px "JetBrains Mono", monospace';
-    ctx.fillStyle = '#FBBF24';
+    ctx.fillStyle = '#D8A256';
     ctx.fillText(`35MM · FR ${String(frameNo).padStart(4, '0')}`, x + 8, y + height - 8);
 
     // Border & fingertip anchors
-    ctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
+    ctx.strokeStyle = 'rgba(216, 121, 77, 0.88)';
     ctx.lineWidth = 1.6;
     ctx.strokeRect(x, y, width, height);
 
     for (const pt of [a, b]) {
-      ctx.fillStyle = '#22D3EE';
+      ctx.fillStyle = '#D8794D';
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.5)';
+      ctx.strokeStyle = 'rgba(216, 121, 77, 0.5)';
       ctx.lineWidth = 1.25;
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, 12, 0, Math.PI * 2);

@@ -32,7 +32,7 @@ const BLOOMS: LilyBloom[] = Array.from({ length: MAX_BLOOMS }, () => ({
   life: 0,
   maxLife: 2,
   petals: 6,
-  hue: 190,
+  hue: 24,
 }));
 
 const MOTION_COLS = 16;
@@ -126,7 +126,7 @@ export const liliesEffect: PlayCamEffectModule = {
         const lm = hand.landmarks[tipIdx];
         if (lm) {
           const p = projection.project(lm.x, lm.y);
-          spawnLily(p.x, p.y, bloomSize * (0.75 + Math.random() * 0.5), 182 + Math.random() * 110);
+          spawnLily(p.x, p.y, bloomSize * (0.75 + Math.random() * 0.5), 16 + Math.random() * 52);
           spawnCooldown = 0.22;
         }
       } else {
@@ -149,7 +149,7 @@ export const liliesEffect: PlayCamEffectModule = {
             ((col + 0.5) / MOTION_COLS) * w,
             ((row + 0.5) / MOTION_ROWS) * h,
             bloomSize * (0.75 + Math.random() * 0.5),
-            188 + Math.random() * 100,
+            16 + Math.random() * 52,
           );
           spawnCooldown = 0.3;
         } else {
@@ -157,7 +157,7 @@ export const liliesEffect: PlayCamEffectModule = {
             w * (0.2 + Math.random() * 0.6),
             h * (0.55 + Math.random() * 0.3),
             bloomSize * (0.75 + Math.random() * 0.45),
-            190 + Math.random() * 95,
+            16 + Math.random() * 52,
           );
           spawnCooldown = 0.6;
         }
@@ -208,8 +208,8 @@ export const liliesEffect: PlayCamEffectModule = {
         ctx.save();
         ctx.rotate((i / b.petals) * Math.PI * 2);
         const grad = ctx.createLinearGradient(0, 0, r, 0);
-        grad.addColorStop(0, `hsla(${b.hue}, 85%, 80%, 0.88)`);
-        grad.addColorStop(1, `hsla(${b.hue + 28}, 90%, 62%, 0.14)`);
+        grad.addColorStop(0, `hsla(${b.hue}, 62%, 72%, 0.88)`);
+        grad.addColorStop(1, `hsla(${b.hue + 20}, 66%, 56%, 0.14)`);
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.moveTo(0, 0);
@@ -219,7 +219,7 @@ export const liliesEffect: PlayCamEffectModule = {
         ctx.restore();
       }
 
-      ctx.fillStyle = 'rgba(254, 249, 195, 0.94)';
+      ctx.fillStyle = 'rgba(241, 237, 228, 0.94)';
       ctx.beginPath();
       ctx.arc(0, 0, Math.max(2, r * 0.16), 0, Math.PI * 2);
       ctx.fill();

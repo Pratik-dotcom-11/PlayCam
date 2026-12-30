@@ -173,7 +173,7 @@ export function LandingPage() {
 
       <div
         aria-hidden="true"
-        className="fixed top-16 left-0 right-0 h-[1.5px] z-40 pointer-events-none bg-transparent"
+        className="fixed top-[68px] left-0 right-0 h-[1.5px] z-40 pointer-events-none bg-transparent"
       >
         <div
           ref={progressBarRef}

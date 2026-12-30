@@ -107,7 +107,7 @@ export const kendamaEffect: PlayCamEffectModule = {
     }
 
     // Draw tether string
-    ctx.strokeStyle = 'rgba(203, 213, 225, 0.85)';
+    ctx.strokeStyle = 'rgba(241, 237, 228, 0.85)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(anchor.x, anchor.y);
@@ -120,7 +120,7 @@ export const kendamaEffect: PlayCamEffectModule = {
     ctx.stroke();
 
     // Draw ken handle & cup silhouette
-    ctx.strokeStyle = 'rgba(244, 246, 250, 0.72)';
+    ctx.strokeStyle = 'rgba(241, 237, 228, 0.72)';
     ctx.lineWidth = 6;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -128,7 +128,7 @@ export const kendamaEffect: PlayCamEffectModule = {
     ctx.lineTo(anchor.x, anchor.y);
     ctx.stroke();
 
-    ctx.strokeStyle = state.catchFlash > 0 ? '#34D399' : '#22D3EE';
+    ctx.strokeStyle = state.catchFlash > 0 ? '#C6D47B' : '#D8794D';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(cup.x, cup.y + 6, 24, 0.2 * Math.PI, 0.8 * Math.PI);
@@ -136,7 +136,7 @@ export const kendamaEffect: PlayCamEffectModule = {
 
     // Catch burst ring
     if (state.catchFlash > 0) {
-      ctx.strokeStyle = `rgba(52, 211, 153, ${state.catchFlash})`;
+      ctx.strokeStyle = `rgba(198, 212, 123, ${state.catchFlash})`;
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.arc(cup.x, cup.y, 26 + (0.65 - state.catchFlash) * 70, 0, Math.PI * 2);
@@ -153,26 +153,27 @@ export const kendamaEffect: PlayCamEffectModule = {
       state.y,
       ballR,
     );
-    grad.addColorStop(0, '#F8FAFC');
-    grad.addColorStop(0.45, state.inCup ? '#34D399' : '#22D3EE');
-    grad.addColorStop(1, '#5B21B6');
+    grad.addColorStop(0, '#F1EDE4');
+    grad.addColorStop(0.45, state.inCup ? '#C6D47B' : '#D8794D');
+    grad.addColorStop(1, '#4A2B1D');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(state.x, state.y, ballR, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(6, 7, 11, 0.68)';
+    ctx.fillStyle = 'rgba(23, 23, 21, 0.72)';
     ctx.beginPath();
     ctx.arc(state.x, state.y + 4, 6, 0, Math.PI * 2);
     ctx.fill();
 
-    // Minimal catch score HUD
-    ctx.fillStyle = 'rgba(6, 7, 11, 0.78)';
-    ctx.beginPath();
-    ctx.roundRect(18, 18, 128, 34, 8);
-    ctx.fill();
+    // Minimal sharp catch score HUD
+    ctx.fillStyle = 'rgba(23, 23, 21, 0.88)';
+    ctx.fillRect(18, 18, 132, 34);
+    ctx.strokeStyle = 'rgba(241, 237, 228, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(18, 18, 132, 34);
     ctx.font = '600 12px "JetBrains Mono", monospace';
-    ctx.fillStyle = '#22D3EE';
+    ctx.fillStyle = '#D8794D';
     ctx.fillText(`CATCHES ${state.catches}`, 30, 39);
   },
 };

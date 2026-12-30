@@ -35,7 +35,7 @@ export const faceEffect: PlayCamEffectModule = {
 
       // Subtle holographic tesselation
       if (showMesh) {
-        ctx.strokeStyle = `rgba(34, 211, 238, ${meshOpacity * 0.32})`;
+        ctx.strokeStyle = `rgba(241, 237, 228, ${meshOpacity * 0.32})`;
         ctx.lineWidth = 0.75;
         ctx.beginPath();
         for (const conn of FaceLandmarker.FACE_LANDMARKS_TESSELATION) {
@@ -50,7 +50,7 @@ export const faceEffect: PlayCamEffectModule = {
 
       // Face oval / jawline contour
       if (showJawline) {
-        ctx.strokeStyle = `rgba(139, 92, 246, ${meshOpacity * 0.94})`;
+        ctx.strokeStyle = `rgba(216, 121, 77, ${meshOpacity * 0.94})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
         for (const conn of FaceLandmarker.FACE_LANDMARKS_FACE_OVAL) {
@@ -70,7 +70,7 @@ export const faceEffect: PlayCamEffectModule = {
           FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE,
           FaceLandmarker.FACE_LANDMARKS_LIPS,
         ];
-        ctx.strokeStyle = `rgba(103, 232, 249, ${meshOpacity})`;
+        ctx.strokeStyle = `rgba(198, 212, 123, ${meshOpacity})`;
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         for (const group of groups) {
@@ -89,12 +89,12 @@ export const faceEffect: PlayCamEffectModule = {
           const iris = pts[irisIdx];
           if (!iris) continue;
           const pulse = 5 + Math.sin(timeSeconds * 3.4) * 1.1;
-          ctx.strokeStyle = 'rgba(34, 211, 238, 0.9)';
+          ctx.strokeStyle = 'rgba(198, 212, 123, 0.9)';
           ctx.lineWidth = 1.4;
           ctx.beginPath();
           ctx.arc(iris.x, iris.y, pulse, 0, Math.PI * 2);
           ctx.stroke();
-          ctx.fillStyle = '#FFFFFF';
+          ctx.fillStyle = '#F1EDE4';
           ctx.beginPath();
           ctx.arc(iris.x, iris.y, 1.8, 0, Math.PI * 2);
           ctx.fill();
@@ -114,19 +114,19 @@ export const faceEffect: PlayCamEffectModule = {
           {
             x: Math.cos(yawRad) * Math.cos(rollRad) * len,
             y: Math.sin(rollRad) * len,
-            color: '#F43F5E',
+            color: '#D4624C',
             label: 'X',
           },
           {
             x: -Math.sin(rollRad) * len * 0.85,
             y: -Math.cos(pitchRad) * Math.cos(rollRad) * len,
-            color: '#34D399',
+            color: '#C6D47B',
             label: 'Y',
           },
           {
             x: Math.sin(yawRad) * len * 1.05,
             y: Math.sin(pitchRad) * len * 1.05,
-            color: '#22D3EE',
+            color: '#D8A256',
             label: 'Z',
           },
         ];
@@ -141,7 +141,7 @@ export const faceEffect: PlayCamEffectModule = {
         }
 
         ctx.font = '500 11px "JetBrains Mono", monospace';
-        ctx.fillStyle = 'rgba(244, 246, 250, 0.9)';
+        ctx.fillStyle = 'rgba(241, 237, 228, 0.92)';
         ctx.fillText(`Y:${yaw}°  P:${pitch}°  R:${roll}°`, nose.x + 14, nose.y - 16);
       }
     }

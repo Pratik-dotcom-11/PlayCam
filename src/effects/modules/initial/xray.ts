@@ -7,25 +7,25 @@ const TIP_INDICES = new Set([4, 8, 12, 16, 20]);
 function getXrayPalette(name: string): { bone: string; glow: string; joint: string; tip: string } {
   if (name === 'ice-white') {
     return {
-      bone: '#E2E8F0',
-      glow: 'rgba(186, 230, 253, 0.55)',
-      joint: '#F8FAFC',
-      tip: '#22D3EE',
+      bone: '#F1EDE4',
+      glow: 'rgba(241, 237, 228, 0.48)',
+      joint: '#F1EDE4',
+      tip: '#A8A398',
     };
   }
   if (name === 'amber') {
     return {
-      bone: '#FBBF24',
-      glow: 'rgba(251, 146, 60, 0.55)',
-      joint: '#FEF3C7',
-      tip: '#FB923C',
+      bone: '#D8A256',
+      glow: 'rgba(212, 98, 76, 0.55)',
+      joint: '#F1EDE4',
+      tip: '#D4624C',
     };
   }
   return {
-    bone: '#67E8F9',
-    glow: 'rgba(139, 92, 246, 0.62)',
-    joint: '#F4F6FA',
-    tip: '#22D3EE',
+    bone: '#D8794D',
+    glow: 'rgba(216, 121, 77, 0.62)',
+    joint: '#F1EDE4',
+    tip: '#C6D47B',
   };
 }
 
@@ -50,8 +50,8 @@ export const xrayEffect: PlayCamEffectModule = {
       label: 'Phosphor palette',
       defaultValue: 'cyan-violet',
       options: [
-        { label: 'Cyan & Violet', value: 'cyan-violet' },
-        { label: 'Clinical Ice', value: 'ice-white' },
+        { label: 'Terracotta & Chartreuse', value: 'cyan-violet' },
+        { label: 'Ivory Bone', value: 'ice-white' },
         { label: 'Thermal Amber', value: 'amber' },
       ],
     },
@@ -81,8 +81,8 @@ export const xrayEffect: PlayCamEffectModule = {
           pts[9].y,
           palmR,
         );
-        palmGrad.addColorStop(0, 'rgba(6, 12, 26, 0.45)');
-        palmGrad.addColorStop(1, 'rgba(6, 12, 26, 0)');
+        palmGrad.addColorStop(0, 'rgba(23, 23, 21, 0.45)');
+        palmGrad.addColorStop(1, 'rgba(23, 23, 21, 0)');
         ctx.fillStyle = palmGrad;
         ctx.beginPath();
         ctx.arc(pts[9].x, pts[9].y, palmR, 0, Math.PI * 2);
@@ -114,7 +114,7 @@ export const xrayEffect: PlayCamEffectModule = {
 
       // Pass 3: subtle skeletal core highlight
       ctx.globalAlpha = 0.95;
-      ctx.strokeStyle = '#FFFFFF';
+      ctx.strokeStyle = '#F1EDE4';
       ctx.lineWidth = Math.max(1, jointRadius * 0.22);
       ctx.stroke();
       ctx.restore();
@@ -144,7 +144,7 @@ export const xrayEffect: PlayCamEffectModule = {
         }
 
         // Joint socket ring
-        ctx.fillStyle = 'rgba(6, 7, 11, 0.75)';
+        ctx.fillStyle = 'rgba(23, 23, 21, 0.78)';
         ctx.beginPath();
         ctx.arc(p.x, p.y, r + 1.5, 0, Math.PI * 2);
         ctx.fill();
@@ -169,7 +169,7 @@ export const xrayEffect: PlayCamEffectModule = {
 
         if (showLabels) {
           ctx.font = '500 10px "JetBrains Mono", monospace';
-          ctx.fillStyle = '#F4F6FA';
+          ctx.fillStyle = '#F1EDE4';
           ctx.fillText(String(i), p.x + r + 5, p.y + 3);
         }
       }

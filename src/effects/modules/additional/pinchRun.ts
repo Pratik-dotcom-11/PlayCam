@@ -71,7 +71,7 @@ export const pinchRunEffect: PlayCamEffectModule = {
 
         const pt = projection.project(thumb.x, thumb.y);
         const pi = projection.project(index.x, index.y);
-        ctx.strokeStyle = pinching ? '#22D3EE' : 'rgba(203, 213, 225, 0.55)';
+        ctx.strokeStyle = pinching ? '#C6D47B' : 'rgba(241, 237, 228, 0.55)';
         ctx.lineWidth = pinching ? 3 : 1.5;
         ctx.beginPath();
         ctx.moveTo(pt.x, pt.y);
@@ -117,8 +117,8 @@ export const pinchRunEffect: PlayCamEffectModule = {
       }
 
       // Draw top & bottom bars
-      ctx.fillStyle = 'rgba(139, 92, 246, 0.45)';
-      ctx.strokeStyle = 'rgba(196, 181, 253, 0.85)';
+      ctx.fillStyle = 'rgba(216, 121, 77, 0.42)';
+      ctx.strokeStyle = 'rgba(216, 121, 77, 0.90)';
       ctx.lineWidth = 1.5;
       const topH = Math.max(0, g.gapY - g.gapH * 0.5);
       const botY = g.gapY + g.gapH * 0.5;
@@ -135,34 +135,35 @@ export const pinchRunEffect: PlayCamEffectModule = {
     // Hit feedback flash
     if (state.hitFlash > 0) {
       state.hitFlash = Math.max(0, state.hitFlash - deltaSeconds);
-      ctx.fillStyle = `rgba(239, 68, 68, ${state.hitFlash * 0.55})`;
+      ctx.fillStyle = `rgba(212, 98, 76, ${state.hitFlash * 0.55})`;
       ctx.fillRect(0, 0, w, h);
     }
 
     // Render energy orb
     const glow = ctx.createRadialGradient(orbX, orbPy, 4, orbX, orbPy, orbR * 2.4);
-    glow.addColorStop(0, pinching ? 'rgba(34, 211, 238, 0.95)' : 'rgba(103, 232, 249, 0.8)');
-    glow.addColorStop(0.5, 'rgba(139, 92, 246, 0.35)');
-    glow.addColorStop(1, 'rgba(34, 211, 238, 0)');
+    glow.addColorStop(0, pinching ? 'rgba(198, 212, 123, 0.95)' : 'rgba(216, 121, 77, 0.85)');
+    glow.addColorStop(0.5, 'rgba(216, 162, 86, 0.35)');
+    glow.addColorStop(1, 'rgba(216, 121, 77, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(orbX, orbPy, orbR * 2.4, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = '#F1EDE4';
     ctx.beginPath();
     ctx.arc(orbX, orbPy, orbR * 0.55, 0, Math.PI * 2);
     ctx.fill();
 
-    // Minimal HUD score readout
-    ctx.fillStyle = 'rgba(6, 7, 11, 0.78)';
-    ctx.beginPath();
-    ctx.roundRect(18, 18, 146, 36, 8);
-    ctx.fill();
+    // Minimal sharp HUD score readout
+    ctx.fillStyle = 'rgba(23, 23, 21, 0.88)';
+    ctx.fillRect(18, 18, 152, 34);
+    ctx.strokeStyle = 'rgba(241, 237, 228, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(18, 18, 152, 34);
     ctx.font = '600 12px "JetBrains Mono", monospace';
-    ctx.fillStyle = '#22D3EE';
-    ctx.fillText(`SCORE ${state.score}`, 30, 40);
-    ctx.fillStyle = '#9BA5B7';
-    ctx.fillText(`BEST ${state.best}`, 104, 40);
+    ctx.fillStyle = '#C6D47B';
+    ctx.fillText(`SCORE ${state.score}`, 30, 39);
+    ctx.fillStyle = '#A8A398';
+    ctx.fillText(`BEST ${state.best}`, 106, 39);
   },
 };

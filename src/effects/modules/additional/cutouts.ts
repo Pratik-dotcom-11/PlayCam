@@ -59,7 +59,7 @@ export const cutoutsEffect: PlayCamEffectModule = {
     const mask = vision?.segmentationMaskCanvas;
     if (!mask) {
       ctx.font = '500 11px "JetBrains Mono", monospace';
-      ctx.fillStyle = 'rgba(203, 213, 225, 0.82)';
+      ctx.fillStyle = 'rgba(241, 237, 228, 0.82)';
       const label = 'SEPARATING SUBJECT FROM BACKGROUND…';
       ctx.fillText(label, w * 0.5 - ctx.measureText(label).width * 0.5, h - 48);
       return;
@@ -68,12 +68,12 @@ export const cutoutsEffect: PlayCamEffectModule = {
     // 1. Replace or dim background behind the separated person
     if (backdrop === 'obsidian-grid') {
       const bgGrad = ctx.createLinearGradient(0, 0, w, h);
-      bgGrad.addColorStop(0, '#070A14');
-      bgGrad.addColorStop(1, '#121226');
+      bgGrad.addColorStop(0, '#121210');
+      bgGrad.addColorStop(1, '#24231F');
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, w, h);
 
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.14)';
+      ctx.strokeStyle = 'rgba(216, 121, 77, 0.14)';
       ctx.lineWidth = 1;
       const step = 42;
       ctx.beginPath();
@@ -90,15 +90,15 @@ export const cutoutsEffect: PlayCamEffectModule = {
       // Subtle animated horizon accent band
       const bandY = h * 0.52 + Math.sin(timeSeconds * 0.7) * 18;
       const bandGrad = ctx.createLinearGradient(0, bandY, w, bandY);
-      bandGrad.addColorStop(0, 'rgba(34, 211, 238, 0.12)');
-      bandGrad.addColorStop(0.5, 'rgba(139, 92, 246, 0.25)');
-      bandGrad.addColorStop(1, 'rgba(34, 211, 238, 0.12)');
+      bandGrad.addColorStop(0, 'rgba(216, 121, 77, 0.10)');
+      bandGrad.addColorStop(0.5, 'rgba(198, 212, 123, 0.22)');
+      bandGrad.addColorStop(1, 'rgba(216, 121, 77, 0.10)');
       ctx.fillStyle = bandGrad;
       ctx.fillRect(0, bandY - 56, w, 112);
     } else if (backdrop === 'duotone') {
-      ctx.fillStyle = '#0B1020';
+      ctx.fillStyle = '#1C1B18';
       ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.18)';
+      ctx.fillStyle = 'rgba(216, 121, 77, 0.20)';
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.lineTo(w * 0.62, 0);
@@ -106,7 +106,7 @@ export const cutoutsEffect: PlayCamEffectModule = {
       ctx.lineTo(0, h);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = 'rgba(139, 92, 246, 0.22)';
+      ctx.fillStyle = 'rgba(139, 146, 126, 0.22)';
       ctx.beginPath();
       ctx.moveTo(w * 0.62, 0);
       ctx.lineTo(w, 0);
@@ -115,7 +115,7 @@ export const cutoutsEffect: PlayCamEffectModule = {
       ctx.closePath();
       ctx.fill();
     } else {
-      ctx.fillStyle = 'rgba(4, 6, 12, 0.72)';
+      ctx.fillStyle = 'rgba(18, 18, 16, 0.72)';
       ctx.fillRect(0, 0, w, h);
     }
 
@@ -135,7 +135,7 @@ export const cutoutsEffect: PlayCamEffectModule = {
     // 3. Draw offset stylized cutout echo silhouettes behind the live subject
     silhouetteCanvas = ensureLayer(silhouetteCanvas, w, h);
     const sctx = silhouetteCanvas.getContext('2d');
-    const colors = ['#22D3EE', '#8B5CF6', '#F43F5E', '#FBBF24'];
+    const colors = ['#D8794D', '#C6D47B', '#D8A256', '#8B927E'];
 
     if (sctx) {
       for (let i = layers; i >= 1; i--) {
