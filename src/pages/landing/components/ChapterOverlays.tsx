@@ -176,7 +176,7 @@ function ChapterOverlaysInner({
               <div className="relative mx-auto w-full max-w-[1440px]">
                 <div
                   data-chapter-card={section.id}
-                  className="pointer-events-auto md:ml-auto md:mr-[2vw] flex flex-col items-start max-w-[39rem]"
+                  className="pointer-events-auto md:ml-auto md:mr-0 flex flex-col items-start max-w-[34rem]"
                 >
                   <p className="w-full flex items-center md:justify-end gap-3 text-[12px] sm:text-[13px] text-[#A8A398] tracking-[0.02em] mb-6">
                     <span>{section.eyebrow}</span>
