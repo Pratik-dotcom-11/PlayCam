@@ -5,10 +5,13 @@ import type {
   AirCalibrationData,
   AirCursorCoordinates,
   AirFaceLandmarkFrame,
+  AirFeedbackBanner,
   AirGazeEstimate,
   AirGestureEvent,
   AirHandLandmarkFrame,
   AirHeadPose,
+  AirInteractionMode,
+  AirScrollState,
   AirSpaceLifecycleState,
   AirSpaceUserPreferences,
 } from './types';
@@ -27,6 +30,10 @@ export interface AirRenderFrameParams {
   readonly calibration: AirCalibrationData;
   readonly preferences: AirSpaceUserPreferences;
   readonly hoveredTargetLabel?: string | null;
+  readonly interactionMode?: AirInteractionMode;
+  readonly scrollState?: AirScrollState;
+  readonly activeSliderId?: string | null;
+  readonly feedbackBanner?: AirFeedbackBanner | null;
 }
 
 const TIP_INDICES = new Set([4, 8, 12, 16, 20]);
@@ -58,6 +65,10 @@ export class AirSpaceRenderer {
       calibration,
       preferences,
       hoveredTargetLabel,
+      interactionMode = 'idle',
+      scrollState,
+      activeSliderId,
+      feedbackBanner,
     } = params;
 
     const ctx = canvas.getContext('2d');
@@ -134,12 +145,25 @@ export class AirSpaceRenderer {
       lifecycle === 'tracking_lost' ||
       (lifecycle === 'calibrating' && calibration.step === 'complete')
     ) {
-      this.drawVirtualCursor(ctx, cursor, preferences, hoveredTargetLabel ?? null);
+      this.drawVirtualCursor(
+        ctx,
+        cursor,
+        preferences,
+        activeSliderId ? 'ADJUST SLIDER' : (hoveredTargetLabel ?? null),
+      );
     }
 
-    // 6. Live Gesture State Machine & Release Feedback HUD (Part 5 Visual Feedback)
+    // 6. Live Gesture State Machine, Interaction Mode & Action Feedback HUD
     if (lifecycle === 'active' || lifecycle === 'tracking_lost') {
-      this.drawGestureHud(ctx, w, gesture, preferences);
+      this.drawGestureHud(
+        ctx,
+        w,
+        gesture,
+        preferences,
+        interactionMode,
+        scrollState ?? null,
+        feedbackBanner ?? null,
+      );
     }
   }
 
@@ -751,11 +775,25 @@ export class AirSpaceRenderer {
     canvasW: number,
     gesture: AirGestureEvent,
     preferences: AirSpaceUserPreferences,
+    interactionMode: AirInteractionMode,
+    scrollState: AirScrollState | null,
+    feedbackBanner: AirFeedbackBanner | null,
   ): void {
-    const hudW = Math.min(440, Math.max(290, canvasW - 40));
+    const hudW = Math.min(480, Math.max(300, canvasW - 40));
     const hudX = Math.round((canvasW - hudW) * 0.5);
-    const hudY = 60;
-    const hudH = gesture.releaseSummary ? 52 : 34;
+    const hudY = 58;
+    const secondaryLine = feedbackBanner
+      ? feedbackBanner.text
+      : scrollState?.active
+        ? `Scrolling ${scrollState.direction.toUpperCase()} · ${scrollState.velocityPxPerSec}px/s`
+        : gesture.releaseSummary
+          ? `${gesture.releaseSummary} · ${
+              gesture.gestureName !== 'none'
+                ? GESTURE_ACTION_LABELS[preferences.gestureMappings[gesture.gestureName]]
+                : 'Ready'
+            }`
+          : null;
+    const hudH = secondaryLine ? 52 : 34;
 
     const stateColor =
       gesture.state === 'ACTIVATED' || gesture.state === 'HOLDING'
@@ -768,37 +806,39 @@ export class AirSpaceRenderer {
               ? '#D4624C'
               : '#8B927E';
 
-    const mappedAction =
-      gesture.gestureName !== 'none'
-        ? GESTURE_ACTION_LABELS[preferences.gestureMappings[gesture.gestureName]]
-        : 'Ready';
+    const modeBadge =
+      preferences.inputMode === 'conventional'
+        ? 'MOUSE & KEYS'
+        : interactionMode.replace('_', ' ').toUpperCase();
 
     ctx.save();
-    ctx.fillStyle = 'rgba(23, 23, 21, 0.88)';
+    ctx.fillStyle = 'rgba(23, 23, 21, 0.90)';
     ctx.strokeStyle =
-      gesture.state === 'ACTIVATED' || gesture.state === 'HOLDING'
-        ? 'rgba(198, 212, 123, 0.55)'
-        : gesture.state === 'CANDIDATE'
-          ? 'rgba(216, 121, 77, 0.55)'
-          : 'rgba(241, 237, 228, 0.14)';
+      interactionMode === 'dragging' || interactionMode === 'slider_adjust'
+        ? 'rgba(198, 212, 123, 0.65)'
+        : interactionMode === 'locked' || interactionMode === 'paused'
+          ? 'rgba(212, 98, 76, 0.62)'
+          : gesture.state === 'CANDIDATE'
+            ? 'rgba(216, 121, 77, 0.55)'
+            : 'rgba(241, 237, 228, 0.16)';
     ctx.lineWidth = 1;
     ctx.fillRect(hudX, hudY, hudW, hudH);
     ctx.strokeRect(hudX, hudY, hudW, hudH);
 
-    // Candidate activation progress or hold indicator bar along bottom of HUD row 1
+    // Candidate activation progress bar along bottom edge of row 1
     if (gesture.progress > 0.02) {
       ctx.fillStyle = stateColor;
       ctx.fillRect(hudX, hudY + 32, Math.round(hudW * gesture.progress), 2);
     }
 
-    ctx.font = '600 11px "JetBrains Mono", monospace';
+    ctx.font = '600 10.5px "JetBrains Mono", monospace';
     ctx.fillStyle = '#F1EDE4';
     const pinchTag =
       gesture.gestureName === 'pinch' && gesture.movement.pinchClassification !== 'none'
         ? ` · ${gesture.movement.pinchClassification.toUpperCase()}`
         : '';
     ctx.fillText(
-      `${gesture.label.toUpperCase()}${pinchTag}`,
+      `${modeBadge} · ${gesture.label.toUpperCase()}${pinchTag}`,
       hudX + 12,
       hudY + 21,
     );
@@ -806,15 +846,24 @@ export class AirSpaceRenderer {
     const confText =
       gesture.confidence > 0 ? `${Math.round(gesture.confidence * 100)}%` : '--%';
     const metaText = `${gesture.activeHand} · ${confText} · ${gesture.state}`;
-    ctx.font = '500 10.5px "JetBrains Mono", monospace';
+    ctx.font = '500 10px "JetBrains Mono", monospace';
     ctx.fillStyle = stateColor;
     const textWidth = ctx.measureText(metaText).width;
     ctx.fillText(metaText, hudX + hudW - textWidth - 12, hudY + 21);
 
-    if (gesture.releaseSummary) {
+    if (secondaryLine) {
+      const subColor =
+        feedbackBanner?.kind === 'safety'
+          ? '#F1B4A6'
+          : feedbackBanner?.kind === 'click' ||
+              feedbackBanner?.kind === 'double_click' ||
+              feedbackBanner?.kind === 'effect' ||
+              scrollState?.active
+            ? '#C6D47B'
+            : '#D8A256';
       ctx.font = '500 10px "JetBrains Mono", monospace';
-      ctx.fillStyle = '#D8A256';
-      ctx.fillText(`${gesture.releaseSummary} · ${mappedAction}`, hudX + 12, hudY + 45);
+      ctx.fillStyle = subColor;
+      ctx.fillText(secondaryLine, hudX + 12, hudY + 45);
     }
 
     ctx.restore();

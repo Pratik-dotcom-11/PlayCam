@@ -1,39 +1,64 @@
 import { formatAppError } from '../core/errors/AppError';
+import type { VisionFrame } from '../core/types';
+import {
+  EffectRenderer,
+  createDefaultEffectManager,
+  type EffectManager,
+} from '../effects';
 import { AirCalibrationManager } from './AirCalibrationManager';
 import { AirCameraManager } from './AirCameraManager';
 import { AirCursorController } from './AirCursorController';
 import { AirFaceTracker } from './AirFaceTracker';
 import { AirGestureRecognizer } from './AirGestureRecognizer';
 import { AirHandTracker } from './AirHandTracker';
-import { AirInteractionEngine } from './AirInteractionEngine';
+import { AirInteractionEngine, type CoordinatorCommand } from './AirInteractionEngine';
+import { AirInteractionRegistry } from './AirInteractionRegistry';
 import { AirSpaceRenderer } from './AirSpaceRenderer';
 import {
   AirSpaceSettings,
   DEFAULT_GESTURE_MAPPINGS,
-  GESTURE_ACTION_LABELS,
   validateGestureMappingChange,
 } from './AirSpaceSettings';
 import { VideoLumaMonitor } from './AirTrackingStability';
 import { AirWindowManager } from './AirWindowManager';
-import type {
-  AirDeckTab,
-  AirFaceLandmarkFrame,
-  AirGazeEstimate,
-  AirGestureActionId,
-  AirGestureEvent,
-  AirGestureName,
-  AirHandLandmarkFrame,
-  AirHeadPose,
-  AirInteractionEvent,
-  AirSpaceLifecycleState,
-  AirSpaceSnapshot,
-  AirSpaceUserPreferences,
-  AirTrackingConfidence,
+import {
+  INTERACTION_PRIORITY,
+  type AirDeckTab,
+  type AirFaceLandmarkFrame,
+  type AirFeedbackBanner,
+  type AirGazeEstimate,
+  type AirGestureActionId,
+  type AirGestureEvent,
+  type AirGestureName,
+  type AirHandLandmarkFrame,
+  type AirHeadPose,
+  type AirInteractionEvent,
+  type AirInteractionMode,
+  type AirInteractionPriority,
+  type AirPendingConfirmation,
+  type AirScrollState,
+  type AirSpaceLifecycleState,
+  type AirSpaceSnapshot,
+  type AirSpaceUserPreferences,
+  type AirTrackingConfidence,
 } from './types';
 
 export type AirSpaceListener = (snapshot: AirSpaceSnapshot) => void;
 
-const DECK_TAB_ORDER: readonly AirDeckTab[] = ['targets', 'cursor', 'gestures'];
+const DECK_TAB_ORDER: readonly AirDeckTab[] = [
+  'targets',
+  'effects',
+  'cursor',
+  'gestures',
+  'settings',
+];
+
+const IDLE_SCROLL: AirScrollState = {
+  active: false,
+  direction: 'none',
+  velocityPxPerSec: 0,
+  containerId: null,
+};
 
 const EMPTY_GESTURE: AirGestureEvent = {
   gestureName: 'none',
@@ -97,15 +122,19 @@ export class AirSpaceController {
   public readonly faceTracker: AirFaceTracker;
   public readonly gestureRecognizer: AirGestureRecognizer;
   public readonly cursorController: AirCursorController;
+  public readonly interactionRegistry: AirInteractionRegistry;
   public readonly interactionEngine: AirInteractionEngine;
   public readonly calibrationManager: AirCalibrationManager;
   public readonly windowManager: AirWindowManager;
   public readonly renderer: AirSpaceRenderer;
+  public readonly effectManager: EffectManager;
+  public readonly effectRenderer: EffectRenderer;
 
   private readonly listeners = new Set<AirSpaceListener>();
   private readonly lumaMonitor = new VideoLumaMonitor();
   private unsubscribeDisconnect: (() => void) | null = null;
   private canvasEl: HTMLCanvasElement | null = null;
+  private effectCanvasEl: HTMLCanvasElement | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private viewportSize = { width: 1280, height: 760 };
 
@@ -145,12 +174,21 @@ export class AirSpaceController {
   private latestDwellProgress = 0;
   private hoveredTargetId: string | null = null;
   private hoveredTargetLabel: string | null = null;
+  private selectedTargetId: string | null = null;
   private draggingPanelId: string | null = null;
+  private activeSliderId: string | null = null;
+  private scrollState: AirScrollState = IDLE_SCROLL;
+  private interactionMode: AirInteractionMode = 'idle';
+  private activePriority: AirInteractionPriority = INTERACTION_PRIORITY.CURSOR_MOVE;
+  private feedbackBanner: AirFeedbackBanner | null = null;
   private recentInteractions: readonly AirInteractionEvent[] = [];
   private interactionCount = 0;
   private activeDeckTab: AirDeckTab = 'targets';
-  private lastHandledActivationMs = -1;
-  private lastTwoFingerNavMs = -1;
+  private tabHistory: AirDeckTab[] = [];
+  private navMenuOpen = false;
+  private pendingConfirmation: AirPendingConfirmation | null = null;
+  private activeEffectId: string | null = null;
+  private effectIntensity = 1.0;
 
   constructor() {
     this.settings = new AirSpaceSettings();
@@ -160,10 +198,13 @@ export class AirSpaceController {
     this.faceTracker = new AirFaceTracker(initialPrefs.cursorSmoothing);
     this.gestureRecognizer = new AirGestureRecognizer();
     this.cursorController = new AirCursorController();
+    this.interactionRegistry = new AirInteractionRegistry();
     this.interactionEngine = new AirInteractionEngine();
     this.calibrationManager = new AirCalibrationManager(this.settings.loadStoredCalibration());
     this.windowManager = new AirWindowManager();
     this.renderer = new AirSpaceRenderer();
+    this.effectManager = createDefaultEffectManager();
+    this.effectRenderer = new EffectRenderer();
 
     this.unsubscribeDisconnect = this.cameraManager.onUnexpectedDisconnect((reason) => {
       if (this.disposed || this.lifecycle === 'inactive' || this.lifecycle === 'exiting') {
@@ -204,9 +245,11 @@ export class AirSpaceController {
   public attachStageElements(
     video: HTMLVideoElement | null,
     canvas: HTMLCanvasElement | null,
+    effectCanvas: HTMLCanvasElement | null = null,
   ): void {
     this.cameraManager.attachVideoElement(video);
     this.canvasEl = canvas;
+    this.effectCanvasEl = effectCanvas;
 
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
@@ -219,8 +262,13 @@ export class AirSpaceController {
           canvas.width = nextW;
           canvas.height = nextH;
         }
+        if (this.effectCanvasEl && (this.effectCanvasEl.width !== nextW || this.effectCanvasEl.height !== nextH)) {
+          this.effectCanvasEl.width = nextW;
+          this.effectCanvasEl.height = nextH;
+        }
         this.viewportSize = { width: nextW, height: nextH };
         this.windowManager.setViewportSize(nextW, nextH);
+        this.effectManager.resize(nextW, nextH);
       };
       const rect = canvas.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
@@ -442,15 +490,144 @@ export class AirSpaceController {
 
   public setDeckTab(tab: AirDeckTab): void {
     if (this.activeDeckTab === tab) return;
+    this.tabHistory = [...this.tabHistory.slice(-7), this.activeDeckTab];
     this.activeDeckTab = tab;
+    this.emitNow();
+  }
+
+  public navigateBackTab(): void {
+    if (this.tabHistory.length === 0) return;
+    const prev = this.tabHistory[this.tabHistory.length - 1];
+    this.tabHistory = this.tabHistory.slice(0, -1);
+    this.activeDeckTab = prev;
+    this.feedbackBanner = this.interactionEngine.showFeedback(
+      'nav',
+      `Returned to ${prev}`,
+      performance.now(),
+    );
     this.emitNow();
   }
 
   public cycleDeckTab(direction: 1 | -1 = 1): void {
     const curIdx = DECK_TAB_ORDER.indexOf(this.activeDeckTab);
     const nextIdx = (curIdx + direction + DECK_TAB_ORDER.length) % DECK_TAB_ORDER.length;
-    this.activeDeckTab = DECK_TAB_ORDER[nextIdx];
+    this.setDeckTab(DECK_TAB_ORDER[nextIdx]);
+  }
+
+  public setNavMenuOpen(open: boolean): void {
+    if (this.navMenuOpen === open) return;
+    this.navMenuOpen = open;
     this.emitNow();
+  }
+
+  public toggleNavMenu(): void {
+    this.navMenuOpen = !this.navMenuOpen;
+    this.emitNow();
+  }
+
+  public setActiveEffect(effectId: string | null): void {
+    if (effectId === this.activeEffectId) {
+      this.emitNow();
+      return;
+    }
+    if (!effectId) {
+      this.activeEffectId = null;
+      this.clearEffectCanvas();
+      this.feedbackBanner = this.interactionEngine.showFeedback(
+        'effect',
+        'Effect cleared',
+        performance.now(),
+      );
+      this.emitNow();
+      return;
+    }
+    const activated = this.effectManager.activate(
+      effectId,
+      this.viewportSize.width,
+      this.viewportSize.height,
+    );
+    if (activated) {
+      this.activeEffectId = activated.id;
+      this.applyEffectIntensityToModule(activated.id, this.effectIntensity);
+      this.feedbackBanner = this.interactionEngine.showFeedback(
+        'effect',
+        `Activated ${activated.name}`,
+        performance.now(),
+      );
+    }
+    this.emitNow();
+  }
+
+  public setEffectIntensity(intensity: number): void {
+    const clamped = Math.max(0.2, Math.min(2.0, Number(intensity.toFixed(2))));
+    this.effectIntensity = clamped;
+    if (this.activeEffectId) {
+      this.applyEffectIntensityToModule(this.activeEffectId, clamped);
+    }
+    this.emitNow();
+  }
+
+  public requestConfirmation(confirmation: AirPendingConfirmation): void {
+    this.pendingConfirmation = confirmation;
+    this.emitNow();
+  }
+
+  public acceptPendingConfirmation(): void {
+    const pending = this.pendingConfirmation;
+    if (!pending) return;
+    this.pendingConfirmation = null;
+    const target = this.interactionRegistry.get(pending.targetId);
+    const cursorNow = this.cursorController.getLastSnapshot();
+    const logged = this.interactionEngine.recordExternalEvent(
+      'confirmation_accepted',
+      pending.targetId,
+      pending.label,
+      cursorNow,
+      'pointer',
+      performance.now(),
+    );
+    this.recentInteractions = logged.recentInteractions;
+    this.interactionCount = logged.interactionCount;
+    this.feedbackBanner = this.interactionEngine.showFeedback(
+      'safety',
+      `Confirmed: ${pending.label}`,
+      performance.now(),
+    );
+    target?.onActivate?.();
+    this.emitNow();
+  }
+
+  public cancelPendingConfirmation(): void {
+    const pending = this.pendingConfirmation;
+    if (!pending) return;
+    this.pendingConfirmation = null;
+    this.feedbackBanner = this.interactionEngine.showFeedback(
+      'safety',
+      `Cancelled: ${pending.label}`,
+      performance.now(),
+    );
+    this.emitNow();
+  }
+
+  public clearStoredCalibration(): void {
+    this.settings.clearStoredCalibration();
+    this.calibrationManager.beginCalibration();
+    this.transitionTo('calibrating');
+  }
+
+  public emergencyPause(): void {
+    this.interactionEngine.reset();
+    this.pendingConfirmation = null;
+    this.feedbackBanner = this.interactionEngine.showFeedback(
+      'safety',
+      'Emergency Pause engaged',
+      performance.now(),
+    );
+    if (this.lifecycle === 'active' || this.lifecycle === 'tracking_lost') {
+      this.transitionTo('paused');
+    } else {
+      this.emitNow();
+    }
   }
 
   public updateGestureMapping(
@@ -479,10 +656,13 @@ export class AirSpaceController {
     this.unsubscribeDisconnect = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
+    this.interactionRegistry.clear();
     this.interactionEngine.reset();
     this.cursorController.reset();
     this.gestureRecognizer.reset();
     this.lumaMonitor.reset();
+    this.effectManager.dispose();
+    this.clearEffectCanvas();
     this.cameraManager.dispose();
     this.handTracker.dispose();
     this.faceTracker.dispose();
@@ -732,7 +912,7 @@ export class AirSpaceController {
       : prefs;
 
     const baseCursor = this.cursorController.update({
-      enabled: pointerEnabled,
+      enabled: pointerEnabled && prefs.inputMode === 'hands_free',
       hands: this.latestHands,
       headPose: this.latestHeadPose,
       gaze: this.latestGaze,
@@ -747,52 +927,34 @@ export class AirSpaceController {
       nowMs,
     });
 
-    // Execute discrete mapped actions STRICTLY ONCE per ACTIVATED edge in 'active' lifecycle
-    if (
-      this.lifecycle === 'active' &&
-      this.latestGesture.state === 'ACTIVATED' &&
-      this.latestGesture.activationTimeMs !== null &&
-      this.latestGesture.activationTimeMs !== this.lastHandledActivationMs &&
-      activeAction !== 'none' &&
-      activeAction !== 'click_or_drag' &&
-      activeAction !== 'precision_mode_hold' &&
-      activeAction !== 'grab_workspace_drag' &&
-      activeAction !== 'scroll_or_navigate'
-    ) {
-      this.lastHandledActivationMs = this.latestGesture.activationTimeMs;
-      this.executeDiscreteGestureAction(activeAction, baseCursor, nowMs);
-    }
-
-    // Two-finger horizontal swipe navigation across Spatial Deck tabs
-    if (
-      this.lifecycle === 'active' &&
-      activeAction === 'scroll_or_navigate' &&
-      this.latestGesture.state === 'HOLDING' &&
-      Math.abs(this.latestGesture.movement.navigationDeltaX) > 0.036 &&
-      nowMs - this.lastTwoFingerNavMs > 550
-    ) {
-      this.lastTwoFingerNavMs = nowMs;
-      this.cycleDeckTab(this.latestGesture.movement.navigationDeltaX > 0 ? 1 : -1);
-      this.interactionEngine.recordGestureAction(
-        'Two-Finger Switch Tab',
-        null,
-        baseCursor,
-        nowMs,
-      );
-    }
-
     const interactionTick = this.interactionEngine.process({
       lifecycle: this.lifecycle,
       cursor: baseCursor,
       gesture: this.latestGesture,
+      headPose: this.latestHeadPose,
       preferences: prefs,
       windowManager: this.windowManager,
+      registry: this.interactionRegistry,
+      pendingConfirmation: this.pendingConfirmation,
+      viewportWidth: this.viewportSize.width,
+      viewportHeight: this.viewportSize.height,
       nowMs,
     });
 
+    for (const cmd of interactionTick.commands) {
+      this.applyCoordinatorCommand(cmd);
+    }
+
+    this.interactionMode = interactionTick.interactionMode;
+    this.activePriority = interactionTick.activePriority;
     this.latestDwellProgress = interactionTick.dwellProgress;
     this.hoveredTargetId = interactionTick.hoveredTargetId;
+    this.hoveredTargetLabel = interactionTick.hoveredTargetLabel;
+    this.selectedTargetId = interactionTick.selectedTargetId;
     this.draggingPanelId = interactionTick.draggingPanelId;
+    this.activeSliderId = interactionTick.activeSliderId;
+    this.scrollState = interactionTick.scrollState;
+    this.feedbackBanner = interactionTick.feedbackBanner;
     this.recentInteractions = interactionTick.recentInteractions;
     this.interactionCount = interactionTick.interactionCount;
 
@@ -811,11 +973,25 @@ export class AirSpaceController {
       },
     );
 
-    // Resolve hover target label cleanly when hovering an element
-    const latestHoverEv = this.recentInteractions.find(
-      (ev) => ev.targetId && ev.targetId === this.hoveredTargetId,
-    );
-    this.hoveredTargetLabel = latestHoverEv?.targetLabel ?? this.hoveredTargetId;
+    // Render active PlayCam effect module onto dedicated background effect canvas
+    if (this.effectCanvasEl && this.activeEffectId && this.lifecycle === 'active') {
+      const eCtx = this.effectCanvasEl.getContext('2d');
+      if (eCtx) {
+        const visionFrame = this.buildVisionFrame(video.videoWidth, video.videoHeight, nowMs);
+        this.effectRenderer.renderFrame({
+          ctx: eCtx,
+          canvasWidth: this.effectCanvasEl.width,
+          canvasHeight: this.effectCanvasEl.height,
+          manager: this.effectManager,
+          videoElement: video,
+          vision: visionFrame,
+          mirrored: prefs.mirrored,
+          nowMs,
+        });
+      }
+    } else if (this.effectCanvasEl && !this.activeEffectId) {
+      this.clearEffectCanvas();
+    }
 
     if (this.canvasEl) {
       this.renderer.render({
@@ -836,6 +1012,10 @@ export class AirSpaceController {
         calibration: cal,
         preferences: prefs,
         hoveredTargetLabel: this.hoveredTargetLabel,
+        interactionMode: this.interactionMode,
+        scrollState: this.scrollState,
+        activeSliderId: this.activeSliderId,
+        feedbackBanner: this.feedbackBanner,
       });
     }
 
@@ -931,59 +1111,115 @@ export class AirSpaceController {
       panels: this.windowManager.getPanels(),
       preferences: prefs,
       activeDeckTab: this.activeDeckTab,
+      tabHistory: this.tabHistory,
+      navMenuOpen: this.navMenuOpen,
+      pendingConfirmation: this.pendingConfirmation,
+      activeEffectId: this.activeEffectId,
+      effectIntensity: this.effectIntensity,
+      interactionMode: this.interactionMode,
+      activePriority: this.activePriority,
       hoveredTargetId: this.hoveredTargetId,
+      hoveredTargetLabel: this.hoveredTargetLabel,
+      selectedTargetId: this.selectedTargetId,
       draggingPanelId: this.draggingPanelId,
+      activeSliderId: this.activeSliderId,
+      scrollState: this.scrollState,
+      feedbackBanner: this.feedbackBanner,
+      registeredTargetCount: this.interactionRegistry.size(),
       recentInteractions: this.recentInteractions,
       interactionCount: this.interactionCount,
     };
   }
 
-  private executeDiscreteGestureAction(
-    action: AirGestureActionId,
-    cursor: ReturnType<AirCursorController['update']>,
-    nowMs: number,
-  ): void {
-    const prefs = this.settings.getPreferences();
-
-    switch (action) {
+  private applyCoordinatorCommand(cmd: CoordinatorCommand): void {
+    switch (cmd.type) {
       case 'toggle_controls': {
         this.windowManager.toggleMinimize('panel-controls');
         this.windowManager.focusPanel('panel-controls');
         break;
       }
+      case 'toggle_nav_menu': {
+        this.navMenuOpen = !this.navMenuOpen;
+        break;
+      }
+      case 'cycle_tab': {
+        this.cycleDeckTab(cmd.direction);
+        break;
+      }
+      case 'navigate_back': {
+        this.navigateBackTab();
+        break;
+      }
+      case 'adjust_range': {
+        const cur = this.settings.getPreferences().movementRange;
+        this.updatePreferences({ movementRange: cur + cmd.delta });
+        break;
+      }
+      case 'adjust_effect_intensity': {
+        this.setEffectIntensity(this.effectIntensity + cmd.delta);
+        break;
+      }
       case 'confirm_target': {
-        const targetToConfirm = this.hoveredTargetId ?? 'btn-spatial-ping';
-        this.interactionEngine.clickTargetById(targetToConfirm);
+        const target = cmd.targetId ? this.interactionRegistry.get(cmd.targetId) : undefined;
+        target?.onActivate?.();
         break;
       }
-      case 'adjust_cursor_range_up': {
-        this.updatePreferences({ movementRange: prefs.movementRange + 0.08 });
+      case 'request_confirmation': {
+        this.pendingConfirmation = cmd.confirmation;
         break;
       }
-      case 'adjust_cursor_range_down': {
-        this.updatePreferences({ movementRange: prefs.movementRange - 0.08 });
+      case 'emergency_pause': {
+        this.emergencyPause();
         break;
       }
-      case 'switch_panel_tab': {
-        this.cycleDeckTab(1);
-        break;
-      }
-      case 'pause_toggle': {
-        this.pause();
-        break;
-      }
-      default:
-        return;
     }
+  }
 
-    const logged = this.interactionEngine.recordGestureAction(
-      GESTURE_ACTION_LABELS[action],
-      this.hoveredTargetId,
-      cursor,
-      nowMs,
-    );
-    this.recentInteractions = logged.recentInteractions;
-    this.interactionCount = logged.interactionCount;
+  private applyEffectIntensityToModule(effectId: string, intensity: number): void {
+    const mod = this.effectManager.registry.get(effectId);
+    if (!mod) return;
+    const firstRange = mod.parameters.find((p) => p.kind === 'range');
+    if (firstRange) {
+      const scaled = Math.max(
+        firstRange.min,
+        Math.min(firstRange.max, firstRange.defaultValue * intensity),
+      );
+      this.effectManager.setParameter(effectId, firstRange.key, scaled);
+    }
+  }
+
+  private clearEffectCanvas(): void {
+    if (!this.effectCanvasEl) return;
+    const ctx = this.effectCanvasEl.getContext('2d');
+    ctx?.clearRect(0, 0, this.effectCanvasEl.width, this.effectCanvasEl.height);
+  }
+
+  private buildVisionFrame(videoWidth: number, videoHeight: number, nowMs: number): VisionFrame {
+    return {
+      timestampMs: nowMs,
+      videoWidth,
+      videoHeight,
+      hands: this.latestHands.map((h) => ({
+        handedness: h.handedness,
+        confidence: h.confidence,
+        landmarks: h.landmarks,
+        worldLandmarks: h.landmarks,
+        wrist: h.wrist,
+        fingerTips: {
+          thumbTip: h.fingerTips.thumbTip,
+          indexTip: h.fingerTips.indexTip,
+          middleTip: h.fingerTips.middleTip,
+          ringTip: h.fingerTips.ringTip,
+          pinkyTip: h.fingerTips.pinkyTip,
+        },
+      })),
+      faces: this.latestFaces.map((f) => ({
+        landmarks: f.landmarks,
+        headOrientation: this.latestHeadPose.available ? this.latestHeadPose.orientation : null,
+      })),
+      poses: [],
+      inferenceMs: this.latestInferenceMs ?? 0,
+    };
   }
 
   private emitSnapshot(

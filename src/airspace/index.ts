@@ -4,7 +4,15 @@ export { AirCursorController } from './AirCursorController';
 export { AirFaceTracker } from './AirFaceTracker';
 export { AirGestureRecognizer } from './AirGestureRecognizer';
 export { AirHandTracker } from './AirHandTracker';
-export { AirInteractionEngine } from './AirInteractionEngine';
+export {
+  AirInteractionEngine,
+  type AirInteractionTickResult,
+  type CoordinatorCommand,
+} from './AirInteractionEngine';
+export {
+  AirInteractionRegistry,
+  type ScrollableContainerEntry,
+} from './AirInteractionRegistry';
 export { AirSpaceController } from './AirSpaceController';
 export { AirSpaceRenderer } from './AirSpaceRenderer';
 export {
@@ -32,6 +40,7 @@ export {
   normalizedViewportToScreen,
   screenToInteractionPoint,
 } from './coordinates';
+export { INTERACTION_PRIORITY } from './types';
 export type {
   AirCalibrationBounds,
   AirCalibrationData,
@@ -44,6 +53,8 @@ export type {
   AirDeckTab,
   AirFaceBoundingBox,
   AirFaceLandmarkFrame,
+  AirFeedbackBanner,
+  AirFeedbackKind,
   AirGazeEstimate,
   AirGestureActionId,
   AirGestureEvent,
@@ -57,16 +68,25 @@ export type {
   AirHandLandmarkFrame,
   AirHeadDirectionLabel,
   AirHeadPose,
+  AirInputMode,
   AirInteractionEvent,
   AirInteractionEventKind,
+  AirInteractionMode,
+  AirInteractionPriority,
+  AirInteractionTarget,
   AirPalmFacing,
   AirPalmOrientation,
   AirPanelBounds,
   AirPanelKind,
+  AirPendingConfirmation,
   AirPointerSource,
+  AirScrollState,
+  AirSliderTargetConfig,
   AirSpaceLifecycleState,
   AirSpaceSnapshot,
   AirSpaceUserPreferences,
+  AirTargetElementType,
+  AirTargetRect,
   AirTrackingAvailability,
   AirTrackingConfidence,
   AirWorkspacePanel,

@@ -12,10 +12,12 @@ export interface UseAirSpaceResult {
   readonly controller: AirSpaceController;
   readonly snapshot: AirSpaceSnapshot;
   readonly videoRef: React.RefObject<HTMLVideoElement | null>;
+  readonly effectCanvasRef: React.RefObject<HTMLCanvasElement | null>;
   readonly canvasRef: React.RefObject<HTMLCanvasElement | null>;
   readonly launch: () => Promise<void>;
   readonly stopCamera: () => void;
   readonly pause: () => void;
+  readonly emergencyPause: () => void;
   readonly resume: () => void;
   readonly startCalibration: () => void;
   readonly captureCalibrationTarget: () => { readonly ok: boolean; readonly reason?: string };
@@ -25,6 +27,14 @@ export interface UseAirSpaceResult {
   readonly changeResolution: (width: number, height: number) => Promise<void>;
   readonly updatePreferences: (patch: Partial<AirSpaceUserPreferences>) => void;
   readonly setDeckTab: (tab: AirDeckTab) => void;
+  readonly navigateBackTab: () => void;
+  readonly setNavMenuOpen: (open: boolean) => void;
+  readonly toggleNavMenu: () => void;
+  readonly setActiveEffect: (effectId: string | null) => void;
+  readonly setEffectIntensity: (intensity: number) => void;
+  readonly acceptPendingConfirmation: () => void;
+  readonly cancelPendingConfirmation: () => void;
+  readonly clearStoredCalibration: () => void;
   readonly updateGestureMapping: (
     gesture: Exclude<AirGestureName, 'none'>,
     action: AirGestureActionId,
@@ -43,6 +53,7 @@ export function useAirSpace(): UseAirSpaceResult {
   const controller = controllerRef.current;
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const effectCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [snapshot, setSnapshot] = useState<AirSpaceSnapshot>(() => {
     let initial!: AirSpaceSnapshot;
@@ -54,7 +65,11 @@ export function useAirSpace(): UseAirSpaceResult {
   });
 
   useEffect(() => {
-    controller.attachStageElements(videoRef.current, canvasRef.current);
+    controller.attachStageElements(
+      videoRef.current,
+      canvasRef.current,
+      effectCanvasRef.current,
+    );
     const unsubscribe = controller.subscribe(setSnapshot);
     return () => {
       unsubscribe();
@@ -66,10 +81,12 @@ export function useAirSpace(): UseAirSpaceResult {
     controller,
     snapshot,
     videoRef,
+    effectCanvasRef,
     canvasRef,
     launch: () => controller.launch(),
     stopCamera: () => controller.stopCameraAndExitToIntro(),
     pause: () => controller.pause(),
+    emergencyPause: () => controller.emergencyPause(),
     resume: () => controller.resume(),
     startCalibration: () => controller.startCalibration(),
     captureCalibrationTarget: () => controller.captureCalibrationTarget(),
@@ -79,6 +96,14 @@ export function useAirSpace(): UseAirSpaceResult {
     changeResolution: (w: number, h: number) => controller.changeResolution(w, h),
     updatePreferences: (patch) => controller.updatePreferences(patch),
     setDeckTab: (tab) => controller.setDeckTab(tab),
+    navigateBackTab: () => controller.navigateBackTab(),
+    setNavMenuOpen: (open) => controller.setNavMenuOpen(open),
+    toggleNavMenu: () => controller.toggleNavMenu(),
+    setActiveEffect: (effectId) => controller.setActiveEffect(effectId),
+    setEffectIntensity: (val) => controller.setEffectIntensity(val),
+    acceptPendingConfirmation: () => controller.acceptPendingConfirmation(),
+    cancelPendingConfirmation: () => controller.cancelPendingConfirmation(),
+    clearStoredCalibration: () => controller.clearStoredCalibration(),
     updateGestureMapping: (gesture, action) => controller.updateGestureMapping(gesture, action),
     resetGestureMappings: () => controller.resetGestureMappings(),
     focusPanel: (panelId: string) => controller.focusPanel(panelId),

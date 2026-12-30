@@ -67,6 +67,17 @@ export class AirCursorController {
     return INACTIVE_CURSOR;
   }
 
+  public getLastSnapshot(): AirCursorCoordinates {
+    return {
+      ...INACTIVE_CURSOR,
+      active: this.hasCursorSample && !this.hadSignalLoss,
+      calibratedPoint: this.lastCalibrated,
+      normalizedPoint: this.smoothedNorm,
+      screenPoint: this.lastScreen,
+      trail: this.trail,
+    };
+  }
+
   public update(options: {
     readonly enabled: boolean;
     readonly hands: readonly AirHandLandmarkFrame[];

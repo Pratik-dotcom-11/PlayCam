@@ -200,6 +200,10 @@ export function createDefaultCalibrationTargets(): Record<
 }
 
 export const DEFAULT_AIRSPACE_PREFERENCES: AirSpaceUserPreferences = {
+  inputMode: 'hands_free',
+  interactionLocked: false,
+  enableHeadNavigation: false,
+  scrollSensitivity: 1.0,
   pointerMode: 'auto',
   preferredHand: 'auto',
   mirrored: true,
@@ -271,6 +275,10 @@ export class AirSpaceSettings {
     const next: AirSpaceUserPreferences = {
       ...this.preferences,
       ...patch,
+      scrollSensitivity:
+        typeof patch.scrollSensitivity === 'number'
+          ? Math.max(0.4, Math.min(2.2, patch.scrollSensitivity))
+          : this.preferences.scrollSensitivity,
       confidenceThreshold:
         typeof patch.confidenceThreshold === 'number'
           ? Math.max(0.25, Math.min(0.85, patch.confidenceThreshold))

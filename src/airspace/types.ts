@@ -280,10 +280,121 @@ export type AirInteractionEventKind =
   | 'hover_exit'
   | 'select_start'
   | 'select_confirm'
+  | 'double_click'
   | 'drag_start'
   | 'drag_move'
   | 'drag_end'
-  | 'gesture_action';
+  | 'slider_change'
+  | 'scroll'
+  | 'navigation'
+  | 'gesture_action'
+  | 'confirmation_requested'
+  | 'confirmation_accepted'
+  | 'confirmation_cancelled'
+  | 'emergency_pause';
+
+export type AirInputMode = 'hands_free' | 'conventional';
+
+export type AirInteractionMode =
+  | 'idle'
+  | 'hovering'
+  | 'selecting'
+  | 'dragging'
+  | 'scrolling'
+  | 'navigating'
+  | 'slider_adjust'
+  | 'locked'
+  | 'paused';
+
+/** Lower number = higher priority inside central coordinator */
+export type AirInteractionPriority = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+export const INTERACTION_PRIORITY = {
+  EMERGENCY_PAUSE: 1 as AirInteractionPriority,
+  ACTIVE_DRAG: 2 as AirInteractionPriority,
+  PINCH_SELECTION: 3 as AirInteractionPriority,
+  TWO_HAND_MANIPULATION: 4 as AirInteractionPriority,
+  SCROLLING: 5 as AirInteractionPriority,
+  NAVIGATION: 6 as AirInteractionPriority,
+  CURSOR_MOVE: 7 as AirInteractionPriority,
+} as const;
+
+export type AirTargetElementType =
+  | 'button'
+  | 'tab'
+  | 'menu_item'
+  | 'slider'
+  | 'panel_handle'
+  | 'toggle'
+  | 'link'
+  | 'effect_card'
+  | 'destructive_button';
+
+export interface AirTargetRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface AirSliderTargetConfig {
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  readonly value: number;
+  readonly unit?: string;
+}
+
+export interface AirInteractionTarget {
+  readonly id: string;
+  readonly label: string;
+  readonly type: AirTargetElementType;
+  readonly rect: AirTargetRect;
+  readonly enabled: boolean;
+  readonly priority: number;
+  readonly panelId?: string | null;
+  readonly panelZIndex?: number;
+  readonly scrollContainerId?: string | null;
+  readonly destructive?: boolean;
+  readonly destructiveDescription?: string;
+  readonly sliderConfig?: AirSliderTargetConfig;
+  readonly onActivate?: () => void;
+  readonly onDoubleActivate?: () => void;
+  readonly onSliderChange?: (nextValue: number) => void;
+}
+
+export interface AirPendingConfirmation {
+  readonly id: string;
+  readonly targetId: string;
+  readonly label: string;
+  readonly description: string;
+  readonly requestedAtMs: number;
+}
+
+export interface AirScrollState {
+  readonly active: boolean;
+  readonly direction: 'up' | 'down' | 'none';
+  readonly velocityPxPerSec: number;
+  readonly containerId: string | null;
+}
+
+export type AirFeedbackKind =
+  | 'click'
+  | 'double_click'
+  | 'drag'
+  | 'drop'
+  | 'scroll'
+  | 'nav'
+  | 'effect'
+  | 'slider'
+  | 'safety';
+
+export interface AirFeedbackBanner {
+  readonly id: string;
+  readonly kind: AirFeedbackKind;
+  readonly text: string;
+  readonly timestampMs: number;
+}
 
 export interface AirInteractionEvent {
   readonly id: string;
@@ -291,8 +402,9 @@ export interface AirInteractionEvent {
   readonly targetId: string | null;
   readonly targetLabel: string | null;
   readonly screenPoint: ScreenPoint;
-  readonly triggerMethod: 'pinch' | 'dwell' | 'pointer' | 'gesture';
+  readonly triggerMethod: 'pinch' | 'dwell' | 'pointer' | 'gesture' | 'head' | 'keyboard';
   readonly timestampMs: number;
+  readonly detail?: string;
 }
 
 export interface AirCalibrationBounds {
@@ -361,6 +473,10 @@ export interface AirWorkspacePanel {
 }
 
 export interface AirSpaceUserPreferences {
+  readonly inputMode: AirInputMode;
+  readonly interactionLocked: boolean;
+  readonly enableHeadNavigation: boolean;
+  readonly scrollSensitivity: number;
   readonly pointerMode: 'auto' | 'hand' | 'head' | 'gaze';
   readonly preferredHand: 'auto' | 'Right' | 'Left';
   readonly mirrored: boolean;
@@ -397,7 +513,7 @@ export interface AirCameraSnapshot {
   readonly errorMessage: string | null;
 }
 
-export type AirDeckTab = 'targets' | 'cursor' | 'gestures';
+export type AirDeckTab = 'targets' | 'effects' | 'cursor' | 'gestures' | 'settings';
 
 export interface AirSpaceSnapshot {
   readonly lifecycle: AirSpaceLifecycleState;
@@ -414,8 +530,21 @@ export interface AirSpaceSnapshot {
   readonly panels: readonly AirWorkspacePanel[];
   readonly preferences: AirSpaceUserPreferences;
   readonly activeDeckTab: AirDeckTab;
+  readonly tabHistory: readonly AirDeckTab[];
+  readonly navMenuOpen: boolean;
+  readonly pendingConfirmation: AirPendingConfirmation | null;
+  readonly activeEffectId: string | null;
+  readonly effectIntensity: number;
+  readonly interactionMode: AirInteractionMode;
+  readonly activePriority: AirInteractionPriority;
   readonly hoveredTargetId: string | null;
+  readonly hoveredTargetLabel: string | null;
+  readonly selectedTargetId: string | null;
   readonly draggingPanelId: string | null;
+  readonly activeSliderId: string | null;
+  readonly scrollState: AirScrollState;
+  readonly feedbackBanner: AirFeedbackBanner | null;
+  readonly registeredTargetCount: number;
   readonly recentInteractions: readonly AirInteractionEvent[];
   readonly interactionCount: number;
 }
