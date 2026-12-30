@@ -69,148 +69,157 @@ export function HeroLensScene({
   const materials = useMemo(() => {
     // Dark bead-blasted / satin anodized bronze-obsidian housing
     const anodizedDark = new THREE.MeshStandardMaterial({
-      color: '#1D1B18',
-      metalness: 0.86,
-      roughness: 0.34,
+      color: '#191714',
+      metalness: 0.88,
+      roughness: 0.36,
       bumpMap: textures.brushed.bumpMap,
-      bumpScale: 0.006,
+      bumpScale: 0.007,
       roughnessMap: textures.brushed.roughnessMap,
-      envMapIntensity: 1.55,
+      envMapIntensity: 1.75,
     });
 
-    // Satin brushed dark bronze alloy for mid-rings & stepped bezels
+    // Satin brushed warm bronze-pewter alloy for mid-rings & stepped bezels
     const brushedGunmetal = new THREE.MeshStandardMaterial({
-      color: '#463F35',
-      metalness: 0.92,
-      roughness: 0.23,
+      color: '#54483C',
+      metalness: 0.94,
+      roughness: 0.24,
       bumpMap: textures.brushed.bumpMap,
-      bumpScale: 0.009,
+      bumpScale: 0.01,
       roughnessMap: textures.brushed.roughnessMap,
-      envMapIntensity: 1.95,
+      envMapIntensity: 2.25,
     });
 
-    // High-contrast machined champagne-brass chamfer accents
+    // High-contrast machined champagne-ivory chamfer accents
     const satinPlatinum = new THREE.MeshStandardMaterial({
-      color: '#CFC4B2',
+      color: '#E0D4BF',
       metalness: 0.96,
       roughness: 0.15,
-      envMapIntensity: 2.35,
+      envMapIntensity: 2.55,
+    });
+
+    // Genuine burnished machined copper detail ring & trim material
+    const burnishedCopper = new THREE.MeshStandardMaterial({
+      color: '#CC7E50',
+      metalness: 0.96,
+      roughness: 0.21,
+      envMapIntensity: 2.45,
     });
 
     // Tactile diamond-knurled matte espresso titanium focus ring
     const knurledMetal = new THREE.MeshStandardMaterial({
-      color: '#282520',
-      metalness: 0.82,
-      roughness: 0.46,
+      color: '#25211C',
+      metalness: 0.84,
+      roughness: 0.44,
       bumpMap: textures.knurlBump,
-      bumpScale: 0.028,
-      envMapIntensity: 1.35,
+      bumpScale: 0.032,
+      envMapIntensity: 1.5,
     });
 
     // Printed aperture & distance engraving barrel sleeve
     const dialSleeve = new THREE.MeshStandardMaterial({
       map: textures.dialColor,
-      metalness: 0.65,
-      roughness: 0.3,
-      envMapIntensity: 1.4,
+      metalness: 0.68,
+      roughness: 0.28,
+      envMapIntensity: 1.55,
     });
 
     // Front face etched optics nameplate ring
     const frontEngraving = new THREE.MeshStandardMaterial({
       map: textures.frontCapEngraving,
       transparent: true,
-      opacity: 0.88,
-      roughness: 0.38,
-      metalness: 0.5,
+      opacity: 0.9,
+      roughness: 0.36,
+      metalness: 0.55,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
 
-    // Precision matte-black DLC-coated iris blades
+    // Precision matte-obsidian DLC-coated iris blades
     const irisBlade = new THREE.MeshStandardMaterial({
-      color: '#1B1915',
-      metalness: 0.82,
-      roughness: 0.32,
-      envMapIntensity: 1.35,
+      color: '#221E19',
+      metalness: 0.86,
+      roughness: 0.30,
+      envMapIntensity: 1.65,
     });
 
     // Matte light-trap baffle interior
     const baffleMatte = new THREE.MeshStandardMaterial({
-      color: '#12110E',
-      metalness: 0.35,
-      roughness: 0.82,
-      envMapIntensity: 0.45,
+      color: '#11100D',
+      metalness: 0.28,
+      roughness: 0.88,
+      envMapIntensity: 0.35,
     });
 
-    // Multi-coated warm optical glass (single-pass PBR; thin-film sheen handled by chromaticCoat)
+    // Multi-coated warm reflective optical glass (single-pass PBR; thin-film sheen via chromaticCoat)
     const frontOpticalGlass = new THREE.MeshPhysicalMaterial({
-      color: '#F2EAE0',
-      metalness: 0.05,
-      roughness: 0.035,
+      color: '#F6ECE0',
+      metalness: 0.04,
+      roughness: 0.03,
       transparent: true,
-      opacity: transmissionEnabled ? 0.34 : 0.28,
-      ior: 1.72,
+      opacity: transmissionEnabled ? 0.36 : 0.3,
+      ior: 1.74,
       reflectivity: 1.0,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
-      envMapIntensity: 2.5,
+      clearcoatRoughness: 0.025,
+      envMapIntensity: 2.65,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
 
     const innerOpticalGlass = new THREE.MeshStandardMaterial({
-      color: '#ECE1D2',
-      metalness: 0.1,
-      roughness: 0.06,
+      color: '#EFE2D1',
+      metalness: 0.08,
+      roughness: 0.055,
       transparent: true,
-      opacity: transmissionEnabled ? 0.24 : 0.2,
-      envMapIntensity: 2.0,
+      opacity: transmissionEnabled ? 0.26 : 0.22,
+      envMapIntensity: 2.15,
       depthWrite: false,
     });
 
-    // Subtle thin-film Fresnel chromatic coating shell
+    // Subtle thin-film Fresnel warm copper-ivory coating shell
     const chromaticCoat = createChromaticGlassShaderMaterial();
 
     // Soft volumetric light cone projecting from the opened inner chamber
     const volumetricBeam = createVolumetricBeamMaterial();
 
-    // Restrained terracotta optical trim ring inside the aperture recess
+    // Restrained warm copper-amber inner aperture accent ring (physical metal + subtle internal warmth)
     const opticalAccent = new THREE.MeshStandardMaterial({
-      color: '#E7A37E',
-      emissive: '#D8794D',
-      emissiveIntensity: 0.52,
-      roughness: 0.25,
-      metalness: 0.4,
+      color: '#D88254',
+      emissive: '#B85D32',
+      emissiveIntensity: 0.28,
+      roughness: 0.20,
+      metalness: 0.88,
+      envMapIntensity: 2.35,
     });
 
     // Illuminated silicon image sensor wafer at the heart of the lens
     const sensorCore = new THREE.MeshStandardMaterial({
       map: textures.sensorGrid,
       emissiveMap: textures.sensorGrid,
-      emissive: '#E09A6E',
-      emissiveIntensity: 0.72,
-      metalness: 0.78,
+      emissive: '#DF9564',
+      emissiveIntensity: 0.62,
+      metalness: 0.82,
       roughness: 0.14,
-      envMapIntensity: 2.1,
+      envMapIntensity: 2.25,
     });
 
-    // Warm/cool bokeh dust motes outside the lens
+    // Warm sunlit dust motes outside the lens
     const outerParticlesMat = new THREE.PointsMaterial({
-      size: 0.11,
+      size: 0.105,
       map: textures.particleBokeh,
       vertexColors: true,
       transparent: true,
-      opacity: 0.56,
+      opacity: 0.48,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       sizeAttenuation: true,
     });
 
-    // Illuminated micro-motes inside the inner chamber
+    // Illuminated warm micro-motes inside the inner chamber
     const innerParticlesMat = new THREE.PointsMaterial({
-      size: 0.085,
+      size: 0.08,
       map: textures.particleBokeh,
       vertexColors: true,
       transparent: true,
@@ -224,6 +233,7 @@ export function HeroLensScene({
       anodizedDark,
       brushedGunmetal,
       satinPlatinum,
+      burnishedCopper,
       knurledMetal,
       dialSleeve,
       frontEngraving,
@@ -300,10 +310,10 @@ export function HeroLensScene({
     const outerGeo = new THREE.BufferGeometry();
     const oPos = new Float32Array(orbitCount * 3);
     const oCol = new Float32Array(orbitCount * 3);
-    const cSilver = new THREE.Color('#F1EDE4');
-    const cCyan = new THREE.Color('#D8794D');
-    const cViolet = new THREE.Color('#8B927E');
-    const cWarm = new THREE.Color('#C6D47B');
+    const cIvory = new THREE.Color('#F5ECE0');
+    const cCopper = new THREE.Color('#D88352');
+    const cUmberSage = new THREE.Color('#9C9786');
+    const cChampagne = new THREE.Color('#DFC49C');
     const scratch = new THREE.Color();
 
     for (let i = 0; i < orbitCount; i++) {
@@ -321,10 +331,10 @@ export function HeroLensScene({
       oPos[i * 3 + 2] = (w - 0.5) * 3.4;
 
       const pick = i % 7;
-      if (pick === 0 || pick === 1 || pick === 2) scratch.copy(cSilver);
-      else if (pick === 3 || pick === 4) scratch.copy(cCyan);
-      else if (pick === 5) scratch.copy(cViolet);
-      else scratch.copy(cWarm);
+      if (pick === 0 || pick === 1 || pick === 2) scratch.copy(cIvory);
+      else if (pick === 3 || pick === 4) scratch.copy(cCopper);
+      else if (pick === 5) scratch.copy(cUmberSage);
+      else scratch.copy(cChampagne);
 
       oCol[i * 3] = scratch.r;
       oCol[i * 3 + 1] = scratch.g;
@@ -352,7 +362,7 @@ export function HeroLensScene({
       iPos[i * 3 + 1] = Math.sin(angle) * radius;
       iPos[i * 3 + 2] = -0.35 + w * 1.45;
 
-      scratch.lerpColors(cSilver, i % 3 === 0 ? cViolet : cCyan, v * 0.75);
+      scratch.lerpColors(cIvory, i % 3 === 0 ? cChampagne : cCopper, v * 0.72);
       iCol[i * 3] = scratch.r;
       iCol[i * 3 + 1] = scratch.g;
       iCol[i * 3 + 2] = scratch.b;
@@ -604,27 +614,27 @@ export function HeroLensScene({
       );
     }
 
-    // Illuminated inner chamber ramps alive as the iris opens
+    // Illuminated inner chamber ramps alive as the iris opens (warm controlled luminance)
     const innerReveal = (0.28 + openProgress * 0.95) * fadeOut;
-    materials.sensorCore.emissiveIntensity = (0.52 + openProgress * 1.15) * fadeOut;
-    materials.opticalAccent.emissiveIntensity = (0.28 + openProgress * 0.82) * fadeOut;
+    materials.sensorCore.emissiveIntensity = (0.44 + openProgress * 0.92) * fadeOut;
+    materials.opticalAccent.emissiveIntensity = (0.14 + openProgress * 0.44) * fadeOut;
 
     materials.chromaticCoat.uniforms.uTime.value = t;
     materials.chromaticCoat.uniforms.uOpen.value = openProgress;
-    materials.chromaticCoat.uniforms.uOpacity.value = (0.3 + openProgress * 0.14) * fadeOut;
+    materials.chromaticCoat.uniforms.uOpacity.value = (0.28 + openProgress * 0.14) * fadeOut;
 
     materials.volumetricBeam.uniforms.uTime.value = t;
     materials.volumetricBeam.uniforms.uIntensity.value =
       smoothRange(openProgress, 0.12, 0.9) * fadeOut;
 
-    materials.frontOpticalGlass.opacity = (transmissionEnabled ? 0.34 : 0.28) * fadeOut;
-    materials.innerOpticalGlass.opacity = (transmissionEnabled ? 0.24 : 0.2) * fadeOut;
-    materials.frontEngraving.opacity = 0.88 * fadeOut;
+    materials.frontOpticalGlass.opacity = (transmissionEnabled ? 0.36 : 0.3) * fadeOut;
+    materials.innerOpticalGlass.opacity = (transmissionEnabled ? 0.26 : 0.22) * fadeOut;
+    materials.frontEngraving.opacity = 0.9 * fadeOut;
 
     if (outerParticlesRef.current) {
       outerParticlesRef.current.rotation.z = t * 0.045 + openProgress * 0.28;
       outerParticlesRef.current.rotation.y = Math.sin(t * 0.16) * 0.12;
-      materials.outerParticlesMat.opacity = 0.54 * fadeOut;
+      materials.outerParticlesMat.opacity = 0.48 * fadeOut;
     }
 
     if (innerParticlesRef.current) {
@@ -640,48 +650,50 @@ export function HeroLensScene({
       <mesh
         geometry={geometries.steppedBarrel}
         material={materials.anodizedDark}
-        castShadow={false}
-        receiveShadow={false}
+        castShadow
+        receiveShadow
       />
 
-      {/* Ring 1: Flared chamfered cinema hood & front trim */}
+      {/* Ring 1: Flared chamfered cinema hood & burnished copper front trim */}
       <group ref={hoodGroupRef} position={[0, 0, 0.58]}>
-        <mesh geometry={geometries.lensHood} material={materials.anodizedDark} />
-        <mesh position={[0, 0, 0.4]} geometry={geometries.hoodRim} material={materials.brushedGunmetal} />
+        <mesh geometry={geometries.lensHood} material={materials.anodizedDark} castShadow receiveShadow />
+        <mesh position={[0, 0, 0.4]} geometry={geometries.hoodRim} material={materials.burnishedCopper} />
+        <mesh position={[0, 0, 0.34]} geometry={geometries.platinumTrimFront} scale={1.06} material={materials.brushedGunmetal} />
         <mesh position={[0, 0, -0.33]} geometry={geometries.platinumTrimFront} material={materials.satinPlatinum} />
       </group>
 
       {/* Ring 2: Tactile diamond-knurled focus ring + 72 instanced machined grip ribs */}
       <group ref={gripGroupRef} position={[0, 0, 0.04]}>
-        <mesh geometry={geometries.gripBand} material={materials.knurledMetal} />
+        <mesh geometry={geometries.gripBand} material={materials.knurledMetal} receiveShadow />
         <instancedMesh
           ref={gripRibMeshRef}
           args={[geometries.gripRib, materials.brushedGunmetal, GRIP_RIB_COUNT]}
+          castShadow
         />
-        <mesh position={[0, 0, 0.23]} geometry={geometries.platinumTrimFront} material={materials.satinPlatinum} />
-        <mesh position={[0, 0, -0.23]} geometry={geometries.platinumTrimMid} material={materials.brushedGunmetal} />
+        <mesh position={[0, 0, 0.23]} geometry={geometries.platinumTrimFront} material={materials.burnishedCopper} />
+        <mesh position={[0, 0, -0.23]} geometry={geometries.platinumTrimMid} material={materials.satinPlatinum} />
       </group>
 
       {/* Ring 3: Engraved aperture & focal scale sleeve */}
       <group ref={dialGroupRef} position={[0, 0, -0.36]}>
-        <mesh geometry={geometries.dialCylinder} material={materials.dialSleeve} />
+        <mesh geometry={geometries.dialCylinder} material={materials.dialSleeve} receiveShadow />
         <mesh position={[0, 0, 0.16]} geometry={geometries.platinumTrimFront} material={materials.satinPlatinum} />
       </group>
 
-      {/* Ring 4: Front bezel engraving, baffle collar & 12 recessed hex micro-screws */}
+      {/* Ring 4: Front bezel engraving, baffle collar & 12 recessed copper micro-screws */}
       <group ref={innerBaffleGroupRef} position={[0, 0, 0.18]}>
-        <mesh position={[0, 0, 0.23]} geometry={geometries.baffleRing} material={materials.baffleMatte} />
+        <mesh position={[0, 0, 0.23]} geometry={geometries.baffleRing} material={materials.baffleMatte} receiveShadow />
         <mesh position={[0, 0, 0.29]} geometry={geometries.engravingRing} material={materials.frontEngraving} />
-        <mesh position={[0, 0, 0.27]} geometry={geometries.innerTrimRing} material={materials.opticalAccent} />
+        <mesh position={[0, 0, 0.27]} geometry={geometries.innerTrimRing} material={materials.burnishedCopper} />
         <instancedMesh
           ref={screwMeshRef}
-          args={[geometries.screwHead, materials.satinPlatinum, SCREW_COUNT]}
+          args={[geometries.screwHead, materials.burnishedCopper, SCREW_COUNT]}
         />
       </group>
 
-      {/* Front aspheric convex meniscus glass + restrained Fresnel chromatic coating */}
+      {/* Front aspheric convex meniscus glass + warm thin-film Fresnel coating */}
       <group ref={frontGlassGroupRef} position={[0, 0, 0.34]}>
-        <mesh geometry={geometries.frontLensSeat} material={materials.brushedGunmetal} />
+        <mesh geometry={geometries.frontLensSeat} material={materials.burnishedCopper} />
         <mesh
           geometry={geometries.frontMeniscus}
           material={materials.frontOpticalGlass}
@@ -709,6 +721,8 @@ export function HeroLensScene({
                 rotation={[0, 0, -0.22]}
                 geometry={geometries.apertureBlade}
                 material={materials.irisBlade}
+                castShadow
+                receiveShadow
               />
             </group>
           );
@@ -727,7 +741,7 @@ export function HeroLensScene({
 
       {/* Rear triplet glass group */}
       <group ref={rearLensGroupRef} position={[0, 0, -0.56]}>
-        <mesh geometry={geometries.rearLensSeat} material={materials.satinPlatinum} />
+        <mesh geometry={geometries.rearLensSeat} material={materials.burnishedCopper} />
         <mesh
           geometry={geometries.rearTriplet}
           material={materials.innerOpticalGlass}
@@ -737,7 +751,7 @@ export function HeroLensScene({
 
       {/* Ring 6: Rear bayonet mount */}
       <group ref={rearMountGroupRef} position={[0, 0, -0.84]}>
-        <mesh geometry={geometries.rearMount} material={materials.brushedGunmetal} />
+        <mesh geometry={geometries.rearMount} material={materials.brushedGunmetal} receiveShadow />
         <mesh position={[0, 0, -0.34]} geometry={geometries.rearMountRing} material={materials.satinPlatinum} />
       </group>
 

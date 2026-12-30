@@ -252,7 +252,8 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
     const limb = createTaperedLimbGeometry();
     const chestRing = new THREE.TorusGeometry(0.46, 0.014, 12, 64);
     const pelvisRing = new THREE.TorusGeometry(0.36, 0.012, 12, 56);
-    const floorRing = new THREE.RingGeometry(1.05, 1.09, 72);
+    const floorRing = new THREE.RingGeometry(1.05, 1.11, 72);
+    const shadowDisc = new THREE.CircleGeometry(1.85, 56);
 
     return {
       head,
@@ -267,6 +268,7 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
       chestRing,
       pelvisRing,
       floorRing,
+      shadowDisc,
     };
   }, []);
 
@@ -277,8 +279,8 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
       uniforms: {
         uTime: { value: 0 },
         uOpacity: { value: 0 },
-        uBaseColor: { value: new THREE.Color('#473124') },
-        uRimColor: { value: new THREE.Color('#D8794D') },
+        uBaseColor: { value: new THREE.Color('#3D2B20') },
+        uRimColor: { value: new THREE.Color('#CC7E50') },
       },
       vertexShader: HEAD_HOLO_VERTEX,
       fragmentShader: HEAD_HOLO_FRAGMENT,
@@ -288,7 +290,7 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
     });
 
     const faceLinesMat = new THREE.LineBasicMaterial({
-      color: '#C6D47B',
+      color: '#DFC59D',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -299,7 +301,7 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
       uniforms: {
         uPixelRatio: { value: pixelRatio },
         uOpacity: { value: 0 },
-        uColor: { value: new THREE.Color('#F1EDE4') },
+        uColor: { value: new THREE.Color('#F5EDE0') },
       },
       vertexShader: SOFT_DOT_VERTEX,
       fragmentShader: SOFT_DOT_FRAGMENT,
@@ -309,48 +311,50 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
     });
 
     const outerHaloMat = new THREE.MeshStandardMaterial({
-      color: '#CFC4B2',
-      metalness: 0.94,
+      color: '#CC8255',
+      metalness: 0.96,
       roughness: 0.18,
-      emissive: '#8A4628',
-      emissiveIntensity: 0.25,
+      emissive: '#6E381D',
+      emissiveIntensity: 0.12,
       transparent: true,
       opacity: 0,
-      envMapIntensity: 2.1,
+      envMapIntensity: 2.35,
     });
 
     const innerHaloMat = new THREE.MeshBasicMaterial({
-      color: '#C6D47B',
+      color: '#E6DAC6',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
 
+    // Satin brushed antique bronze limbs
     const limbMat = new THREE.MeshStandardMaterial({
-      color: '#4F4538',
-      metalness: 0.88,
-      roughness: 0.26,
-      emissive: '#D8794D',
-      emissiveIntensity: 0.22,
+      color: '#5C4A3A',
+      metalness: 0.92,
+      roughness: 0.24,
+      emissive: '#7E4526',
+      emissiveIntensity: 0.1,
       transparent: true,
       opacity: 0,
-      envMapIntensity: 1.95,
+      envMapIntensity: 2.2,
     });
 
+    // Sculpted champagne-ivory ceramic/metal joint spheres
     const bodyJointMat = new THREE.MeshStandardMaterial({
-      color: '#F1EDE4',
-      emissive: '#D8794D',
-      emissiveIntensity: 1.25,
-      metalness: 0.4,
-      roughness: 0.18,
+      color: '#F1E6D6',
+      emissive: '#B8643A',
+      emissiveIntensity: 0.34,
+      metalness: 0.65,
+      roughness: 0.2,
       transparent: true,
       opacity: 0,
-      toneMapped: false,
+      envMapIntensity: 2.1,
     });
 
     const jointHaloMat = new THREE.MeshBasicMaterial({
-      color: '#C6D47B',
+      color: '#DFC59D',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -358,12 +362,22 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
       side: THREE.DoubleSide,
     });
 
-    const guideRingMat = new THREE.MeshBasicMaterial({
-      color: '#8B927E',
+    const guideRingMat = new THREE.MeshStandardMaterial({
+      color: '#B9784E',
+      metalness: 0.92,
+      roughness: 0.26,
       transparent: true,
       opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
+      envMapIntensity: 2.0,
+    });
+
+    const shadowDiscMat = new THREE.MeshStandardMaterial({
+      color: '#191714',
+      metalness: 0.2,
+      roughness: 0.82,
+      transparent: true,
+      opacity: 0,
+      envMapIntensity: 0.45,
     });
 
     return {
@@ -376,6 +390,7 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
       bodyJointMat,
       jointHaloMat,
       guideRingMat,
+      shadowDiscMat,
     };
   }, []);
 
@@ -496,10 +511,11 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
       const bodyScale = (isNarrow ? 0.72 : 1.02) * (0.78 + headToBody * 0.26) * breathe;
       bodyGroupRef.current.scale.setScalar(bodyScale);
 
-      materials.limbMat.opacity = bodyAlpha * 0.92;
-      materials.bodyJointMat.opacity = bodyAlpha * 0.95;
-      materials.jointHaloMat.opacity = bodyAlpha * 0.52;
-      materials.guideRingMat.opacity = bodyAlpha * 0.36;
+      materials.limbMat.opacity = bodyAlpha * 0.96;
+      materials.bodyJointMat.opacity = bodyAlpha * 0.98;
+      materials.jointHaloMat.opacity = bodyAlpha * 0.46;
+      materials.guideRingMat.opacity = bodyAlpha * 0.72;
+      materials.shadowDiscMat.opacity = bodyAlpha * 0.44;
     }
 
     if (floorRingRef.current) {
@@ -533,11 +549,14 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
           ref={bodyBoneInstRef}
           args={[geometries.limb, materials.limbMat, BODY_BONES.length]}
           frustumCulled={false}
+          castShadow
+          receiveShadow
         />
         <instancedMesh
           ref={bodyJointInstRef}
           args={[geometries.bodyJoint, materials.bodyJointMat, BODY_JOINTS.length]}
           frustumCulled={false}
+          castShadow
         />
         <instancedMesh
           ref={jointHaloInstRef}
@@ -563,6 +582,13 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
           scale={[1.1, 0.62, 1]}
           geometry={geometries.pelvisRing}
           material={materials.guideRingMat}
+        />
+        <mesh
+          position={[0, -1.795, 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          geometry={geometries.shadowDisc}
+          material={materials.shadowDiscMat}
+          receiveShadow
         />
         <mesh
           ref={floorRingRef}

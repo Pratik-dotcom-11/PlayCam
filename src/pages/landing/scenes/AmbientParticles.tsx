@@ -82,10 +82,10 @@ export function AmbientParticles({ scrollRef, count }: AmbientParticlesProps) {
     const phases = new Float32Array(count);
     const depthLayers = new Float32Array(count);
 
-    const cIce = new THREE.Color('#F1EDE4');
-    const cCyan = new THREE.Color('#D8794D');
-    const cViolet = new THREE.Color('#8B927E');
-    const cChampagne = new THREE.Color('#C6D47B');
+    const cIvory = new THREE.Color('#F3ECE1');
+    const cCopper = new THREE.Color('#D88556');
+    const cStone = new THREE.Color('#9A9585');
+    const cChampagne = new THREE.Color('#DFC49C');
     const scratch = new THREE.Color();
 
     for (let i = 0; i < count; i++) {
@@ -112,10 +112,10 @@ export function AmbientParticles({ scrollRef, count }: AmbientParticlesProps) {
       depthLayers[i] = u;
 
       const pick = i % 10;
-      if (pick <= 3) scratch.copy(cIce);
-      else if (pick <= 6) scratch.copy(cCyan);
-      else if (pick <= 8) scratch.copy(cViolet);
-      else scratch.copy(cChampagne);
+      if (pick <= 3) scratch.copy(cIvory);
+      else if (pick <= 6) scratch.copy(cCopper);
+      else if (pick <= 8) scratch.copy(cChampagne);
+      else scratch.copy(cStone);
 
       colors[i * 3] = scratch.r;
       colors[i * 3 + 1] = scratch.g;

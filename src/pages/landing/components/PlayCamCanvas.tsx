@@ -56,6 +56,7 @@ function PlayCamCanvasInner({
       className="fixed inset-0 z-0 pointer-events-none"
     >
       <Canvas
+        shadows={!capabilities.isSoftwareRenderer ? 'percentage' : false}
         dpr={[1, maxDpr]}
         camera={{
           fov: 46,
@@ -70,7 +71,7 @@ function PlayCamCanvasInner({
           alpha: false,
           stencil: false,
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.08,
+          toneMappingExposure: 1.06,
         }}
         onCreated={({ gl }) => {
           cleanupContextListenersRef.current?.();

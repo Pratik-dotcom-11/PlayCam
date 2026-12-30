@@ -17,6 +17,7 @@ interface StudioPortalSceneProps {
 }
 
 const VANE_COUNT = 24;
+const LUG_COUNT = 16;
 const PARTICLE_COUNT = 560;
 
 const _mat4 = new THREE.Matrix4();
@@ -35,6 +36,7 @@ export function StudioPortalScene({ scrollRef }: StudioPortalSceneProps) {
 
   const rootRef = useRef<THREE.Group>(null);
   const vanesMeshRef = useRef<THREE.InstancedMesh>(null);
+  const lugsMeshRef = useRef<THREE.InstancedMesh>(null);
   const chassisRef = useRef<THREE.Mesh>(null);
   const dialRingRef = useRef<THREE.Mesh>(null);
   const innerRingARef = useRef<THREE.Mesh>(null);
@@ -52,11 +54,13 @@ export function StudioPortalScene({ scrollRef }: StudioPortalSceneProps) {
     const chassis = createPortalChassisGeometry();
     const vane = createPortalVaneGeometry();
     const dialPlane = new THREE.RingGeometry(1.75, 2.52, 96);
+    const outerCopperTrim = new THREE.TorusGeometry(2.74, 0.032, 16, 108);
+    const lugBlock = new THREE.BoxGeometry(0.16, 0.08, 0.44);
 
-    const energyRingA = new THREE.TorusGeometry(2.26, 0.026, 16, 108);
-    const energyRingB = new THREE.TorusGeometry(1.94, 0.022, 16, 96);
-    const energyRingC = new THREE.TorusGeometry(1.58, 0.02, 14, 96);
-    const energyRingD = new THREE.TorusGeometry(1.24, 0.016, 14, 84);
+    const energyRingA = new THREE.TorusGeometry(2.26, 0.028, 16, 108);
+    const energyRingB = new THREE.TorusGeometry(1.94, 0.024, 16, 96);
+    const energyRingC = new THREE.TorusGeometry(1.58, 0.022, 14, 96);
+    const energyRingD = new THREE.TorusGeometry(1.24, 0.018, 14, 84);
 
     // Depth-distorted horizon disc positioned inside the portal recess
     const coreDisc = new THREE.CircleGeometry(2.42, 56);
@@ -96,6 +100,8 @@ export function StudioPortalScene({ scrollRef }: StudioPortalSceneProps) {
       chassis,
       vane,
       dialPlane,
+      outerCopperTrim,
+      lugBlock,
       energyRingA,
       energyRingB,
       energyRingC,
@@ -108,20 +114,22 @@ export function StudioPortalScene({ scrollRef }: StudioPortalSceneProps) {
   }, []);
 
   const materials = useMemo(() => {
+    // Deep matte-satin bead-blasted obsidian-bronze chassis
     const chassisMat = new THREE.MeshStandardMaterial({
-      color: '#1D1B18',
+      color: '#1C1814',
       metalness: 0.9,
-      roughness: 0.3,
-      envMapIntensity: 1.8,
+      roughness: 0.34,
+      envMapIntensity: 1.95,
       transparent: true,
       opacity: 0,
     });
 
+    // Brushed antique bronze flaring vanes
     const vaneMat = new THREE.MeshStandardMaterial({
-      color: '#52463A',
-      metalness: 0.94,
-      roughness: 0.2,
-      envMapIntensity: 2.15,
+      color: '#6B523F',
+      metalness: 0.95,
+      roughness: 0.22,
+      envMapIntensity: 2.35,
       transparent: true,
       opacity: 0,
     });
@@ -135,31 +143,36 @@ export function StudioPortalScene({ scrollRef }: StudioPortalSceneProps) {
       side: THREE.DoubleSide,
     });
 
-    const cyanEnergyMat = new THREE.MeshStandardMaterial({
-      color: '#E9AE8D',
-      emissive: '#D8794D',
-      emissiveIntensity: 0.85,
-      metalness: 0.55,
-      roughness: 0.18,
+    // Machined burnished copper bezel & inner energy rings
+    const copperRingMat = new THREE.MeshStandardMaterial({
+      color: '#D28252',
+      emissive: '#A84E27',
+      emissiveIntensity: 0.36,
+      metalness: 0.92,
+      roughness: 0.2,
+      envMapIntensity: 2.45,
       transparent: true,
       opacity: 0,
     });
 
-    const violetEnergyMat = new THREE.MeshStandardMaterial({
-      color: '#DCE4A7',
-      emissive: '#C6D47B',
-      emissiveIntensity: 0.65,
-      metalness: 0.55,
+    // Warm brushed champagne-brass inner ring
+    const champagneRingMat = new THREE.MeshStandardMaterial({
+      color: '#E2CAA2',
+      emissive: '#9B7042',
+      emissiveIntensity: 0.26,
+      metalness: 0.92,
       roughness: 0.18,
+      envMapIntensity: 2.45,
       transparent: true,
       opacity: 0,
     });
 
-    const platinumRingMat = new THREE.MeshStandardMaterial({
-      color: '#CFC4B2',
+    // High-contrast champagne-ivory brushed outer tunnel ring
+    const ivoryRingMat = new THREE.MeshStandardMaterial({
+      color: '#E6DAC6',
       metalness: 0.96,
       roughness: 0.14,
-      envMapIntensity: 2.4,
+      envMapIntensity: 2.6,
       transparent: true,
       opacity: 0,
     });
@@ -172,14 +185,31 @@ export function StudioPortalScene({ scrollRef }: StudioPortalSceneProps) {
       chassisMat,
       vaneMat,
       dialMat,
-      cyanEnergyMat,
-      violetEnergyMat,
-      platinumRingMat,
+      copperRingMat,
+      champagneRingMat,
+      ivoryRingMat,
       coreMat,
       shaftMat,
       particleMat,
     };
   }, [dialTexture]);
+
+  // Populate 16 radial architectural mounting lugs around the outer chassis (1 draw call)
+  useEffect(() => {
+    const inst = lugsMeshRef.current;
+    if (!inst) return;
+    for (let i = 0; i < LUG_COUNT; i++) {
+      const a = (i / LUG_COUNT) * Math.PI * 2;
+      _pos.set(Math.cos(a) * 2.86, Math.sin(a) * 2.86, 0);
+      _euler.set(0, 0, a);
+      _quat.setFromEuler(_euler);
+      _scale.set(1, 1, 1);
+      _mat4.compose(_pos, _quat, _scale);
+      inst.setMatrixAt(i, _mat4);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    inst.computeBoundingSphere();
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -272,25 +302,25 @@ export function StudioPortalScene({ scrollRef }: StudioPortalSceneProps) {
 
     // Material & shader choreography
     materials.chassisMat.opacity = enter;
-    materials.vaneMat.opacity = enter * 0.96;
-    materials.dialMat.opacity = enter * (0.48 + openProgress * 0.35);
-    materials.platinumRingMat.opacity = enter * 0.92;
+    materials.vaneMat.opacity = enter * 0.98;
+    materials.dialMat.opacity = enter * (0.46 + openProgress * 0.34);
+    materials.ivoryRingMat.opacity = enter * 0.96;
 
-    materials.cyanEnergyMat.opacity = enter * (0.72 + openProgress * 0.22);
-    materials.cyanEnergyMat.emissiveIntensity = 0.65 + openProgress * 0.95;
+    materials.copperRingMat.opacity = enter * (0.86 + openProgress * 0.14);
+    materials.copperRingMat.emissiveIntensity = 0.28 + openProgress * 0.68;
 
-    materials.violetEnergyMat.opacity = enter * (0.68 + openProgress * 0.24);
-    materials.violetEnergyMat.emissiveIntensity = 0.6 + openProgress * 0.9;
+    materials.champagneRingMat.opacity = enter * (0.84 + openProgress * 0.16);
+    materials.champagneRingMat.emissiveIntensity = 0.2 + openProgress * 0.52;
 
     materials.coreMat.uniforms.uTime.value = t;
     materials.coreMat.uniforms.uOpacity.value = enter * 0.94;
     materials.coreMat.uniforms.uOpen.value = openProgress;
 
     materials.shaftMat.uniforms.uTime.value = t;
-    materials.shaftMat.uniforms.uIntensity.value = enter * (0.45 + openProgress * 0.95);
+    materials.shaftMat.uniforms.uIntensity.value = enter * (0.42 + openProgress * 0.88);
 
     materials.particleMat.uniforms.uTime.value = t;
-    materials.particleMat.uniforms.uOpacity.value = enter * 0.88;
+    materials.particleMat.uniforms.uOpacity.value = enter * 0.86;
     materials.particleMat.uniforms.uOpen.value = openProgress;
   });
 
@@ -303,25 +333,55 @@ export function StudioPortalScene({ scrollRef }: StudioPortalSceneProps) {
       <mesh position={[0, 0, -1.9]} geometry={geometries.rearTunnel} material={materials.shaftMat} renderOrder={1} />
       <mesh position={[0, 0, 2.05]} geometry={geometries.frontShaft} material={materials.shaftMat} renderOrder={4} />
 
-      {/* Outer machined architectural titanium chassis catching environment reflections */}
-      <mesh ref={chassisRef} geometry={geometries.chassis} material={materials.chassisMat} renderOrder={2} />
+      {/* Outer machined architectural obsidian-bronze chassis + burnished copper bezel & lugs */}
+      <mesh
+        ref={chassisRef}
+        geometry={geometries.chassis}
+        material={materials.chassisMat}
+        castShadow
+        receiveShadow
+        renderOrder={2}
+      />
+      <mesh
+        position={[0, 0, 0.28]}
+        geometry={geometries.outerCopperTrim}
+        material={materials.copperRingMat}
+        renderOrder={3}
+      />
+      <mesh
+        position={[0, 0, -0.28]}
+        geometry={geometries.outerCopperTrim}
+        material={materials.ivoryRingMat}
+        scale={0.96}
+        renderOrder={2}
+      />
+      <instancedMesh
+        ref={lugsMeshRef}
+        args={[geometries.lugBlock, materials.vaneMat, LUG_COUNT]}
+        frustumCulled={false}
+        castShadow
+        receiveShadow
+        renderOrder={2}
+      />
 
-      {/* 24 instanced flaring mechanical iris vanes */}
+      {/* 24 instanced flaring antique bronze mechanical iris vanes */}
       <instancedMesh
         ref={vanesMeshRef}
         args={[geometries.vane, materials.vaneMat, VANE_COUNT]}
         frustumCulled={false}
+        castShadow
+        receiveShadow
         renderOrder={2}
       />
 
       {/* Precision radial engraved optical telemetry collar */}
       <mesh ref={dialRingRef} geometry={geometries.dialPlane} material={materials.dialMat} renderOrder={3} />
 
-      {/* Staggered counter-rotating energy & brushed platinum rings creating tunnel depth */}
-      <mesh ref={innerRingARef} geometry={geometries.energyRingA} material={materials.platinumRingMat} renderOrder={3} />
-      <mesh ref={innerRingBRef} geometry={geometries.energyRingB} material={materials.cyanEnergyMat} renderOrder={3} />
-      <mesh ref={innerRingCRef} geometry={geometries.energyRingC} material={materials.violetEnergyMat} renderOrder={3} />
-      <mesh ref={innerRingDRef} geometry={geometries.energyRingD} material={materials.cyanEnergyMat} renderOrder={3} />
+      {/* Staggered counter-rotating brushed ivory, burnished copper, and champagne tunnel rings */}
+      <mesh ref={innerRingARef} geometry={geometries.energyRingA} material={materials.ivoryRingMat} renderOrder={3} />
+      <mesh ref={innerRingBRef} geometry={geometries.energyRingB} material={materials.copperRingMat} renderOrder={3} />
+      <mesh ref={innerRingCRef} geometry={geometries.energyRingC} material={materials.champagneRingMat} renderOrder={3} />
+      <mesh ref={innerRingDRef} geometry={geometries.energyRingD} material={materials.copperRingMat} renderOrder={3} />
 
       {/* Continuous GPU inward particle attraction swarm */}
       <points geometry={geometries.swarmGeo} material={materials.particleMat} frustumCulled={false} renderOrder={5} />

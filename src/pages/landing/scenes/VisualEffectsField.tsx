@@ -133,30 +133,30 @@ const VERTEX_SHADER = /* glsl */ `
     float maxPt = wSmoke > 0.35 ? 20.0 : 14.0;
     gl_PointSize = clamp((baseSize * uPixelRatio) / max(-mvPosition.z, 1.25), 1.6, maxPt);
 
-    // Stage-aware warm color choreography + faux directional rim lighting on silhouette
-    vec3 cIce = vec3(0.95, 0.93, 0.89);
-    vec3 cCyan = vec3(0.85, 0.47, 0.30);
-    vec3 cSmokeTint = vec3(0.68, 0.64, 0.56);
-    vec3 cIndigo = vec3(0.55, 0.57, 0.49);
-    vec3 cViolet = vec3(0.78, 0.83, 0.48);
+    // Stage-aware warm gallery color choreography + directional ivory rim lighting on silhouette
+    vec3 cIvory = vec3(0.96, 0.93, 0.88);
+    vec3 cCopper = vec3(0.84, 0.49, 0.30);
+    vec3 cSmokeTint = vec3(0.62, 0.57, 0.49);
+    vec3 cUmber = vec3(0.56, 0.49, 0.41);
+    vec3 cChampagne = vec3(0.88, 0.76, 0.56);
 
     // Simulated rim highlight along left/top contours of the human figure
     float rim = smoothstep(-0.35, 0.45, -aSilhouette.x + aHeightNorm * 0.45);
-    vec3 silCol = mix(cIndigo, cCyan, rim * 0.85);
-    silCol = mix(silCol, cIce, smoothstep(0.75, 1.0, rim) * 0.45);
+    vec3 silCol = mix(cUmber, cCopper, rim * 0.82);
+    silCol = mix(silCol, cIvory, smoothstep(0.72, 1.0, rim) * 0.48);
 
-    // Distinct tonal tint per separated clone echo
+    // Distinct warm tonal tint per separated clone echo
     vec3 cloneTint = absClone < 0.5
-      ? mix(cCyan, cIce, 0.44)
+      ? mix(cCopper, cIvory, 0.48)
       : (aCloneIndex < 0.0
-          ? mix(cCyan, cIndigo, absClone * 0.48)
-          : mix(cIndigo, cViolet, absClone * 0.48));
+          ? mix(cCopper, cUmber, absClone * 0.46)
+          : mix(cUmber, cChampagne, absClone * 0.5));
 
-    vec3 sphereCol = mix(cCyan, cIce, smoothstep(0.45, 1.0, aSeed));
-    vec3 smokeCol = mix(cSmokeTint, cIndigo, smoothstep(0.2, 0.9, aSeed) * 0.42);
-    vec3 trailCol = mix(cCyan, cViolet, smoothstep(0.15, 0.85, fract(aTrailPhase + aSeed * 0.3)));
-    trailCol = mix(trailCol, cIce, smoothstep(0.75, 1.0, sin(aTrailPhase * 18.84 - uTime * 4.2)) * 0.65);
-    vec3 dissolveCol = mix(mix(cCyan, cViolet, aSeed), cIce, smoothstep(0.8, 1.0, sin(uTime * 2.4 + aSeed * 31.0)));
+    vec3 sphereCol = mix(cCopper, cIvory, smoothstep(0.42, 1.0, aSeed));
+    vec3 smokeCol = mix(cSmokeTint, cUmber, smoothstep(0.2, 0.9, aSeed) * 0.48);
+    vec3 trailCol = mix(cCopper, cChampagne, smoothstep(0.15, 0.85, fract(aTrailPhase + aSeed * 0.3)));
+    trailCol = mix(trailCol, cIvory, smoothstep(0.75, 1.0, sin(aTrailPhase * 18.84 - uTime * 4.2)) * 0.62);
+    vec3 dissolveCol = mix(mix(cCopper, cChampagne, aSeed), cIvory, smoothstep(0.78, 1.0, sin(uTime * 2.2 + aSeed * 31.0)));
 
     vec3 blendedCol =
       sphereCol * wSphere +
@@ -168,15 +168,15 @@ const VERTEX_SHADER = /* glsl */ `
     float wSum = max(0.001, wSphere + wSmoke + wTrails + wSilhouette + wClones + wDissolve);
     vColor = blendedCol / wSum;
 
-    // Lower alpha during billowing smoke so additive overlaps stay refined & milky, never harsh white
+    // Lower alpha during billowing smoke so additive overlaps stay velvety & atmospheric, never harsh white
     float cloneFade = mix(1.0, 1.0 - absClone * 0.24, cloneSep * (1.0 - dissolveMask * 0.5));
     float stageAlpha =
-      wSphere * 0.86 +
-      wSmoke * 0.30 +
-      wTrails * 0.90 +
-      wSilhouette * 0.96 +
-      wClones * 0.86 +
-      wDissolve * (0.72 - 0.16 * localDissolve);
+      wSphere * 0.82 +
+      wSmoke * 0.26 +
+      wTrails * 0.84 +
+      wSilhouette * 0.92 +
+      wClones * 0.82 +
+      wDissolve * (0.68 - 0.16 * localDissolve);
     stageAlpha /= wSum;
 
     float twinkle = 0.72 + 0.28 * sin(aSeed * 29.0 + uTime * 2.0);
@@ -221,11 +221,11 @@ const AURA_FRAGMENT = /* glsl */ `
     float r = length(d) * 2.0;
     float glow = pow(clamp(1.0 - r, 0.0, 1.0), 2.4);
 
-    vec3 cSphere = vec3(0.55, 0.31, 0.19);
-    vec3 cSmoke = vec3(0.36, 0.34, 0.28);
-    vec3 cTrails = vec3(0.48, 0.51, 0.32);
-    vec3 cSil = vec3(0.62, 0.35, 0.22);
-    vec3 cClones = vec3(0.46, 0.44, 0.36);
+    vec3 cSphere = vec3(0.52, 0.30, 0.18);
+    vec3 cSmoke = vec3(0.34, 0.30, 0.24);
+    vec3 cTrails = vec3(0.54, 0.42, 0.28);
+    vec3 cSil = vec3(0.58, 0.34, 0.21);
+    vec3 cClones = vec3(0.44, 0.38, 0.31);
 
     float m = clamp(uMorph, 0.0, 5.0);
     vec3 col = m < 1.0
@@ -237,7 +237,7 @@ const AURA_FRAGMENT = /* glsl */ `
           : mix(cSil, cClones, clamp((m - 3.0) * 0.6, 0.0, 1.0));
 
     float breathe = 0.88 + 0.12 * sin(uTime * 0.9);
-    gl_FragColor = vec4(col * breathe, glow * uOpacity * 0.28);
+    gl_FragColor = vec4(col * breathe, glow * uOpacity * 0.26);
   }
 `;
 
@@ -258,9 +258,10 @@ const FLOOR_FRAGMENT = /* glsl */ `
     vec2 d = (vUv - vec2(0.5)) * 2.0;
     d.x /= max(0.8, 1.0 + uSpread * 0.85);
     float dist = length(d);
-    float ring = exp(-pow((dist - 0.52) * 14.0, 2.0)) * 0.45;
-    float fill = pow(clamp(1.0 - dist, 0.0, 1.0), 2.6) * 0.32;
-    vec3 col = mix(vec3(0.85, 0.47, 0.30), vec3(0.55, 0.57, 0.49), smoothstep(0.25, 0.8, dist));
+    float ringD = (dist - 0.52) * 14.0;
+    float ring = exp(-(ringD * ringD)) * 0.46;
+    float fill = pow(clamp(1.0 - dist, 0.0, 1.0), 2.6) * 0.28;
+    vec3 col = mix(vec3(0.84, 0.49, 0.30), vec3(0.76, 0.66, 0.50), smoothstep(0.25, 0.8, dist));
     gl_FragColor = vec4(col, (ring + fill) * uOpacity);
   }
 `;

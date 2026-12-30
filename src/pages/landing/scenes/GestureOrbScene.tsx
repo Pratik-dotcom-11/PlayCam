@@ -51,15 +51,15 @@ const ORB_FRAGMENT = /* glsl */ `
     float field = 0.5 + 0.5 * (waveA * 0.65 + waveB * 0.35);
 
     vec3 col = mix(uColorA, uColorB, clamp(field * 0.72 + uCharge * 0.35, 0.0, 1.0));
-    // Subtle warm champagne-terracotta spectral edge
+    // Subtle warm champagne-ivory & burnished copper optical rim sheen
     vec3 chromaRim = vec3(
-      0.92 + 0.08 * sin(fresnel * 5.0 + uTime * 0.8),
-      0.74 + 0.14 * cos(fresnel * 4.0 + uTime * 0.6),
-      0.52 + 0.12 * cos(fresnel * 4.5 - uTime * 0.6)
+      0.95 + 0.04 * sin(fresnel * 4.0 + uTime * 0.6),
+      0.79 + 0.09 * cos(fresnel * 3.5 + uTime * 0.5),
+      0.58 + 0.1 * cos(fresnel * 4.0 - uTime * 0.5)
     );
-    col += chromaRim * fresnel * (0.68 + uCharge * 0.9);
+    col += chromaRim * fresnel * (0.64 + uCharge * 0.72);
 
-    float alpha = (0.18 + fresnel * 0.78 + field * 0.14) * uOpacity;
+    float alpha = (0.14 + fresnel * 0.74 + field * 0.12) * uOpacity;
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -154,9 +154,9 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
     const cols = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
     const phases = new Float32Array(count);
-    const cCyan = new THREE.Color('#D8794D');
-    const cViolet = new THREE.Color('#C6D47B');
-    const cIce = new THREE.Color('#F1EDE4');
+    const cCopper = new THREE.Color('#D88352');
+    const cChampagne = new THREE.Color('#DEC39A');
+    const cIvory = new THREE.Color('#F4ECE0');
     const sc = new THREE.Color();
 
     for (let i = 0; i < count; i++) {
@@ -167,9 +167,9 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
       pos[i * 3 + 2] = Math.sin(a) * r;
       sizes[i] = 0.05 + (i % 5) * 0.022;
       phases[i] = (i * 0.6180339) % 1;
-      if (i % 3 === 0) sc.copy(cCyan);
-      else if (i % 3 === 1) sc.copy(cViolet);
-      else sc.copy(cIce);
+      if (i % 3 === 0) sc.copy(cCopper);
+      else if (i % 3 === 1) sc.copy(cChampagne);
+      else sc.copy(cIvory);
       cols[i * 3] = sc.r;
       cols[i * 3 + 1] = sc.g;
       cols[i * 3 + 2] = sc.b;
@@ -188,26 +188,28 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
   const materials = useMemo(() => {
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 
+    // Machined champagne-ivory & copper joints
     const jointMat = new THREE.MeshStandardMaterial({
-      color: '#F1EDE4',
-      emissive: '#D8794D',
-      emissiveIntensity: 1.25,
-      metalness: 0.45,
-      roughness: 0.16,
+      color: '#EBD9C1',
+      emissive: '#B8643A',
+      emissiveIntensity: 0.38,
+      metalness: 0.85,
+      roughness: 0.18,
       transparent: true,
       opacity: 0,
-      toneMapped: false,
+      envMapIntensity: 2.35,
     });
 
+    // Brushed warm bronze bones
     const boneMat = new THREE.MeshStandardMaterial({
-      color: '#4F4538',
-      metalness: 0.9,
-      roughness: 0.24,
-      emissive: '#8B5A3C',
-      emissiveIntensity: 0.22,
+      color: '#5E4D3D',
+      metalness: 0.92,
+      roughness: 0.23,
+      emissive: '#5C341D',
+      emissiveIntensity: 0.08,
       transparent: true,
       opacity: 0,
-      envMapIntensity: 2.0,
+      envMapIntensity: 2.2,
     });
 
     const orbOuterMat = new THREE.ShaderMaterial({
@@ -215,8 +217,8 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
         uTime: { value: 0 },
         uCharge: { value: 0 },
         uOpacity: { value: 0 },
-        uColorA: { value: new THREE.Color('#D8794D') },
-        uColorB: { value: new THREE.Color('#C6D47B') },
+        uColorA: { value: new THREE.Color('#B86238') },
+        uColorB: { value: new THREE.Color('#DEC49C') },
       },
       vertexShader: ORB_VERTEX,
       fragmentShader: ORB_FRAGMENT,
@@ -225,28 +227,30 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
       blending: THREE.AdditiveBlending,
     });
 
+    // Sculpted satin-gold/ivory inner core
     const orbCoreMat = new THREE.MeshStandardMaterial({
-      color: '#F5E4CF',
-      emissive: '#D8794D',
-      emissiveIntensity: 1.05,
-      metalness: 0.25,
+      color: '#EFE1CC',
+      emissive: '#C47345',
+      emissiveIntensity: 0.58,
+      metalness: 0.48,
       roughness: 0.14,
       transparent: true,
       opacity: 0,
-      envMapIntensity: 2.2,
+      envMapIntensity: 2.35,
     });
 
+    // Burnished brushed copper outer gimbal
     const gimbalAMat = new THREE.MeshStandardMaterial({
-      color: '#CFC4B2',
+      color: '#CE8254',
       metalness: 0.96,
-      roughness: 0.16,
+      roughness: 0.17,
       transparent: true,
       opacity: 0,
-      envMapIntensity: 2.3,
+      envMapIntensity: 2.45,
     });
 
     const gimbalBMat = new THREE.MeshBasicMaterial({
-      color: '#C6D47B',
+      color: '#E6DAC6',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -254,7 +258,7 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
     });
 
     const waveAMat = new THREE.MeshBasicMaterial({
-      color: '#D8794D',
+      color: '#D88352',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -262,7 +266,7 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
     });
 
     const waveBMat = new THREE.MeshBasicMaterial({
-      color: '#C6D47B',
+      color: '#E3CAA2',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -366,8 +370,8 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
     if (orbCoreRef.current) {
       orbCoreRef.current.rotation.y = -t * 0.85;
       orbCoreRef.current.rotation.x = t * 0.55;
-      materials.orbCoreMat.opacity = visibility * 0.88;
-      materials.orbCoreMat.emissiveIntensity = 0.85 + pinch * 1.25;
+      materials.orbCoreMat.opacity = visibility * 0.9;
+      materials.orbCoreMat.emissiveIntensity = 0.54 + pinch * 0.85;
     }
 
     if (gimbalARef.current) {
@@ -493,11 +497,14 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
           ref={bonesRef}
           args={[geometries.bone, materials.boneMat, HAND_BONE_CONNECTIONS.length]}
           frustumCulled={false}
+          castShadow
+          receiveShadow
         />
         <instancedMesh
           ref={jointsRef}
           args={[geometries.joint, materials.jointMat, OPEN_HAND_LANDMARKS.length]}
           frustumCulled={false}
+          castShadow
         />
       </group>
 

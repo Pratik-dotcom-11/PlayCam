@@ -188,10 +188,10 @@ function makeBarrelDialTexture(): THREE.CanvasTexture {
       ctx.fillText(d, x, 194);
     });
 
-    // Subtle accent index diamonds
+    // Subtle burnished copper & champagne index diamonds
     ctx.fillStyle = '#D8794D';
     ctx.fillRect(width * 0.06, 178, 10, 10);
-    ctx.fillStyle = '#C6D47B';
+    ctx.fillStyle = '#E4C89E';
     ctx.fillRect(width * 0.51, 56, 8, 8);
 
     // Clean brand optical signature
@@ -299,7 +299,7 @@ function makeSensorGridTexture(): THREE.CanvasTexture {
     const cy = size / 2;
     [64, 118, 174, 224].forEach((radius, idx) => {
       ctx.strokeStyle =
-        idx % 2 === 0 ? 'rgba(241, 237, 228, 0.42)' : 'rgba(198, 212, 123, 0.28)';
+        idx % 2 === 0 ? 'rgba(241, 237, 228, 0.44)' : 'rgba(216, 134, 86, 0.34)';
       ctx.lineWidth = idx === 0 ? 2 : 1.2;
       ctx.beginPath();
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -516,8 +516,8 @@ export function createApertureBladeGeometry(): THREE.ExtrudeGeometry {
 }
 
 /**
- * Custom Fresnel thin-film chromatic coating overlay shader for optical glass elements.
- * Produces restrained sapphire/cyan/soft-violet grazing reflections without harsh neon bloom.
+ * Custom Fresnel thin-film warm coating overlay shader for optical glass elements.
+ * Produces restrained burnished-copper, amber, and champagne-ivory grazing reflections.
  */
 export function createChromaticGlassShaderMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -550,22 +550,22 @@ export function createChromaticGlassShaderMaterial(): THREE.ShaderMaterial {
 
       void main() {
         float ndotv = abs(dot(normalize(vNormalWorld), normalize(vViewDir)));
-        float fresnel = pow(1.0 - clamp(ndotv, 0.0, 1.0), 2.35);
+        float fresnel = pow(1.0 - clamp(ndotv, 0.0, 1.0), 2.45);
 
-        // Delicate anti-reflective thin-film interference shift across viewing angle
-        float phase = ndotv * 4.2 + uTime * 0.22 + uOpen * 1.1;
-        vec3 terraTint = vec3(0.88, 0.50, 0.32);
-        vec3 sageTint = vec3(0.68, 0.74, 0.52);
+        // Delicate warm anti-reflective thin-film interference shift across viewing angle
+        float phase = ndotv * 4.0 + uTime * 0.2 + uOpen * 1.0;
+        vec3 copperTint = vec3(0.86, 0.50, 0.30);
+        vec3 champagneTint = vec3(0.88, 0.77, 0.60);
         vec3 ivoryTint = vec3(0.96, 0.93, 0.87);
 
-        vec3 coat = mix(sageTint, terraTint, smoothstep(-0.6, 0.6, sin(phase)));
-        coat = mix(coat, ivoryTint, smoothstep(0.65, 1.0, fresnel) * 0.45);
+        vec3 coat = mix(champagneTint, copperTint, smoothstep(-0.6, 0.6, sin(phase)));
+        coat = mix(coat, ivoryTint, smoothstep(0.62, 1.0, fresnel) * 0.52);
 
         // Subtle sweeping studio reflection arc across the front curve
-        float sheen = smoothstep(0.88, 0.995, sin((vUv.x * 6.28318) + uTime * 0.28 - vUv.y * 2.1));
-        vec3 col = coat * (0.55 + fresnel * 0.95) + ivoryTint * sheen * 0.22;
+        float sheen = smoothstep(0.87, 0.995, sin((vUv.x * 6.28318) + uTime * 0.26 - vUv.y * 2.1));
+        vec3 col = coat * (0.58 + fresnel * 0.95) + ivoryTint * sheen * 0.28;
 
-        float alpha = (fresnel * 0.85 + 0.04 + sheen * 0.1) * uOpacity;
+        float alpha = (fresnel * 0.82 + 0.035 + sheen * 0.12) * uOpacity;
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -615,10 +615,10 @@ export function createVolumetricBeamMaterial(): THREE.ShaderMaterial {
         float shimmer = 0.9 + 0.1 * sin(vUv.x * 18.84 + uTime * 0.35);
 
         vec3 inner = vec3(0.97, 0.92, 0.84);
-        vec3 outer = vec3(0.85, 0.47, 0.30);
+        vec3 outer = vec3(0.82, 0.48, 0.30);
         vec3 col = mix(outer, inner, vUv.y * 0.35 + (1.0 - vUv.y) * 0.55);
 
-        float alpha = edge * axial * shimmer * uIntensity * 0.22;
+        float alpha = edge * axial * shimmer * uIntensity * 0.19;
         gl_FragColor = vec4(col, alpha);
       }
     `,

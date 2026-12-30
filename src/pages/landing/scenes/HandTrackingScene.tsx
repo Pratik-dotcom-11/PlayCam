@@ -44,9 +44,9 @@ const _normal = new THREE.Vector3();
 const _edgeA = new THREE.Vector3();
 const _edgeB = new THREE.Vector3();
 const _euler = new THREE.Euler();
-const _cCoreTip = new THREE.Color('#C6D47B');
-const _cCoreJoint = new THREE.Color('#D8794D');
-const _cCoreWrist = new THREE.Color('#F1EDE4');
+const _cCoreTip = new THREE.Color('#F2E9DA');
+const _cCoreJoint = new THREE.Color('#CC7E50');
+const _cCoreWrist = new THREE.Color('#B59A7B');
 const _cScratch = new THREE.Color();
 
 function samplePoseSequence(
@@ -97,7 +97,7 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
   const jointHaloMeshRef = useRef<THREE.InstancedMesh>(null);
   const dropDotsRef = useRef<THREE.InstancedMesh>(null);
   const wristDialRef = useRef<THREE.Mesh>(null);
-  const wristCuffRef = useRef<THREE.Mesh>(null);
+  const wristCuffRef = useRef<THREE.Group>(null);
   const gridRef = useRef<THREE.GridHelper>(null);
   const reticleRefs = useRef<Array<THREE.Sprite | null>>([]);
   const coordSpriteRefs = useRef<Array<THREE.Sprite | null>>([]);
@@ -134,6 +134,10 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
     wristDialPlane.rotateX(-Math.PI / 2);
 
     const wristCuff = new THREE.CylinderGeometry(0.5, 0.42, 0.42, 32, 1, true);
+    const wristRim = new THREE.TorusGeometry(0.49, 0.018, 12, 48);
+    wristRim.rotateX(Math.PI / 2);
+    const baseDisc = new THREE.CircleGeometry(2.65, 56);
+    baseDisc.rotateX(-Math.PI / 2);
 
     // Dynamic sculpted translucent palm plate (front + back faces) with pre-allocated normals
     const palmGeo = new THREE.BufferGeometry();
@@ -176,6 +180,8 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
       dropDot,
       wristDialPlane,
       wristCuff,
+      wristRim,
+      baseDisc,
       palmGeo,
       trackLinesGeo,
       pinchLineGeo,
@@ -189,29 +195,50 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
   const materials = useMemo(() => {
     const hologramShell = createHologramShellMaterial();
 
+    // Brushed warm porcelain-ivory titanium inner skeletal bones
     const boneMat = new THREE.MeshStandardMaterial({
-      color: '#E7D8C5',
-      emissive: '#D8794D',
-      emissiveIntensity: 0.44,
-      metalness: 0.72,
-      roughness: 0.24,
+      color: '#D8C9B5',
+      emissive: '#6E3E24',
+      emissiveIntensity: 0.14,
+      metalness: 0.78,
+      roughness: 0.28,
       transparent: true,
       opacity: 0,
-      envMapIntensity: 1.6,
+      envMapIntensity: 1.95,
     });
 
+    // Burnished machined copper precision ball joints (per-instance tinted)
     const jointMat = new THREE.MeshStandardMaterial({
-      color: '#F1EDE4',
-      emissive: '#D8794D',
-      emissiveIntensity: 1.05,
-      roughness: 0.16,
-      metalness: 0.18,
+      color: '#F3ECE0',
+      emissive: '#9B4F2A',
+      emissiveIntensity: 0.26,
+      roughness: 0.18,
+      metalness: 0.90,
       transparent: true,
       opacity: 0,
+      envMapIntensity: 2.35,
+    });
+
+    const wristRimMat = new THREE.MeshStandardMaterial({
+      color: '#CC7E50',
+      metalness: 0.95,
+      roughness: 0.2,
+      transparent: true,
+      opacity: 0,
+      envMapIntensity: 2.35,
+    });
+
+    const baseDiscMat = new THREE.MeshStandardMaterial({
+      color: '#191714',
+      metalness: 0.25,
+      roughness: 0.78,
+      transparent: true,
+      opacity: 0,
+      envMapIntensity: 0.5,
     });
 
     const haloMat = new THREE.MeshBasicMaterial({
-      color: '#C6D47B',
+      color: '#E0C69E',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -219,7 +246,7 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
     });
 
     const dropDotMat = new THREE.MeshBasicMaterial({
-      color: '#C6D47B',
+      color: '#D88352',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -228,28 +255,28 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
     });
 
     const trackLineMat = new THREE.LineBasicMaterial({
-      color: '#8B927E',
+      color: '#9C9484',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
     });
 
     const pinchLineMat = new THREE.LineBasicMaterial({
-      color: '#C6D47B',
+      color: '#E5CFA8',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
     });
 
     const dropLineMat = new THREE.LineBasicMaterial({
-      color: '#D8794D',
+      color: '#C87A4B',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
     });
 
     const leaderLineMat = new THREE.LineBasicMaterial({
-      color: '#A8A398',
+      color: '#A8A092',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -286,6 +313,8 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
       hologramShell,
       boneMat,
       jointMat,
+      wristRimMat,
+      baseDiscMat,
       haloMat,
       dropDotMat,
       trackLineMat,
@@ -298,7 +327,7 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
     };
   }, [textures]);
 
-  // Set per-landmark color accents once (white-ice fingertips, cyan joints, violet wrist)
+  // Set per-landmark color accents once (ivory fingertips, burnished copper joints, bronze wrist)
   useEffect(() => {
     const inst = jointsMeshRef.current;
     if (!inst) return;
@@ -324,6 +353,8 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
       geometries.dropDot.dispose();
       geometries.wristDialPlane.dispose();
       geometries.wristCuff.dispose();
+      geometries.wristRim.dispose();
+      geometries.baseDisc.dispose();
       geometries.palmGeo.dispose();
       geometries.trackLinesGeo.dispose();
       geometries.pinchLineGeo.dispose();
@@ -332,6 +363,8 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
       materials.hologramShell.dispose();
       materials.boneMat.dispose();
       materials.jointMat.dispose();
+      materials.wristRimMat.dispose();
+      materials.baseDiscMat.dispose();
       materials.haloMat.dispose();
       materials.dropDotMat.dispose();
       materials.trackLineMat.dispose();
@@ -628,24 +661,26 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
     // Material opacity choreography
     const meshReveal = visibility * smoothRange(assemble, 0.18, 0.9);
     materials.hologramShell.uniforms.uTime.value = t;
-    materials.hologramShell.uniforms.uOpacity.value = meshReveal * 0.88;
+    materials.hologramShell.uniforms.uOpacity.value = meshReveal * 0.78;
     materials.hologramShell.uniforms.uScanProgress.value = poseProgress;
 
-    materials.boneMat.opacity = meshReveal * 0.78;
-    materials.boneMat.emissiveIntensity = (0.38 + Math.sin(t * 2.1) * 0.08) * visibility;
-    materials.jointMat.opacity = visibility * 0.95;
-    materials.jointMat.emissiveIntensity = (1.0 + Math.sin(t * 2.5) * 0.2) * visibility;
-    materials.haloMat.opacity = meshReveal * 0.52;
-    materials.dropDotMat.opacity = meshReveal * 0.6;
-    materials.trackLineMat.opacity = meshReveal * 0.42;
-    materials.dropLineMat.opacity = meshReveal * 0.22;
-    materials.leaderLineMat.opacity = isNarrow ? 0 : meshReveal * (1 - unfoldExit * 0.7) * 0.45;
-    materials.wristDialMat.opacity = meshReveal * 0.72;
-    materials.reticleMat.opacity = meshReveal * 0.82;
+    materials.boneMat.opacity = meshReveal * 0.92;
+    materials.boneMat.emissiveIntensity = (0.14 + Math.sin(t * 2.0) * 0.04) * visibility;
+    materials.jointMat.opacity = visibility * 0.98;
+    materials.jointMat.emissiveIntensity = (0.24 + Math.sin(t * 2.4) * 0.08) * visibility;
+    materials.wristRimMat.opacity = meshReveal * 0.9;
+    materials.baseDiscMat.opacity = visibility * 0.42;
+    materials.haloMat.opacity = meshReveal * 0.44;
+    materials.dropDotMat.opacity = meshReveal * 0.56;
+    materials.trackLineMat.opacity = meshReveal * 0.36;
+    materials.dropLineMat.opacity = meshReveal * 0.24;
+    materials.leaderLineMat.opacity = isNarrow ? 0 : meshReveal * (1 - unfoldExit * 0.7) * 0.4;
+    materials.wristDialMat.opacity = meshReveal * 0.68;
+    materials.reticleMat.opacity = meshReveal * 0.78;
 
     // Pinch measurement vector brightens strongly when thumb & index converge
     const pinchStrength = 1 - smoothRange(pinchDist, 0.18, 1.35);
-    materials.pinchLineMat.opacity = meshReveal * (0.12 + pinchStrength * 0.82);
+    materials.pinchLineMat.opacity = meshReveal * (0.12 + pinchStrength * 0.78);
 
     if (gridRef.current) {
       const targetOpacity = visibility * 0.28;
@@ -667,13 +702,20 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
       {/* Sculpted translucent holographic palm plate */}
       <mesh geometry={geometries.palmGeo} material={materials.hologramShell} renderOrder={2} />
 
-      {/* Holographic forearm cuff ring */}
-      <mesh
-        ref={wristCuffRef}
-        geometry={geometries.wristCuff}
-        material={materials.hologramShell}
-        renderOrder={2}
-      />
+      {/* Holographic forearm cuff ring + burnished copper collar */}
+      <group ref={wristCuffRef}>
+        <mesh
+          geometry={geometries.wristCuff}
+          material={materials.hologramShell}
+          renderOrder={2}
+        />
+        <mesh
+          position={[0, 0.19, 0]}
+          geometry={geometries.wristRim}
+          material={materials.wristRimMat}
+          renderOrder={3}
+        />
+      </group>
 
       {/* Translucent holographic volume envelopes around all 23 bone segments */}
       <instancedMesh
@@ -688,14 +730,17 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
         ref={bonesMeshRef}
         args={[geometries.bone, materials.boneMat, HAND_BONE_CONNECTIONS.length]}
         frustumCulled={false}
+        castShadow
+        receiveShadow
         renderOrder={3}
       />
 
-      {/* 21 glowing landmark joint cores */}
+      {/* 21 machined copper landmark joint cores */}
       <instancedMesh
         ref={jointsMeshRef}
         args={[geometries.joint, materials.jointMat, OPEN_HAND_LANDMARKS.length]}
         frustumCulled={false}
+        castShadow
         renderOrder={4}
       />
 
@@ -758,10 +803,18 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
         renderOrder={1}
       />
 
+      {/* Matte obsidian gallery shadow base disc beneath reference grid */}
+      <mesh
+        geometry={geometries.baseDisc}
+        material={materials.baseDiscMat}
+        position={[0, GRID_Y - 0.015, 0]}
+        receiveShadow
+      />
+
       {/* Spatial reference tracking grid beneath hand */}
       <gridHelper
         ref={gridRef}
-        args={[5.6, 14, '#D8794D', '#3B3831']}
+        args={[5.6, 14, '#CC7E50', '#38332B']}
         position={[0, GRID_Y, 0]}
       />
     </group>

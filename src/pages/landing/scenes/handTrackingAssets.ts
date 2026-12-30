@@ -83,22 +83,23 @@ export function createHologramShellMaterial(): THREE.ShaderMaterial {
         float ndotv = abs(dot(normalize(vNormalView), normalize(vViewDir)));
         float fresnel = pow(1.0 - clamp(ndotv, 0.0, 1.0), 1.9);
 
-        // Fine horizontal holographic scanlines
-        float fineScan = 0.78 + 0.22 * sin(vWorldPos.y * 36.0 - uTime * 3.8);
+        // Fine subtle optical contour scanlines
+        float fineScan = 0.84 + 0.16 * sin(vWorldPos.y * 34.0 - uTime * 3.0);
 
-        // Travelling vertical scan band moving cleanly across hand height
-        float scanY = mix(-1.8, 2.2, fract(uTime * 0.22 + uScanProgress * 0.35));
-        float band = exp(-pow((vWorldPos.y - scanY) * 2.8, 2.0));
+        // Travelling vertical warm champagne scan band moving cleanly across hand height
+        float scanY = mix(-1.8, 2.2, fract(uTime * 0.2 + uScanProgress * 0.35));
+        float bandD = (vWorldPos.y - scanY) * 2.6;
+        float band = exp(-(bandD * bandD));
 
-        vec3 baseColor = vec3(0.76, 0.42, 0.25);
-        vec3 rimColor = vec3(0.95, 0.90, 0.80);
-        vec3 bandColor = vec3(0.78, 0.83, 0.48);
+        vec3 baseColor = vec3(0.56, 0.34, 0.21);
+        vec3 rimColor = vec3(0.95, 0.90, 0.81);
+        vec3 bandColor = vec3(0.88, 0.72, 0.48);
 
-        vec3 col = mix(baseColor, rimColor, fresnel * 0.85);
-        col = mix(col, bandColor, band * 0.36);
+        vec3 col = mix(baseColor, rimColor, fresnel * 0.88);
+        col = mix(col, bandColor, band * 0.34);
         col *= fineScan;
 
-        float alpha = (0.08 + fresnel * 0.36 + band * 0.24) * uOpacity;
+        float alpha = (0.055 + fresnel * 0.32 + band * 0.2) * uOpacity;
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -123,17 +124,17 @@ export function createLandmarkReticleTexture(): THREE.CanvasTexture {
     const c = size / 2;
     ctx.clearRect(0, 0, size, size);
 
-    // Soft subtle core glow
+    // Soft warm ivory & copper reticle glow
     const grad = ctx.createRadialGradient(c, c, 0, c, c, c * 0.42);
-    grad.addColorStop(0, 'rgba(241, 237, 228, 0.88)');
-    grad.addColorStop(0.28, 'rgba(198, 212, 123, 0.38)');
-    grad.addColorStop(1, 'rgba(198, 212, 123, 0)');
+    grad.addColorStop(0, 'rgba(244, 236, 224, 0.88)');
+    grad.addColorStop(0.3, 'rgba(216, 134, 84, 0.36)');
+    grad.addColorStop(1, 'rgba(216, 134, 84, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
 
     // Thin outer dashed arc reticle
-    ctx.strokeStyle = 'rgba(198, 212, 123, 0.86)';
-    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = 'rgba(224, 198, 158, 0.82)';
+    ctx.lineWidth = 2.0;
     for (let i = 0; i < 4; i++) {
       const start = i * (Math.PI / 2) + 0.24;
       const end = (i + 1) * (Math.PI / 2) - 0.24;
@@ -204,9 +205,9 @@ export function createWristDialTexture(): THREE.CanvasTexture {
       ctx.stroke();
     }
 
-    // Highlighted arc segments
-    ctx.strokeStyle = 'rgba(198, 212, 123, 0.7)';
-    ctx.lineWidth = 3;
+    // Highlighted warm copper arc segments
+    ctx.strokeStyle = 'rgba(216, 129, 80, 0.68)';
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
     ctx.arc(c, c, 232, -0.45, 0.55);
     ctx.stroke();
@@ -279,7 +280,7 @@ export function createCoordLabelResource(code: string, label: string): CoordLabe
 
     // Label line
     ctx.font = '600 19px "JetBrains Mono", monospace';
-    ctx.fillStyle = '#C6D47B';
+    ctx.fillStyle = '#E0C69E';
     ctx.textBaseline = 'top';
     ctx.fillText(code, 20, 18);
 

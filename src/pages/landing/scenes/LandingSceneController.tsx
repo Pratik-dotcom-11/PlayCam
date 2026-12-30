@@ -1,7 +1,6 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { RenderQualityTier } from '../../../core/types';
 import type { DeviceTier, ScrollState } from '../types';
 import { AmbientParticles } from './AmbientParticles';
@@ -21,29 +20,29 @@ interface LandingSceneControllerProps {
   readonly isSoftwareRenderer: boolean;
 }
 
-const _bgHero = new THREE.Color('#171715');
-const _bgHand = new THREE.Color('#1B1A17');
-const _bgFace = new THREE.Color('#1D1B18');
-const _bgEffects = new THREE.Color('#181815');
-const _bgGesture = new THREE.Color('#1B1A17');
-const _bgPortal = new THREE.Color('#141311');
-const _bgCurrent = new THREE.Color('#171715');
+const _bgHero = new THREE.Color('#161513');
+const _bgHand = new THREE.Color('#191714');
+const _bgFace = new THREE.Color('#1B1815');
+const _bgEffects = new THREE.Color('#151412');
+const _bgGesture = new THREE.Color('#181613');
+const _bgPortal = new THREE.Color('#12100E');
+const _bgCurrent = new THREE.Color('#161513');
 
-const _keyHero = new THREE.Color('#FFF2DE');
-const _keyHand = new THREE.Color('#F6E8D1');
-const _keyFace = new THREE.Color('#F3E5D0');
+const _keyHero = new THREE.Color('#FFF0DA');
+const _keyHand = new THREE.Color('#F7E6CE');
+const _keyFace = new THREE.Color('#F4E2CA');
 const _keyPortal = new THREE.Color('#FFECD2');
-const _keyCurrent = new THREE.Color('#FFF2DE');
+const _keyCurrent = new THREE.Color('#FFF0DA');
 
 const _rimHero = new THREE.Color('#D8794D');
-const _rimHand = new THREE.Color('#C6D47B');
-const _rimFace = new THREE.Color('#D8794D');
-const _rimEffects = new THREE.Color('#8B927E');
+const _rimHand = new THREE.Color('#DFAB7E');
+const _rimFace = new THREE.Color('#CC7A50');
+const _rimEffects = new THREE.Color('#B59A7B');
 const _rimPortal = new THREE.Color('#D8794D');
 const _rimCurrent = new THREE.Color('#D8794D');
 
 const _lookTarget = new THREE.Vector3(0, 0, 0);
-const _heroAccentColor = new THREE.Color('#F3D7B6');
+const _heroAccentColor = new THREE.Color('#F5D8B4');
 const _portalAccentColor = new THREE.Color('#D8794D');
 
 function StudioEnvironment() {
@@ -51,31 +50,58 @@ function StudioEnvironment() {
 
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl);
-    const envScene = new RoomEnvironment();
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color('#181512');
 
-    // Bake elongated warm & terracotta studio softboxes into the PMREM cubemap once
-    // for zero-cost per-frame metallic & glass specular ribbons (no RectAreaLight shader cost).
-    const topGeo = new THREE.PlaneGeometry(14, 3.2);
-    const topMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.25, 1.98), side: THREE.DoubleSide });
-    const topBox = new THREE.Mesh(topGeo, topMat);
-    topBox.position.set(0.5, 9.5, 5.5);
-    topBox.lookAt(0, 0, 0);
-    envScene.add(topBox);
+    const disposables: Array<THREE.BufferGeometry | THREE.Material> = [];
+    const addPanel = (
+      w: number,
+      h: number,
+      color: THREE.Color,
+      pos: readonly [number, number, number],
+      lookAtOrigin = true,
+    ) => {
+      const geo = new THREE.PlaneGeometry(w, h);
+      const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(pos[0], pos[1], pos[2]);
+      if (lookAtOrigin) mesh.lookAt(0, 0, 0);
+      envScene.add(mesh);
+      disposables.push(geo, mat);
+      return mesh;
+    };
 
-    const sideGeo = new THREE.PlaneGeometry(3.6, 11);
-    const sideMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.0, 1.25, 0.85), side: THREE.DoubleSide });
-    const sideBox = new THREE.Mesh(sideGeo, sideMat);
-    sideBox.position.set(-9.5, 1.2, 5.8);
-    sideBox.lookAt(0, 0, 0);
-    envScene.add(sideBox);
+    // Deep warm gallery floor enclosure for realistic metallic horizon contrast
+    const floorGeo = new THREE.CircleGeometry(24, 32);
+    floorGeo.rotateX(-Math.PI / 2);
+    const floorMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.28, 0.22, 0.17) });
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.position.y = -7.5;
+    envScene.add(floorMesh);
+    disposables.push(floorGeo, floorMat);
 
-    const renderTarget = pmrem.fromScene(envScene, 0.04);
+    // Overhead broad warm ivory silk softbox for crisp bevel specular ribbons
+    addPanel(16, 4.2, new THREE.Color(2.75, 2.48, 2.08), [0.4, 9.2, 5.2]);
+
+    // Left vertical burnished copper key strip
+    addPanel(3.4, 12, new THREE.Color(2.35, 1.32, 0.78), [-9.5, 1.4, 5.4]);
+
+    // Right tall champagne-ivory rim strip
+    addPanel(2.8, 10.5, new THREE.Color(1.78, 1.54, 1.24), [9.8, 2.2, 4.0]);
+
+    // Subtle secondary front-upper fill bar for rounded glass meniscus reflections
+    addPanel(9.5, 1.6, new THREE.Color(1.42, 1.26, 1.04), [-1.2, 4.6, 10.5]);
+
+    // Rear warm amber cyclorama bounce for silhouette depth on dark anodized metal
+    addPanel(14, 7.0, new THREE.Color(1.15, 0.70, 0.44), [0.0, 0.8, -11.0]);
+
+    // Low right subtle terracotta kick accent
+    addPanel(5.5, 2.6, new THREE.Color(1.35, 0.68, 0.38), [7.5, -3.8, -4.5]);
+
+    const renderTarget = pmrem.fromScene(envScene, 0.035);
     scene.environment = renderTarget.texture;
-    topGeo.dispose();
-    topMat.dispose();
-    sideGeo.dispose();
-    sideMat.dispose();
-    envScene.dispose();
+    disposables.forEach((d) => d.dispose());
+    envScene.clear();
 
     return () => {
       scene.environment = null;
@@ -332,23 +358,34 @@ export function LandingSceneController({
 
   return (
     <>
-      <color attach="background" args={['#171715']} />
-      <fogExp2 attach="fog" args={['#171715', 0.044]} />
+      <color attach="background" args={['#161513']} />
+      <fogExp2 attach="fog" args={['#161513', 0.042]} />
       <StudioEnvironment />
       <SoftwareFramePacer active={isSoftwareRenderer} />
 
-      <hemisphereLight args={['#EFE6D8', '#22201B', 0.82]} />
+      <hemisphereLight args={['#F2E5D2', '#262019', 0.78]} />
       <directionalLight
         ref={keyLightRef}
         position={[5.5, 4.5, 6]}
-        intensity={2.4}
-        color="#FFF2DE"
+        intensity={2.55}
+        color="#FFF0DA"
+        castShadow={!isSoftwareRenderer}
+        shadow-mapSize={[1024, 1024]}
+        shadow-camera-near={0.5}
+        shadow-camera-far={24}
+        shadow-camera-left={-5}
+        shadow-camera-right={5}
+        shadow-camera-top={5}
+        shadow-camera-bottom={-5}
+        shadow-bias={-0.0005}
+        shadow-normalBias={0.025}
+        shadow-radius={3}
       />
-      <directionalLight position={[-6.5, 2.0, -4]} intensity={1.35} color="#DED6C6" />
+      <directionalLight position={[-6.5, 2.0, -4]} intensity={1.3} color="#D8C8B0" />
       <pointLight
         ref={rimLightRef}
         position={[-3.2, 1.6, 3.2]}
-        intensity={2.8}
+        intensity={2.9}
         distance={16}
         decay={2}
         color="#D8794D"
@@ -356,10 +393,10 @@ export function LandingSceneController({
       <pointLight
         ref={accentLightRef}
         position={[1.58, 0, -0.5]}
-        intensity={2.0}
+        intensity={2.2}
         distance={8}
         decay={2}
-        color="#F3D7B6"
+        color="#F5D8B4"
       />
 
       <AmbientParticles scrollRef={scrollRef} count={counts.ambient} />

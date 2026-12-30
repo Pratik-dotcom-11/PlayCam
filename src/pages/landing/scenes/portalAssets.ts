@@ -6,8 +6,8 @@ import * as THREE from 'three';
  */
 
 /**
- * Stepped architectural titanium outer ring housing giving the portal
- * real physical mass and catching RoomEnvironment reflections.
+ * Stepped architectural obsidian-bronze outer ring housing giving the portal
+ * real physical mass and catching warm studio reflections.
  */
 export function createPortalChassisGeometry(): THREE.LatheGeometry {
   const pts: THREE.Vector2[] = [
@@ -164,26 +164,26 @@ export function createPortalCoreDistortionMaterial(): THREE.ShaderMaterial {
         float horizonInner = exp(-(dI * dI));
         float horizonDeep = exp(-(dD * dD));
 
-        vec3 voidCol = vec3(0.08, 0.08, 0.07);
-        vec3 deepIndigo = vec3(0.24, 0.17, 0.13);
-        vec3 cyanGlow = vec3(0.85, 0.47, 0.30);
-        vec3 violetGlow = vec3(0.55, 0.57, 0.49);
-        vec3 silverRim = vec3(0.95, 0.92, 0.87);
+        vec3 voidCol = vec3(0.072, 0.066, 0.058);
+        vec3 deepUmber = vec3(0.23, 0.16, 0.12);
+        vec3 copperGlow = vec3(0.83, 0.48, 0.29);
+        vec3 bronzeGlow = vec3(0.64, 0.52, 0.38);
+        vec3 ivoryRim = vec3(0.96, 0.92, 0.86);
 
         // Keep center calm & dark-obsidian for effortless headline/CTA contrast
         float centerMask = smoothstep(0.12, 0.78, r);
-        vec3 col = mix(voidCol, deepIndigo, tunnel * 0.48 * centerMask);
-        col += mix(cyanGlow, violetGlow, caustics) * rays * 0.36 * centerMask;
-        col += cyanGlow * horizonInner * (0.42 + uOpen * 0.32);
-        col += violetGlow * horizonDeep * (0.28 + uOpen * 0.24);
-        col += mix(cyanGlow, silverRim, 0.45) * horizonOuter * (0.58 + uOpen * 0.45);
+        vec3 col = mix(voidCol, deepUmber, tunnel * 0.46 * centerMask);
+        col += mix(copperGlow, bronzeGlow, caustics) * rays * 0.34 * centerMask;
+        col += copperGlow * horizonInner * (0.4 + uOpen * 0.3);
+        col += bronzeGlow * horizonDeep * (0.28 + uOpen * 0.24);
+        col += mix(copperGlow, ivoryRim, 0.48) * horizonOuter * (0.56 + uOpen * 0.42);
 
-        // Subtle inner starlight pinch at the vanishing point
-        float corePin = exp(-r * 6.5) * (0.22 + uOpen * 0.25);
-        col += silverRim * corePin;
+        // Subtle inner warm ivory pinch at the vanishing point
+        float corePin = exp(-r * 6.5) * (0.2 + uOpen * 0.24);
+        col += ivoryRim * corePin;
 
         float edgeFade = smoothstep(1.0, 0.88, r);
-        float alpha = (0.72 + 0.28 * centerMask) * edgeFade * uOpacity;
+        float alpha = (0.74 + 0.26 * centerMask) * edgeFade * uOpacity;
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -231,11 +231,11 @@ export function createPortalVolumetricMaterial(): THREE.ShaderMaterial {
         float shafts = 0.68 + 0.32 * sin(vUv.x * 25.1327 + uTime * 0.42 + vUv.y * 3.0);
         float secondary = 0.82 + 0.18 * cos(vUv.x * 12.5663 - uTime * 0.28);
 
-        vec3 cInner = vec3(0.96, 0.90, 0.80);
-        vec3 cOuter = vec3(0.85, 0.47, 0.30);
+        vec3 cInner = vec3(0.96, 0.91, 0.82);
+        vec3 cOuter = vec3(0.80, 0.47, 0.29);
         vec3 col = mix(cOuter, cInner, vUv.y * 0.4 + 0.3);
 
-        float alpha = fresnel * axial * shafts * secondary * uIntensity * 0.24;
+        float alpha = fresnel * axial * shafts * secondary * uIntensity * 0.21;
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -307,12 +307,12 @@ export function createPortalAttractionParticlesMaterial(): THREE.ShaderMaterial 
         if (dist > 0.5) discard;
 
         float radial = pow(1.0 - dist * 2.0, 1.9);
-        vec3 cCyan = vec3(0.85, 0.47, 0.30);
-        vec3 cViolet = vec3(0.78, 0.83, 0.48);
-        vec3 cIce = vec3(0.95, 0.93, 0.89);
+        vec3 cCopper = vec3(0.84, 0.49, 0.30);
+        vec3 cChampagne = vec3(0.87, 0.76, 0.56);
+        vec3 cIvory = vec3(0.96, 0.93, 0.88);
 
-        vec3 col = mix(cCyan, cViolet, vColorMix);
-        col = mix(col, cIce, smoothstep(0.55, 1.0, vProximity) * 0.55 + smoothstep(0.75, 1.0, radial) * 0.35);
+        vec3 col = mix(cCopper, cChampagne, vColorMix);
+        col = mix(col, cIvory, smoothstep(0.55, 1.0, vProximity) * 0.58 + smoothstep(0.75, 1.0, radial) * 0.36);
         gl_FragColor = vec4(col, radial * vAlpha);
       }
     `,
