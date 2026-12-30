@@ -10,6 +10,8 @@ const SHORTCUTS: readonly { readonly key: string; readonly action: string }[] = 
   { key: 'S', action: 'Capture PNG screenshot locally' },
   { key: 'R', action: 'Start or stop short video recording' },
   { key: 'M', action: 'Toggle mirror preview' },
+  { key: 'E', action: 'Toggle effect library drawer' },
+  { key: 'I', action: 'Toggle inspector panel' },
   { key: 'D', action: 'Toggle gesture debug panel' },
   { key: 'F', action: 'Toggle fullscreen stage' },
   { key: '[ / ]', action: 'Previous / next effect' },

@@ -15,6 +15,7 @@ import { StudioFader, StudioSwitch } from './StudioControls';
 type InspectorTabId = 'effect' | 'tracking' | 'camera';
 
 interface SettingsPanelProps {
+  readonly open: boolean;
   readonly activeEffect: StudioEffectItem;
   readonly values: Record<string, EffectParameterValue>;
   readonly cameraState: CameraState;
@@ -28,8 +29,6 @@ interface SettingsPanelProps {
   readonly gesturesEnabled: boolean;
   readonly showGestureDebug: boolean;
   readonly gestureConfig: GestureConfig;
-  readonly desktopOpen: boolean;
-  readonly mobileOpen: boolean;
   readonly onChangeParam: (key: string, value: EffectParameterValue) => void;
   readonly onResetEffect: () => void;
   readonly onToggleTask: (task: VisionTaskKind) => void;
@@ -43,7 +42,7 @@ interface SettingsPanelProps {
   readonly onSelectDevice: (deviceId: string) => void;
   readonly onChangeResolution: (preset: ResolutionPreset) => void;
   readonly onToggleMirror: () => void;
-  readonly onCloseMobile: () => void;
+  readonly onClose: () => void;
 }
 
 const INSPECTOR_TABS: readonly { readonly id: InspectorTabId; readonly label: string }[] = [
@@ -107,7 +106,7 @@ function ParameterControl({
         id={inputId}
         value={strValue}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full h-8 px-2.5 bg-[#171715] border border-[rgba(241,237,228,0.12)] text-[12px] text-[#F1EDE4] cursor-pointer hover:border-[#D8794D]/75 focus:border-[#D8794D] focus:outline-none transition-colors"
+        className="w-full h-8 px-2.5 bg-[#1D1C19] border border-[rgba(241,237,228,0.12)] text-[12px] text-[#F1EDE4] cursor-pointer hover:border-[#D8794D]/75 focus:border-[#D8794D] focus:outline-none transition-colors"
       >
         {schema.options.map((opt) => (
           <option key={opt.value} value={opt.value}>
@@ -146,7 +145,8 @@ function PanelBody({
   onSelectDevice,
   onChangeResolution,
   onToggleMirror,
-}: Omit<SettingsPanelProps, 'desktopOpen' | 'mobileOpen' | 'onCloseMobile'>) {
+  onClose,
+}: Omit<SettingsPanelProps, 'open'>) {
   const [activeTab, setActiveTab] = useState<InspectorTabId>('effect');
   const Icon = activeEffect.icon;
   const isModified = activeEffect.parameters.some(
@@ -156,7 +156,7 @@ function PanelBody({
 
   return (
     <div className="flex flex-col h-full">
-      {/* Compact active effect title bar */}
+      {/* Compact active effect title + reset + close */}
       <div className="px-4 py-3 border-b border-[rgba(241,237,228,0.09)] flex items-start justify-between gap-2 shrink-0">
         <div className="flex items-start gap-2.5 min-w-0">
           <Icon className="w-4 h-4 text-[#D8794D] mt-0.5 shrink-0" aria-hidden="true" />
@@ -173,23 +173,34 @@ function PanelBody({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onResetEffect}
-          disabled={!isModified}
-          title={isModified ? 'Reset effect parameters to defaults' : 'Already at defaults'}
-          className="inline-flex items-center gap-1 px-2 h-7 border border-[rgba(241,237,228,0.12)] text-[11px] text-[#D9D3C7] hover:border-[#D8794D] hover:text-[#D8794D] disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:border-[rgba(241,237,228,0.12)] disabled:hover:text-[#D9D3C7] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-        >
-          <RotateCcw className="w-3 h-3" aria-hidden="true" />
-          <span>Reset</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={onResetEffect}
+            disabled={!isModified}
+            title={isModified ? 'Reset effect parameters to defaults' : 'Already at defaults'}
+            className="inline-flex items-center gap-1 px-2 h-7 border border-[rgba(241,237,228,0.12)] text-[11px] text-[#D9D3C7] hover:border-[#D8794D] hover:text-[#D8794D] disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:border-[rgba(241,237,228,0.12)] disabled:hover:text-[#D9D3C7] transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <RotateCcw className="w-3 h-3" aria-hidden="true" />
+            <span>Reset</span>
+          </button>
+
+          <button
+            type="button"
+            aria-label="Close inspector drawer"
+            onClick={onClose}
+            className="w-7 h-7 inline-flex items-center justify-center text-[#A8A398] hover:text-[#F1EDE4] hover:bg-[#24231F] transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* Segmented Inspector Tabs */}
       <div
         role="tablist"
         aria-label="Inspector sections"
-        className="grid grid-cols-3 border-b border-[rgba(241,237,228,0.10)] bg-[#171715] shrink-0"
+        className="grid grid-cols-3 border-b border-[rgba(241,237,228,0.09)] bg-[#141412] shrink-0"
       >
         {INSPECTOR_TABS.map((tab) => {
           const selected = activeTab === tab.id;
@@ -202,8 +213,8 @@ function PanelBody({
               onClick={() => setActiveTab(tab.id)}
               className={`h-9 text-[12px] font-medium transition-colors cursor-pointer border-b-[1.5px] whitespace-nowrap ${
                 selected
-                  ? 'border-[#D8794D] bg-[#1C1B18] text-[#F1EDE4]'
-                  : 'border-transparent text-[#8B927E] hover:text-[#F1EDE4] hover:bg-[#1C1B18]/60'
+                  ? 'border-[#D8794D] bg-[#161513] text-[#F1EDE4]'
+                  : 'border-transparent text-[#8B927E] hover:text-[#F1EDE4] hover:bg-[#1B1A17]'
               }`}
             >
               {tab.label}
@@ -402,7 +413,7 @@ function PanelBody({
                   onChange={(e) => {
                     if (e.target.value) onSelectDevice(e.target.value);
                   }}
-                  className="w-full h-8 px-2.5 bg-[#171715] border border-[rgba(241,237,228,0.12)] text-[12px] text-[#F1EDE4] disabled:opacity-45 cursor-pointer hover:border-[#D8794D]/75 focus:border-[#D8794D] focus:outline-none transition-colors"
+                  className="w-full h-8 px-2.5 bg-[#1D1C19] border border-[rgba(241,237,228,0.12)] text-[12px] text-[#F1EDE4] disabled:opacity-45 cursor-pointer hover:border-[#D8794D]/75 focus:border-[#D8794D] focus:outline-none transition-colors"
                 >
                   {cameraState.availableDevices.length === 0 ? (
                     <option value="">Start camera to detect devices</option>
@@ -427,7 +438,7 @@ function PanelBody({
                     const found = RESOLUTION_PRESETS.find((r) => r.id === e.target.value);
                     if (found) onChangeResolution(found);
                   }}
-                  className="w-full h-8 px-2.5 bg-[#171715] border border-[rgba(241,237,228,0.12)] text-[12px] text-[#F1EDE4] font-mono cursor-pointer hover:border-[#D8794D]/75 focus:border-[#D8794D] focus:outline-none transition-colors"
+                  className="w-full h-8 px-2.5 bg-[#1D1C19] border border-[rgba(241,237,228,0.12)] text-[12px] text-[#F1EDE4] font-mono cursor-pointer hover:border-[#D8794D]/75 focus:border-[#D8794D] focus:outline-none transition-colors"
                 >
                   {RESOLUTION_PRESETS.map((preset) => (
                     <option key={preset.id} value={preset.id}>
@@ -479,49 +490,23 @@ function PanelBody({
 }
 
 export function SettingsPanel(props: SettingsPanelProps) {
-  return (
-    <>
-      {props.desktopOpen ? (
-        <aside
-          aria-label="Effect and camera settings"
-          className="hidden lg:flex lg:flex-col w-[276px] shrink-0 border-l border-[rgba(241,237,228,0.10)] bg-[#1C1B18] overflow-hidden"
-        >
-          <PanelBody {...props} />
-        </aside>
-      ) : null}
+  if (!props.open) return null;
 
-      {props.mobileOpen ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Settings sheet"
-          className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end"
-        >
-          <div
-            onClick={props.onCloseMobile}
-            className="absolute inset-0 bg-black/75"
-            aria-hidden="true"
-          />
-          <aside className="relative z-10 max-h-[82vh] w-full bg-[#1C1B18] border-t border-[rgba(241,237,228,0.16)] flex flex-col overflow-hidden">
-            <div className="h-11 px-4 border-b border-[rgba(241,237,228,0.10)] flex items-center justify-between shrink-0">
-              <span className="font-display text-[13px] font-medium text-[#F1EDE4]">
-                Inspector
-              </span>
-              <button
-                type="button"
-                aria-label="Close settings sheet"
-                onClick={props.onCloseMobile}
-                className="w-8 h-8 inline-flex items-center justify-center text-[#A8A398] hover:text-[#F1EDE4] hover:bg-[#2C2A25] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-hidden">
-              <PanelBody {...props} />
-            </div>
-          </aside>
-        </div>
-      ) : null}
-    </>
+  return (
+    <div className="pointer-events-none fixed inset-0 top-11 z-40 flex justify-end">
+      {/* Subtle tap-outside backdrop on smaller viewports */}
+      <div
+        onClick={props.onClose}
+        className="pointer-events-auto lg:hidden fixed inset-0 top-11 bg-black/65"
+        aria-hidden="true"
+      />
+
+      <aside
+        aria-label="Effect and camera inspector"
+        className="pointer-events-auto relative z-10 w-[min(316px,90vw)] h-full bg-[#161513]/96 border-l border-[rgba(241,237,228,0.12)] shadow-[-16px_0_48px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden"
+      >
+        <PanelBody {...props} />
+      </aside>
+    </div>
   );
 }

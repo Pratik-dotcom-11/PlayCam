@@ -4,13 +4,12 @@ import { STUDIO_CATEGORIES, STUDIO_EFFECTS } from '../catalog';
 import type { StudioEffectCategoryId, StudioEffectItem } from '../types';
 
 interface EffectSidebarProps {
+  readonly open: boolean;
   readonly activeCategory: StudioEffectCategoryId;
   readonly activeEffectId: string;
-  readonly desktopOpen: boolean;
-  readonly mobileOpen: boolean;
   readonly onSelectCategory: (id: StudioEffectCategoryId) => void;
   readonly onSelectEffect: (effect: StudioEffectItem) => void;
-  readonly onCloseMobile: () => void;
+  readonly onClose: () => void;
 }
 
 const SHORT_LABELS: Readonly<Record<StudioEffectCategoryId, string>> = {
@@ -26,9 +25,10 @@ function SidebarContent({
   activeEffectId,
   onSelectCategory,
   onSelectEffect,
-}: Omit<EffectSidebarProps, 'desktopOpen' | 'mobileOpen' | 'onCloseMobile'>) {
+  onClose,
+}: Omit<EffectSidebarProps, 'open'>) {
   const [query, setQuery] = useState('');
-  const [showAll, setShowAll] = useState(false);
+  const [showAll, setShowAll] = useState(true);
 
   const normalizedQuery = query.trim().toLowerCase();
 
@@ -51,10 +51,10 @@ function SidebarContent({
 
   return (
     <div className="flex flex-col h-full">
-      {/* Compact search + filter header */}
-      <div className="px-3.5 pt-3.5 pb-2.5 border-b border-[rgba(241,237,228,0.09)] space-y-2.5 shrink-0">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-[12px] font-medium tracking-[0.01em] text-[#A8A398]">
+      {/* Drawer header */}
+      <div className="h-11 px-4 border-b border-[rgba(241,237,228,0.09)] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-baseline gap-2.5 min-w-0">
+          <h2 className="font-display text-[13px] font-medium tracking-[-0.01em] text-[#F1EDE4]">
             Effects
           </h2>
           <span className="font-mono text-[10.5px] tabular-nums text-[#787469]">
@@ -62,6 +62,18 @@ function SidebarContent({
           </span>
         </div>
 
+        <button
+          type="button"
+          aria-label="Close effects drawer"
+          onClick={onClose}
+          className="w-7 h-7 inline-flex items-center justify-center text-[#A8A398] hover:text-[#F1EDE4] hover:bg-[#24231F] transition-colors cursor-pointer shrink-0"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Compact search + hairline category tabs */}
+      <div className="px-4 pt-3 pb-2.5 border-b border-[rgba(241,237,228,0.08)] space-y-2.5 shrink-0">
         <div className="relative flex items-center">
           <Search
             className="pointer-events-none absolute left-2.5 w-3.5 h-3.5 text-[#787469]"
@@ -73,7 +85,7 @@ function SidebarContent({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter effects…"
             aria-label="Filter effects"
-            className="w-full h-8 pl-8 pr-7 bg-[#171715] border border-[rgba(241,237,228,0.10)] text-[12px] text-[#F1EDE4] placeholder:text-[#787469] focus:border-[#D8794D]/75 focus:outline-none transition-colors"
+            className="w-full h-8 pl-8 pr-7 bg-[#1D1C19] border border-[rgba(241,237,228,0.10)] text-[12px] text-[#F1EDE4] placeholder:text-[#787469] focus:border-[#D8794D]/75 focus:outline-none transition-colors"
           />
           {query ? (
             <button
@@ -87,7 +99,6 @@ function SidebarContent({
           ) : null}
         </div>
 
-        {/* Flat hairline category tabs */}
         <div
           role="tablist"
           aria-label="Effect categories"
@@ -135,11 +146,11 @@ function SidebarContent({
         </div>
       </div>
 
-      {/* Scrollable compact effect index */}
+      {/* Scrollable clean effect index */}
       <div className="flex-1 overflow-y-auto">
         {!normalizedQuery && !showAll && currentCategory ? (
-          <div className="px-3.5 pt-3 pb-2 border-b border-[rgba(241,237,228,0.06)]">
-            <h3 className="font-display font-semibold text-[14px] tracking-[-0.02em] leading-tight text-[#F1EDE4]">
+          <div className="px-4 pt-3 pb-2 border-b border-[rgba(241,237,228,0.06)]">
+            <h3 className="font-display font-semibold text-[13.5px] tracking-[-0.02em] leading-tight text-[#F1EDE4]">
               {currentCategory.label}
             </h3>
             <p className="mt-0.5 text-[11px] leading-relaxed text-[#787469]">
@@ -149,7 +160,7 @@ function SidebarContent({
         ) : null}
 
         {filteredEffects.length === 0 ? (
-          <div className="px-3.5 py-8 text-center">
+          <div className="px-4 py-8 text-center">
             <p className="text-[12px] text-[#8B927E]">No effects match &ldquo;{query}&rdquo;.</p>
             <button
               type="button"
@@ -160,7 +171,7 @@ function SidebarContent({
             </button>
           </div>
         ) : (
-          <ul className="divide-y divide-[rgba(241,237,228,0.06)]">
+          <ul className="divide-y divide-[rgba(241,237,228,0.05)]">
             {filteredEffects.map((effect) => {
               const Icon = effect.icon;
               const isActive = effect.id === activeEffectId;
@@ -170,10 +181,10 @@ function SidebarContent({
                     type="button"
                     onClick={() => onSelectEffect(effect)}
                     aria-pressed={isActive}
-                    className={`w-full text-left px-3.5 py-2.5 flex items-start gap-2.5 transition-colors cursor-pointer ${
+                    className={`w-full text-left px-4 py-2.5 flex items-start gap-2.5 transition-colors cursor-pointer ${
                       isActive
-                        ? 'bg-[#2C2A25] text-[#F1EDE4]'
-                        : 'bg-transparent text-[#D9D3C7] hover:bg-[#24231F]'
+                        ? 'bg-[#24231F] text-[#F1EDE4]'
+                        : 'bg-transparent text-[#D9D3C7] hover:bg-[#1E1D1A]'
                     }`}
                   >
                     <Icon
@@ -214,66 +225,38 @@ function SidebarContent({
   );
 }
 
-function EffectSidebarInner(props: EffectSidebarProps) {
-  return (
-    <>
-      {/* Desktop collapsible compact effects rail */}
-      {props.desktopOpen ? (
-        <aside
-          aria-label="Effect navigation"
-          className="hidden lg:flex lg:flex-col w-[244px] shrink-0 border-r border-[rgba(241,237,228,0.10)] bg-[#1C1B18] overflow-hidden"
-        >
-          <SidebarContent
-            activeCategory={props.activeCategory}
-            activeEffectId={props.activeEffectId}
-            onSelectCategory={props.onSelectCategory}
-            onSelectEffect={props.onSelectEffect}
-          />
-        </aside>
-      ) : null}
+function EffectSidebarInner({
+  open,
+  activeCategory,
+  activeEffectId,
+  onSelectCategory,
+  onSelectEffect,
+  onClose,
+}: EffectSidebarProps) {
+  if (!open) return null;
 
-      {/* Mobile / tablet slide-over drawer */}
-      {props.mobileOpen ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Effects navigation drawer"
-          className="fixed inset-0 z-50 lg:hidden flex"
-        >
-          <div
-            onClick={props.onCloseMobile}
-            className="absolute inset-0 bg-black/75"
-            aria-hidden="true"
-          />
-          <aside className="relative z-10 w-[min(300px,86vw)] h-full bg-[#1C1B18] border-r border-[rgba(241,237,228,0.14)] flex flex-col">
-            <div className="h-11 px-3.5 border-b border-[rgba(241,237,228,0.10)] flex items-center justify-between shrink-0">
-              <span className="font-display text-[13px] font-medium text-[#F1EDE4]">
-                Effects
-              </span>
-              <button
-                type="button"
-                aria-label="Close effects drawer"
-                onClick={props.onCloseMobile}
-                className="w-8 h-8 inline-flex items-center justify-center text-[#A8A398] hover:text-[#F1EDE4] hover:bg-[#2C2A25] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-hidden">
-              <SidebarContent
-                activeCategory={props.activeCategory}
-                activeEffectId={props.activeEffectId}
-                onSelectCategory={props.onSelectCategory}
-                onSelectEffect={(fx) => {
-                  props.onSelectEffect(fx);
-                  props.onCloseMobile();
-                }}
-              />
-            </div>
-          </aside>
-        </div>
-      ) : null}
-    </>
+  return (
+    <div className="pointer-events-none fixed inset-0 top-11 z-40 flex">
+      {/* Subtle tap-outside backdrop on smaller viewports */}
+      <div
+        onClick={onClose}
+        className="pointer-events-auto lg:hidden fixed inset-0 top-11 bg-black/65"
+        aria-hidden="true"
+      />
+
+      <aside
+        aria-label="Effect library"
+        className="pointer-events-auto relative z-10 w-[min(308px,88vw)] h-full bg-[#161513]/96 border-r border-[rgba(241,237,228,0.12)] shadow-[16px_0_48px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden"
+      >
+        <SidebarContent
+          activeCategory={activeCategory}
+          activeEffectId={activeEffectId}
+          onSelectCategory={onSelectCategory}
+          onSelectEffect={onSelectEffect}
+          onClose={onClose}
+        />
+      </aside>
+    </div>
   );
 }
 

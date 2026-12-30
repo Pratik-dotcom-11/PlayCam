@@ -11,7 +11,6 @@ import { DEFAULT_GESTURE_CONFIG, GestureEngine } from '../../gestures';
 import { useVision } from '../../vision';
 import { RESOLUTION_PRESETS, STUDIO_EFFECTS } from './catalog';
 import { CameraStage } from './components/CameraStage';
-import { EffectDock } from './components/EffectDock';
 import { EffectSidebar } from './components/EffectSidebar';
 import { SettingsPanel } from './components/SettingsPanel';
 import { StudioHelpModal } from './components/StudioHelpModal';
@@ -65,10 +64,8 @@ export function StudioPage() {
   const [gestureConfig, setGestureConfig] = useState<GestureConfig>(DEFAULT_GESTURE_CONFIG);
   const [mirrored, setMirrored] = useState(true);
   const [resolution, setResolution] = useState<ResolutionPreset>(RESOLUTION_PRESETS[1]);
-  const [effectsDrawerOpen, setEffectsDrawerOpen] = useState(false);
-  const [settingsSheetOpen, setSettingsSheetOpen] = useState(false);
-  const [leftPanelOpen, setLeftPanelOpen] = useState(true);
-  const [rightPanelOpen, setRightPanelOpen] = useState(true);
+  const [effectsOpen, setEffectsOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [fullscreenNonce, setFullscreenNonce] = useState(0);
   const [showFirstUseGuide, setShowFirstUseGuide] = useState<boolean>(() => {
@@ -149,6 +146,9 @@ export function StudioPage() {
     setActiveEffectId(effect.id);
     setActiveCategory(effect.category);
     setActiveTasks([...effect.requiredModels]);
+    if (window.innerWidth < 1024) {
+      setEffectsOpen(false);
+    }
   }, []);
 
   const handleStepEffect = useCallback(
@@ -156,10 +156,32 @@ export function StudioPage() {
       const idx = STUDIO_EFFECTS.findIndex((fx) => fx.id === activeEffectId);
       const safeIdx = idx >= 0 ? idx : 0;
       const next = STUDIO_EFFECTS[(safeIdx + delta + STUDIO_EFFECTS.length) % STUDIO_EFFECTS.length];
-      handleSelectEffect(next);
+      setActiveEffectId(next.id);
+      setActiveCategory(next.category);
+      setActiveTasks([...next.requiredModels]);
     },
-    [activeEffectId, handleSelectEffect],
+    [activeEffectId],
   );
+
+  const handleToggleEffects = useCallback(() => {
+    setEffectsOpen((prev) => {
+      const next = !prev;
+      if (next && window.innerWidth < 1024) {
+        setInspectorOpen(false);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleInspector = useCallback(() => {
+    setInspectorOpen((prev) => {
+      const next = !prev;
+      if (next && window.innerWidth < 1024) {
+        setEffectsOpen(false);
+      }
+      return next;
+    });
+  }, []);
 
   const handleToggleTask = useCallback((task: VisionTaskKind) => {
     setActiveTasks((prev) =>
@@ -239,8 +261,8 @@ export function StudioPage() {
       }
 
       if (event.key === 'Escape') {
-        setEffectsDrawerOpen(false);
-        setSettingsSheetOpen(false);
+        setEffectsOpen(false);
+        setInspectorOpen(false);
         setHelpOpen(false);
         return;
       }
@@ -256,6 +278,10 @@ export function StudioPage() {
         else handleStartCamera();
       } else if (lower === 'm') {
         setMirrored((prev) => !prev);
+      } else if (lower === 'e') {
+        handleToggleEffects();
+      } else if (lower === 'i') {
+        handleToggleInspector();
       } else if (lower === 'd') {
         setShowGestureDebug((prev) => !prev);
       } else if (lower === 's') {
@@ -272,7 +298,20 @@ export function StudioPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isCameraActive, camera, capture, handleStartCamera, handleStepEffect]);
+  }, [
+    isCameraActive,
+    camera,
+    capture,
+    handleStartCamera,
+    handleStepEffect,
+    handleToggleEffects,
+    handleToggleInspector,
+  ]);
+
+  const activeResLabel =
+    isCameraActive && camera.state.width > 0
+      ? `${camera.state.width}×${camera.state.height}`
+      : resolution.label;
 
   return (
     <StudioLayout
@@ -280,39 +319,19 @@ export function StudioPage() {
         <StudioTopBar
           activeEffectName={activeEffect.name}
           isRecording={capture.isRecording}
-          leftPanelOpen={leftPanelOpen}
-          rightPanelOpen={rightPanelOpen}
-          onToggleLeftPanel={() => setLeftPanelOpen((prev) => !prev)}
-          onToggleRightPanel={() => setRightPanelOpen((prev) => !prev)}
-          onOpenEffects={() => {
-            setSettingsSheetOpen(false);
-            setEffectsDrawerOpen(true);
-          }}
-          onOpenSettings={() => {
-            setEffectsDrawerOpen(false);
-            setSettingsSheetOpen(true);
-          }}
+          recordingSeconds={capture.recordingSeconds}
+          isCameraActive={isCameraActive}
+          fps={camera.fps}
+          resolutionLabel={activeResLabel}
+          effectsOpen={effectsOpen}
+          inspectorOpen={inspectorOpen}
+          onToggleEffects={handleToggleEffects}
+          onToggleInspector={handleToggleInspector}
           onOpenHelp={() => setHelpOpen(true)}
         />
       }
-      dock={
-        <EffectDock
-          activeEffectId={activeEffect.id}
-          onSelectEffect={handleSelectEffect}
-        />
-      }
     >
-      <EffectSidebar
-        activeCategory={activeCategory}
-        activeEffectId={activeEffect.id}
-        desktopOpen={leftPanelOpen}
-        mobileOpen={effectsDrawerOpen}
-        onSelectCategory={setActiveCategory}
-        onSelectEffect={handleSelectEffect}
-        onCloseMobile={() => setEffectsDrawerOpen(false)}
-      />
-
-      <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#121210] overflow-hidden">
+      <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#0D0D0B] overflow-hidden">
         <CameraStage
           videoRef={camera.videoRef}
           overlayCanvasRef={overlayCanvasRef}
@@ -336,6 +355,11 @@ export function StudioPage() {
           captureMessage={capture.statusMessage}
           showFirstUseGuide={showFirstUseGuide}
           fullscreenTriggerNonce={fullscreenNonce}
+          effectsOpen={effectsOpen}
+          inspectorOpen={inspectorOpen}
+          onToggleEffects={handleToggleEffects}
+          onToggleInspector={handleToggleInspector}
+          onStepEffect={handleStepEffect}
           onDismissGuide={handleDismissGuide}
           onCloseGestureDebug={() => setShowGestureDebug(false)}
           onRetryModel={vision.retryLoad}
@@ -350,7 +374,17 @@ export function StudioPage() {
         />
       </main>
 
+      <EffectSidebar
+        open={effectsOpen}
+        activeCategory={activeCategory}
+        activeEffectId={activeEffect.id}
+        onSelectCategory={setActiveCategory}
+        onSelectEffect={handleSelectEffect}
+        onClose={() => setEffectsOpen(false)}
+      />
+
       <SettingsPanel
+        open={inspectorOpen}
         activeEffect={activeEffect}
         values={activeParams}
         cameraState={camera.state}
@@ -364,8 +398,6 @@ export function StudioPage() {
         gesturesEnabled={gesturesEnabled}
         showGestureDebug={showGestureDebug}
         gestureConfig={gestureConfig}
-        desktopOpen={rightPanelOpen}
-        mobileOpen={settingsSheetOpen}
         onChangeParam={handleChangeParam}
         onResetEffect={handleResetEffect}
         onToggleTask={handleToggleTask}
@@ -379,7 +411,7 @@ export function StudioPage() {
         onSelectDevice={handleSwitchDevice}
         onChangeResolution={handleChangeResolution}
         onToggleMirror={() => setMirrored((prev) => !prev)}
-        onCloseMobile={() => setSettingsSheetOpen(false)}
+        onClose={() => setInspectorOpen(false)}
       />
 
       <StudioHelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />

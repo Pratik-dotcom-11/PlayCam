@@ -15,7 +15,7 @@ export function GestureDebugPanel({ snapshot, config, onClose }: GestureDebugPan
   return (
     <aside
       aria-label="Gesture recognition debugger"
-      className="absolute top-3 right-3 sm:right-4 z-30 w-[min(288px,calc(100%-1.5rem))] max-h-[calc(100%-1.5rem)] overflow-y-auto border border-[rgba(241,237,228,0.14)] bg-[#1C1B18]/96 p-3.5 text-xs text-[#D9D3C7]"
+      className="absolute top-3.5 right-3.5 sm:right-4 z-30 w-[min(288px,calc(100%-1.5rem))] max-h-[calc(100%-5.5rem)] overflow-y-auto border border-[rgba(241,237,228,0.14)] bg-[#141412]/95 p-3.5 text-xs text-[#D9D3C7]"
     >
       <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[rgba(241,237,228,0.10)]">
         <div>
