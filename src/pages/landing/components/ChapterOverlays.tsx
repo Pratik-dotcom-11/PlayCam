@@ -71,10 +71,10 @@ function ChapterOverlaysInner({
                 >
                   <h1
                     id={`heading-${section.id}`}
-                    className="font-display text-[clamp(3.15rem,7.5vw,6.8rem)] leading-[0.93] font-semibold tracking-[-0.04em] text-[#F1EDE4] max-w-[16ch]"
+                    className="font-display text-[clamp(2.1rem,5.2vw,4.7rem)] leading-[0.98] font-bold tracking-[-0.04em] text-[#F1EDE4] max-w-[18ch]"
                   >
                     <span className="block">Your camera.</span>
-                    <span className="block font-editorial italic font-normal text-[1.11em] tracking-[-0.015em] text-[#F1EDE4] sm:pl-[0.44em] my-[0.02em]">
+                    <span className="block font-medium tracking-[-0.03em] text-[#F1EDE4] sm:pl-[0.44em] my-[0.04em]">
                       Your movements.
                     </span>
                     <span className="block text-[#D8794D]">Your playground.</span>
@@ -136,10 +136,10 @@ function ChapterOverlaysInner({
                   className="pointer-events-auto flex flex-col items-start max-w-[38rem]"
                 >
                   <div className="flex items-end gap-5 mb-6">
-                    <span className="font-editorial italic text-[clamp(3rem,5vw,4.35rem)] leading-[0.82] text-[#D8794D] tabular-nums">
+                    <span className="font-display font-light text-[clamp(2.35rem,3.8vw,3.4rem)] leading-[0.88] text-[#D8794D] tabular-nums tracking-[-0.04em]">
                       {section.index}
                     </span>
-                    <div className="pb-1.5 flex items-center gap-3 text-[12px] sm:text-[13px] text-[#A8A398] tracking-[0.02em]">
+                    <div className="pb-1.5 flex items-center gap-3 text-[11px] sm:text-[12px] text-[#A8A398] tracking-[0.02em]">
                       <span aria-hidden="true" className="h-px w-8 bg-[#8B927E]/65" />
                       <span>{section.eyebrow}</span>
                     </div>
@@ -147,12 +147,12 @@ function ChapterOverlaysInner({
 
                   <h2
                     id={`heading-${section.id}`}
-                    className="font-display text-[clamp(2.55rem,5vw,4.45rem)] leading-[0.98] font-semibold tracking-[-0.036em] text-[#F1EDE4]"
+                    className="font-display text-[clamp(1.85rem,3.8vw,3.25rem)] leading-[1.02] font-bold tracking-[-0.038em] text-[#F1EDE4]"
                   >
                     <span className="block">Twenty-one points</span>
                     <span className="block">
                       of{' '}
-                      <span className="font-editorial italic font-normal text-[1.13em] tracking-[-0.015em] text-[#F1EDE4]">
+                      <span className="font-normal tracking-[-0.025em] text-[#F1EDE4]">
                         expressive
                       </span>{' '}
                       control.
@@ -200,7 +200,7 @@ function ChapterOverlaysInner({
                 className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-[#171715]/95 via-[#171715]/52 to-transparent md:hidden"
               />
 
-              {/* Right-shifted editorial essay: leads with oversized italic serif voice */}
+              {/* Right-shifted editorial essay: leads with extended display voice */}
               <div className="relative mx-auto w-full max-w-[1440px]">
                 <div
                   data-chapter-card={section.id}
@@ -216,12 +216,12 @@ function ChapterOverlaysInner({
 
                   <h2
                     id={`heading-${section.id}`}
-                    className="font-editorial italic font-normal text-[clamp(3rem,5.8vw,5.25rem)] leading-[0.95] tracking-[-0.015em] text-[#F1EDE4]"
+                    className="font-display font-medium text-[clamp(1.9rem,4vw,3.45rem)] leading-[1.02] tracking-[-0.036em] text-[#F1EDE4]"
                   >
                     <span className="block">Every glance, gesture,</span>
                     <span className="block">
                       and posture{' '}
-                      <span className="font-display not-italic font-semibold text-[0.82em] tracking-[-0.035em] text-[#D8794D]">
+                      <span className="font-bold tracking-[-0.04em] text-[#D8794D]">
                         in motion.
                       </span>
                     </span>
@@ -273,12 +273,12 @@ function ChapterOverlaysInner({
 
                   <h2
                     id={`heading-${section.id}`}
-                    className="font-display text-[clamp(2.7rem,5.4vw,4.85rem)] leading-[0.96] font-semibold tracking-[-0.036em] text-[#F1EDE4]"
+                    className="font-display text-[clamp(1.9rem,4vw,3.45rem)] leading-[1.02] font-bold tracking-[-0.038em] text-[#F1EDE4]"
                   >
                     <span className="block">Sculpt light, smoke,</span>
                     <span className="block">
                       and{' '}
-                      <span className="font-editorial italic font-normal text-[1.12em] tracking-[-0.015em] text-[#F1EDE4]">
+                      <span className="font-normal tracking-[-0.025em] text-[#F1EDE4]">
                         living geometry.
                       </span>
                     </span>
@@ -379,27 +379,27 @@ function ChapterOverlaysInner({
 
                   <h2
                     id={`heading-${section.id}`}
-                    className="font-display text-[clamp(2.55rem,4.9vw,4.35rem)] leading-[1.0] font-semibold tracking-[-0.034em] text-[#F1EDE4]"
+                    className="font-display text-[clamp(1.85rem,3.6vw,3.15rem)] leading-[1.04] font-bold tracking-[-0.038em] text-[#F1EDE4]"
                   >
                     <span className="block">Direct the scene</span>
                     <span className="block">
                       without{' '}
-                      <span className="font-editorial italic font-normal text-[1.12em] tracking-[-0.015em] text-[#D8794D]">
+                      <span className="font-normal tracking-[-0.025em] text-[#D8794D]">
                         touching
                       </span>
                     </span>
-                    <span className="font-editorial italic font-normal text-[1.12em] tracking-[-0.015em] text-[#F1EDE4]">
+                    <span className="font-normal tracking-[-0.025em] text-[#F1EDE4]">
                       a screen.
                     </span>
                   </h2>
 
                   {/* Unboxed tactile vocabulary ribbon bounded by crisp hairline rules */}
-                  <div className="mt-9 w-full py-3.5 border-y border-[rgba(241,237,228,0.14)] flex flex-wrap items-center gap-x-4 gap-y-1 font-editorial italic text-[20px] sm:text-[23px] text-[#F1EDE4]/90">
+                  <div className="mt-9 w-full py-3.5 border-y border-[rgba(241,237,228,0.14)] flex flex-wrap items-center gap-x-3.5 gap-y-1.5 font-display font-medium text-[14px] sm:text-[16px] tracking-[-0.02em] text-[#F1EDE4]/90">
                     {GESTURE_VOCABULARY.map((word, idx) => (
-                      <span key={word} className="inline-flex items-center gap-4">
+                      <span key={word} className="inline-flex items-center gap-3.5">
                         <span>{word}</span>
                         {idx < GESTURE_VOCABULARY.length - 1 ? (
-                          <span aria-hidden="true" className="not-italic text-xs text-[#D8794D]">
+                          <span aria-hidden="true" className="text-xs text-[#D8794D]">
                             ·
                           </span>
                         ) : null}
@@ -457,12 +457,12 @@ function ChapterOverlaysInner({
               >
                 <h2
                   id={`heading-${section.id}`}
-                  className="lg:col-span-7 font-display text-[clamp(3rem,6.4vw,5.65rem)] leading-[0.94] font-semibold tracking-[-0.038em] text-[#F1EDE4]"
+                  className="lg:col-span-7 font-display text-[clamp(2.1rem,4.8vw,4.15rem)] leading-[1.0] font-bold tracking-[-0.04em] text-[#F1EDE4]"
                 >
                   <span className="block">Step inside</span>
                   <span className="block">
                     the{' '}
-                    <span className="font-editorial italic font-normal text-[1.12em] tracking-[-0.015em] text-[#D8794D]">
+                    <span className="font-normal tracking-[-0.025em] text-[#D8794D]">
                       studio.
                     </span>
                   </span>

@@ -36,9 +36,9 @@ export function StudioHelpModal({ open, onClose }: StudioHelpModalProps) {
       <div className="relative z-10 w-full max-w-lg border border-[rgba(241,237,228,0.16)] bg-[#1C1B18] p-5 sm:p-6 text-[#D9D3C7] max-h-[88vh] overflow-y-auto">
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-[rgba(241,237,228,0.10)]">
           <div>
-            <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-[#F1EDE4]">
+            <h2 className="font-display text-lg font-bold tracking-[-0.03em] text-[#F1EDE4]">
               Shortcuts &amp;{' '}
-              <span className="font-editorial italic font-normal text-[25px] text-[#D8794D]">
+              <span className="font-normal text-[#D8794D]">
                 Privacy
               </span>
             </h2>

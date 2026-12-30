@@ -241,7 +241,7 @@ function PanelBody({
                 {activeEffect.activationRequirements}
               </p>
               {activeEffect.designNote ? (
-                <p className="pt-1 font-editorial italic text-[14.5px] leading-snug text-[#D9D3C7]/90">
+                <p className="pt-1 font-display font-normal text-[11px] leading-relaxed text-[#D9D3C7]/90">
                   {activeEffect.designNote}
                 </p>
               ) : null}

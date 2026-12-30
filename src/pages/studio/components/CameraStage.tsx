@@ -386,7 +386,7 @@ export function CameraStage({
                 <span>Camera monitor</span>
               </div>
 
-              <h1 className="font-display text-[clamp(1.85rem,3.2vw,2.65rem)] font-semibold tracking-[-0.032em] leading-[1.04] text-[#F1EDE4]">
+              <h1 className="font-display text-[clamp(1.35rem,2.4vw,2rem)] font-bold tracking-[-0.035em] leading-[1.08] text-[#F1EDE4]">
                 {isStarting ? (
                   'Requesting camera access…'
                 ) : cameraState.status === 'denied' ? (
@@ -398,7 +398,7 @@ export function CameraStage({
                 ) : (
                   <>
                     Start your camera
-                    <span className="block font-editorial italic font-normal text-[1.15em] tracking-[-0.015em] text-[#D8794D]">
+                    <span className="block font-normal tracking-[-0.02em] text-[#D8794D]">
                       to begin tracking.
                     </span>
                   </>

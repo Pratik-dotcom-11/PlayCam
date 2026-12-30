@@ -30,9 +30,9 @@ function sampleLogoTargets(
   const ctx = offscreen.getContext('2d');
   if (!ctx) return [];
 
-  const fontSize = Math.max(48, Math.min(width * 0.14, 152));
+  const fontSize = Math.max(36, Math.min(width * 0.105, 118));
   ctx.fillStyle = '#F1EDE4';
-  ctx.font = `600 ${fontSize}px "Space Grotesk", system-ui, sans-serif`;
+  ctx.font = `700 ${fontSize}px "Unbounded", system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(PRODUCT_IDENTITY.name, width / 2, height / 2);
@@ -157,8 +157,8 @@ export function IntroSequence({ onComplete }: IntroSequenceProps) {
     }
 
     const startTime = performance.now();
-    const fontSize = Math.max(48, Math.min(width * 0.14, 152));
-    const fontStr = `600 ${fontSize}px "Space Grotesk", system-ui, sans-serif`;
+    const fontSize = Math.max(36, Math.min(width * 0.105, 118));
+    const fontStr = `700 ${fontSize}px "Unbounded", system-ui, sans-serif`;
 
     const renderFrame = (now: number) => {
       const elapsed = now - startTime;

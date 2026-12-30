@@ -10,7 +10,7 @@ export function LandingFooter() {
           <span className="font-display text-[15px] font-semibold tracking-[-0.02em] text-[#F1EDE4]">
             {PRODUCT_IDENTITY.name}
           </span>
-          <p className="font-editorial italic text-[clamp(1.6rem,3vw,2.4rem)] leading-[1.12] tracking-[-0.01em] text-[#A8A398] max-w-[26ch]">
+          <p className="font-display font-medium text-[clamp(1.15rem,2.1vw,1.65rem)] leading-[1.2] tracking-[-0.025em] text-[#A8A398] max-w-[28ch]">
             Your camera. Your movements. Your playground.
           </p>
         </div>

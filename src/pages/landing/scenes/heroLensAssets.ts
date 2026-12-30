@@ -195,7 +195,7 @@ function makeBarrelDialTexture(): THREE.CanvasTexture {
     ctx.fillRect(width * 0.51, 56, 8, 8);
 
     // Clean brand optical signature
-    ctx.font = '600 22px "Space Grotesk", sans-serif';
+    ctx.font = '600 16px "Unbounded", sans-serif';
     ctx.fillStyle = 'rgba(241, 237, 228, 0.78)';
     ctx.fillText('PLAYCAM  ·  50MM  ƒ/1.2  ASPHERICAL', width * 0.27, 194);
     ctx.fillText('OPTICAL  ·  MULTI-COATED  ED', width * 0.75, 64);

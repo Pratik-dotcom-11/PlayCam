@@ -135,7 +135,7 @@ export const aslEffect: PlayCamEffectModule = {
         ctx.fillStyle = match.code !== '—' ? '#C6D47B' : '#A8A398';
         ctx.fillText(match.label, panelX + 12, panelY + 21);
 
-        ctx.font = '400 10px "Inter", sans-serif';
+        ctx.font = '400 8.5px "Unbounded", sans-serif';
         ctx.fillStyle = '#D9D3C7';
         ctx.fillText(match.hint, panelX + 12, panelY + 36);
 

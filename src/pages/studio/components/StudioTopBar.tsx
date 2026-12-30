@@ -44,7 +44,7 @@ export function StudioTopBar({
         <span className="hidden sm:inline text-[rgba(241,237,228,0.18)]" aria-hidden="true">
           /
         </span>
-        <span className="hidden sm:inline font-editorial italic text-[17px] leading-none text-[#A8A398] whitespace-nowrap shrink-0">
+        <span className="hidden sm:inline font-display font-normal text-[13px] tracking-[-0.01em] leading-none text-[#A8A398] whitespace-nowrap shrink-0">
           Studio
         </span>
         <span className="hidden md:inline text-[rgba(241,237,228,0.18)]" aria-hidden="true">

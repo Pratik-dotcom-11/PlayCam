@@ -62,7 +62,7 @@ export function LandingLayout({ children }: LandingLayoutProps) {
               {PRODUCT_IDENTITY.name}
             </span>
             <span aria-hidden="true" className="text-[#8B927E]">·</span>
-            <span className="font-editorial italic text-base text-[#A8A398]">
+            <span className="font-display text-xs tracking-[-0.01em] text-[#A8A398]">
               {PRODUCT_IDENTITY.tagline}
             </span>
           </div>

@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Space Grotesk", system-ui, -apple-system, sans-serif;
-  --font-serif: "Instrument Serif", Georgia, Cambria, serif;
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-display: "Unbounded", system-ui, -apple-system, sans-serif;
+  --font-serif: "Unbounded", system-ui, -apple-system, sans-serif;
+  --font-sans: "Unbounded", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Core warm obsidian & editorial palette */
@@ -49,7 +49,8 @@
     min-height: 100vh;
     background-color: var(--color-obsidian);
     color: var(--color-ink);
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-size: 0.875rem;
+    letter-spacing: -0.012em;
     overflow-x: clip;
   }
 
@@ -61,7 +62,7 @@
   h1, h2, h3, h4 {
     font-family: var(--font-display);
     text-wrap: balance;
-    letter-spacing: -0.028em;
+    letter-spacing: -0.035em;
   }
 
   p {
@@ -190,7 +191,8 @@
 }
 
 .font-editorial {
-  font-family: var(--font-serif);
+  font-family: var(--font-display);
+  font-style: normal;
 }
 
 .playcam-glass {

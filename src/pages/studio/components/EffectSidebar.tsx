@@ -139,7 +139,7 @@ function SidebarContent({
       <div className="flex-1 overflow-y-auto">
         {!normalizedQuery && !showAll && currentCategory ? (
           <div className="px-3.5 pt-3 pb-2 border-b border-[rgba(241,237,228,0.06)]">
-            <h3 className="font-editorial italic text-[19px] leading-tight text-[#F1EDE4]">
+            <h3 className="font-display font-semibold text-[14px] tracking-[-0.02em] leading-tight text-[#F1EDE4]">
               {currentCategory.label}
             </h3>
             <p className="mt-0.5 text-[11px] leading-relaxed text-[#787469]">
