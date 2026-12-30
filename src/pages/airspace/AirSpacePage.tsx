@@ -14,8 +14,9 @@ export function AirSpacePage() {
     pause,
     resume,
     startCalibration,
-    advanceCalibration,
-    completeCalibration,
+    captureCalibrationTarget,
+    enterWorkspaceAfterCalibration,
+    enterWorkspaceFallback,
     switchDevice,
     changeResolution,
     updatePreferences,
@@ -35,7 +36,7 @@ export function AirSpacePage() {
       {/* Restrained 3D spatial horizon driven subtly by head orientation */}
       <AirSpaceSpatialBackdrop headPose={headPose} lifecycle={lifecycle} />
 
-      {/* Always-mounted local camera & tracking overlay layer (hidden smoothly until launched) */}
+      {/* Always-mounted local camera & tracking overlay layer */}
       <div
         aria-hidden={!showVideoLayer}
         className={`fixed inset-0 z-10 transition-opacity duration-300 ${
@@ -84,8 +85,10 @@ export function AirSpacePage() {
           snapshot={snapshot}
           onRetryLaunch={() => void launch()}
           onStopCamera={stopCamera}
-          onAdvanceCalibration={advanceCalibration}
-          onCompleteCalibration={completeCalibration}
+          onCaptureTarget={captureCalibrationTarget}
+          onRestartCalibration={startCalibration}
+          onEnterWorkspace={enterWorkspaceAfterCalibration}
+          onSkipCalibration={enterWorkspaceFallback}
           onUpdatePreferences={updatePreferences}
         />
       )}

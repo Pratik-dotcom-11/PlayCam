@@ -27,14 +27,21 @@ export type AirSpaceLifecycleState =
 /**
  * Explicit Coordinate Space Markers
  * 1. CameraNormalizedPoint: Raw [0..1] top-left space straight from MediaPipe sensor output.
- * 2. NormalizedViewportPoint: Mirrored & calibrated [0..1] ergonomic workspace space.
- * 3. ScreenPoint: Physical CSS/canvas pixel space [0..width, 0..height].
+ * 2. CalibratedMovementPoint: Mirror-corrected & reach-normalized [0..1] calibrated hand space.
+ * 3. NormalizedViewportPoint: Sensitivity/dead-zone/acceleration-adjusted [0..1] screen ratio.
+ * 4. ScreenPoint: Physical CSS/canvas pixel space [0..width-1, 0..height-1].
  */
 export interface CameraNormalizedPoint {
   readonly space: 'camera';
   readonly x: number;
   readonly y: number;
   readonly z: number;
+}
+
+export interface CalibratedMovementPoint {
+  readonly space: 'calibrated';
+  readonly x: number;
+  readonly y: number;
 }
 
 export interface NormalizedViewportPoint {
@@ -180,9 +187,6 @@ export interface AirTrackingConfidence {
   readonly availability: AirTrackingAvailability;
 }
 
-/**
- * Phase 1/2 interaction gestures (no advanced multi-step combos).
- */
 export type AirGestureKind =
   | 'neutral'
   | 'pinch_select_start'
@@ -201,15 +205,28 @@ export interface AirGestureEvent {
 
 export type AirPointerSource = 'hand' | 'head' | 'gaze' | 'none';
 
+export type AirCursorVisualState =
+  | 'idle'
+  | 'moving'
+  | 'hovering'
+  | 'selecting'
+  | 'dragging'
+  | 'tracking_lost';
+
 export interface AirCursorCoordinates {
   readonly active: boolean;
   readonly source: AirPointerSource;
+  readonly visualState: AirCursorVisualState;
   readonly cameraPoint: CameraNormalizedPoint | null;
+  readonly calibratedPoint: CalibratedMovementPoint | null;
   readonly normalizedPoint: NormalizedViewportPoint;
   readonly screenPoint: ScreenPoint;
+  readonly trail: readonly ScreenPoint[];
   readonly velocityPxPerSec: number;
   readonly dwellProgress: number;
   readonly isSelecting: boolean;
+  readonly precisionMode: boolean;
+  readonly preferredHandUsed: 'Left' | 'Right' | 'Unknown' | null;
 }
 
 export type AirInteractionEventKind =
@@ -239,21 +256,40 @@ export interface AirCalibrationBounds {
   readonly maxY: number;
 }
 
-export type AirCalibrationStep =
-  | 'neutral_center'
-  | 'reach_bounds'
-  | 'select_check'
-  | 'complete';
+export type AirCalibrationTargetId =
+  | 'center'
+  | 'top_left'
+  | 'top_right'
+  | 'bottom_right'
+  | 'bottom_left';
+
+export type AirCalibrationStep = AirCalibrationTargetId | 'complete' | 'failed';
+
+export interface AirCalibrationTargetSample {
+  readonly id: AirCalibrationTargetId;
+  readonly label: string;
+  readonly screenNormX: number;
+  readonly screenNormY: number;
+  readonly capturedVisualX: number | null;
+  readonly capturedVisualY: number | null;
+  readonly sampleCount: number;
+  readonly confidence: number;
+  readonly completed: boolean;
+}
 
 export interface AirCalibrationData {
   readonly completed: boolean;
   readonly step: AirCalibrationStep;
   readonly sampleCount: number;
+  readonly activeTargetProgress: number;
+  readonly trackingReadyForSample: boolean;
+  readonly targets: Readonly<Record<AirCalibrationTargetId, AirCalibrationTargetSample>>;
   readonly neutralHandPoint: CameraNormalizedPoint;
   readonly neutralHeadPose: HeadOrientation;
   readonly neutralGazeOffset: { readonly horizontal: number; readonly vertical: number };
   readonly reachBounds: AirCalibrationBounds;
   readonly baselinePinchRatio: number;
+  readonly errorReason: string | null;
   readonly calibratedAtMs: number | null;
 }
 
@@ -280,10 +316,17 @@ export interface AirWorkspacePanel {
 
 export interface AirSpaceUserPreferences {
   readonly pointerMode: 'auto' | 'hand' | 'head' | 'gaze';
+  readonly preferredHand: 'auto' | 'Right' | 'Left';
   readonly mirrored: boolean;
   readonly confidenceThreshold: number;
   readonly cursorSmoothing: number;
+  readonly deadZone: number;
   readonly handSensitivity: number;
+  readonly cursorAcceleration: number;
+  readonly movementRange: number;
+  readonly precisionMode: boolean;
+  readonly cursorSize: number;
+  readonly showCursorTrail: boolean;
   readonly headSensitivity: number;
   readonly gazeSensitivity: number;
   readonly dwellDurationMs: number;

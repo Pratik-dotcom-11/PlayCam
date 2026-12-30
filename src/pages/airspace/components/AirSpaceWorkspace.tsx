@@ -13,6 +13,7 @@ import {
   Minus,
   Pause,
   Play,
+  RotateCcw,
   SlidersHorizontal,
   Sun,
 } from 'lucide-react';
@@ -132,7 +133,7 @@ function PanelFrame({
       </div>
 
       {!panel.minimized ? (
-        <div className="p-3.5 text-[12px] text-[#D9D3C7] space-y-2.5 max-h-[380px] overflow-y-auto">
+        <div className="p-3.5 text-[12px] text-[#D9D3C7] space-y-2.5 max-h-[385px] overflow-y-auto">
           {children}
         </div>
       ) : null}
@@ -196,6 +197,7 @@ export function AirSpaceWorkspace({
 }: AirSpaceWorkspaceProps) {
   const [pulseCount, setPulseCount] = useState(0);
   const [selectedSurface, setSelectedSurface] = useState<'Orbit' | 'Grid' | 'Focus'>('Orbit');
+  const [deckTab, setDeckTab] = useState<'targets' | 'cursor'>('targets');
 
   const {
     lifecycle,
@@ -245,10 +247,9 @@ export function AirSpaceWorkspace({
           </span>
 
           <span className="hidden lg:inline font-mono text-[11px] tabular-nums text-[#8B927E] whitespace-nowrap">
-            Hands {tracking.handsDetected} · Face {tracking.facesDetected} ·{' '}
+            Cursor {cursor.visualState.toUpperCase()} · Hands {tracking.handsDetected} ·{' '}
             {tracking.emaInferenceMs !== null ? `${tracking.emaInferenceMs}ms` : '— ms'} · Proc{' '}
-            {tracking.processingFps !== null ? `${tracking.processingFps}fps` : '—'} / Cam{' '}
-            {camera.fps !== null ? `${camera.fps}fps` : '—'}
+            {tracking.processingFps !== null ? `${tracking.processingFps}fps` : '—'}
           </span>
         </div>
 
@@ -329,7 +330,7 @@ export function AirSpaceWorkspace({
           <span>
             {isPaused
               ? 'AirSpace is paused. Spatial interactions are suspended.'
-              : 'Tracking lost — bring your hands or face into frame to resume spatial control.'}
+              : 'Tracking lost — cursor safely locked and clicks disabled until hand/face returns.'}
           </span>
           {isPaused ? (
             <button
@@ -354,7 +355,6 @@ export function AirSpaceWorkspace({
               onFocus={() => onFocusPanel(panel.id)}
               onMinimize={() => onToggleMinimizePanel(panel.id)}
             >
-              {/* Simultaneous Hand Telemetry (up to 2 hands) */}
               {hands.length === 0 ? (
                 <div className="bg-[#171715] p-2.5 border border-[rgba(241,237,228,0.08)] font-mono text-[11px] text-[#8B927E]">
                   HANDS (0/2): Searching frame…
@@ -367,7 +367,6 @@ export function AirSpaceWorkspace({
                 </div>
               )}
 
-              {/* Face + Head Direction Summary */}
               <div className="bg-[#171715] p-2 border border-[rgba(241,237,228,0.08)] font-mono text-[10.5px] tabular-nums space-y-1">
                 <div className="flex justify-between text-[#8B927E]">
                   <span>FACE / HEAD DIR</span>
@@ -388,7 +387,6 @@ export function AirSpaceWorkspace({
                 ) : null}
               </div>
 
-              {/* Camera Device & Resolution */}
               <div className="grid grid-cols-3 gap-1">
                 {RESOLUTION_PRESETS.map((res) => {
                   const active = currentRes === res.label;
@@ -476,34 +474,36 @@ export function AirSpaceWorkspace({
             >
               <div className="space-y-1.5 font-mono text-[10.5px] tabular-nums">
                 <div className="flex justify-between text-[#A8A398]">
-                  <span>Camera status</span>
+                  <span>Cursor state</span>
                   <span className="text-[#C6D47B]">
-                    {camera.status.toUpperCase()} ({currentRes})
+                    {cursor.visualState.toUpperCase()} ({cursor.preferredHandUsed ?? cursor.source})
                   </span>
                 </div>
                 <div className="flex justify-between text-[#A8A398]">
-                  <span>Models / Delegate</span>
+                  <span>Calibrated space</span>
                   <span className="text-[#F1EDE4]">
-                    H:{tracking.availability.handAvailable ? 'OK' : 'OFF'} F:
-                    {tracking.availability.faceAvailable ? 'OK' : 'OFF'} (
-                    {tracking.availability.delegateUsed ?? '—'})
+                    {cursor.calibratedPoint
+                      ? `${cursor.calibratedPoint.x.toFixed(3)}, ${cursor.calibratedPoint.y.toFixed(3)}`
+                      : '—'}
+                  </span>
+                </div>
+                <div className="flex justify-between text-[#A8A398]">
+                  <span>Screen / Speed</span>
+                  <span className="text-[#D8794D]">
+                    {cursor.screenPoint.x}, {cursor.screenPoint.y}px · {cursor.velocityPxPerSec}px/s
                   </span>
                 </div>
                 <div className="flex justify-between text-[#A8A398]">
                   <span>Inference (cur / EMA)</span>
-                  <span className="text-[#D8794D]">
-                    {tracking.inferenceMs ?? '—'} ms / {tracking.emaInferenceMs ?? '—'} ms
+                  <span className="text-[#F1EDE4]">
+                    {tracking.inferenceMs ?? '—'}ms / {tracking.emaInferenceMs ?? '—'}ms
                   </span>
                 </div>
                 <div className="flex justify-between text-[#A8A398]">
                   <span>Proc FPS / Cam FPS</span>
                   <span className="text-[#F1EDE4]">
-                    {tracking.processingFps ?? '—'} fps / {camera.fps ?? '—'} fps
+                    {tracking.processingFps ?? '—'} / {camera.fps ?? '—'}
                   </span>
-                </div>
-                <div className="flex justify-between text-[#A8A398]">
-                  <span>Overall Confidence</span>
-                  <span className="text-[#C6D47B]">{Math.round(tracking.overall * 100)}%</span>
                 </div>
                 <div className="flex justify-between text-[#A8A398]">
                   <span>Outliers / Overlaps</span>
@@ -514,8 +514,7 @@ export function AirSpaceWorkspace({
                 <div className="flex justify-between text-[#A8A398]">
                   <span>Ambient Luma</span>
                   <span className={tracking.lowLightWarning ? 'text-[#D8A256]' : 'text-[#C6D47B]'}>
-                    {tracking.averageLuma ?? '—'}{' '}
-                    {tracking.lowLightWarning ? '(Low Light)' : '(Good)'}
+                    {tracking.averageLuma ?? '—'} {tracking.lowLightWarning ? '(Low)' : '(Good)'}
                   </span>
                 </div>
                 <div className="flex justify-between text-[#A8A398]">
@@ -528,15 +527,8 @@ export function AirSpaceWorkspace({
                       : 'Off'}
                   </span>
                 </div>
-                <div className="flex justify-between text-[#A8A398]">
-                  <span>Cursor ({cursor.source})</span>
-                  <span className="text-[#D8794D]">
-                    {cursor.screenPoint.x}, {cursor.screenPoint.y}px
-                  </span>
-                </div>
               </div>
 
-              {/* Live Confidence Threshold Slider & Low Light / Overlay Switches */}
               <div className="pt-2 border-t border-[rgba(241,237,228,0.08)] space-y-2">
                 <label className="block space-y-1">
                   <div className="flex justify-between font-mono text-[10px] text-[#A8A398]">
@@ -615,145 +607,365 @@ export function AirSpaceWorkspace({
               onFocus={() => onFocusPanel(panel.id)}
               onMinimize={() => onToggleMinimizePanel(panel.id)}
             >
-              <div>
-                <div className="flex items-center justify-between text-[11px] text-[#8B927E] mb-1.5">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Compass className="w-3.5 h-3.5 text-[#D8794D]" aria-hidden="true" />
-                    Pointer input source
-                  </span>
-                </div>
-                <div className="grid grid-cols-4 gap-1">
-                  {(['auto', 'hand', 'head', 'gaze'] as const).map((mode) => {
-                    const active = preferences.pointerMode === mode;
-                    const id = `ptr-mode-${mode}`;
-                    return (
-                      <button
-                        key={mode}
-                        type="button"
-                        data-air-interactive="true"
-                        data-air-target-id={id}
-                        data-air-label={`Pointer ${mode}`}
-                        onClick={() =>
-                          onUpdatePreferences({
-                            pointerMode: mode,
-                            ...(mode === 'gaze' ? { enableGazeTracking: true } : {}),
-                          })
-                        }
-                        className={`h-8 border text-[10.5px] capitalize cursor-pointer transition-colors ${
-                          active
-                            ? 'border-[#D8794D] bg-[#D8794D]/18 text-[#F1EDE4]'
-                            : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
-                        } ${isHovered(id) ? 'ring-1 ring-[#C6D47B]' : ''}`}
-                      >
-                        {mode === 'hand' ? (
-                          <span className="inline-flex items-center gap-1">
-                            <Hand className="w-3 h-3" aria-hidden="true" />
-                            Hand
-                          </span>
-                        ) : mode === 'gaze' ? (
-                          <span className="inline-flex items-center gap-1">
-                            <Eye className="w-3 h-3" aria-hidden="true" />
-                            Gaze
-                          </span>
-                        ) : (
-                          mode
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+              {/* Sub-view tabs: Targets vs Cursor Settings */}
+              <div className="grid grid-cols-2 gap-1 bg-[#171715] p-1 border border-[rgba(241,237,228,0.08)]">
+                <button
+                  type="button"
+                  data-air-interactive="true"
+                  data-air-target-id="tab-deck-targets"
+                  data-air-label="Targets tab"
+                  onClick={() => setDeckTab('targets')}
+                  className={`h-7 text-[11px] font-medium cursor-pointer transition-colors ${
+                    deckTab === 'targets'
+                      ? 'bg-[#2C2A25] text-[#F1EDE4]'
+                      : 'text-[#8B927E] hover:text-[#D9D3C7]'
+                  } ${isHovered('tab-deck-targets') ? 'ring-1 ring-[#C6D47B]' : ''}`}
+                >
+                  Targets
+                </button>
+                <button
+                  type="button"
+                  data-air-interactive="true"
+                  data-air-target-id="tab-deck-cursor"
+                  data-air-label="Cursor settings tab"
+                  onClick={() => setDeckTab('cursor')}
+                  className={`h-7 text-[11px] font-medium cursor-pointer transition-colors ${
+                    deckTab === 'cursor'
+                      ? 'bg-[#2C2A25] text-[#F1EDE4]'
+                      : 'text-[#8B927E] hover:text-[#D9D3C7]'
+                  } ${isHovered('tab-deck-cursor') ? 'ring-1 ring-[#C6D47B]' : ''}`}
+                >
+                  Cursor Settings
+                </button>
               </div>
 
-              {/* Optional Iris Gaze Toggle clearly separated from Head Tracking */}
-              <button
-                type="button"
-                data-air-interactive="true"
-                data-air-target-id="btn-gaze-toggle"
-                data-air-label="Toggle optional iris gaze"
-                onClick={() =>
-                  onUpdatePreferences({ enableGazeTracking: !preferences.enableGazeTracking })
-                }
-                className={`w-full h-8 px-2.5 border flex items-center justify-between text-[11px] cursor-pointer ${
-                  preferences.enableGazeTracking
-                    ? 'border-[#D8A256]/60 bg-[#D8A256]/10 text-[#D8A256]'
-                    : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E]'
-                } ${isHovered('btn-gaze-toggle') ? 'ring-1 ring-[#C6D47B]' : ''}`}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <Eye className="w-3 h-3" aria-hidden="true" />
-                  Iris Gaze Estimate (Optional)
-                </span>
-                <span className="font-mono">{preferences.enableGazeTracking ? 'ON' : 'OFF'}</span>
-              </button>
-
-              <div>
-                <div className="text-[11px] text-[#8B927E] mb-1.5">Spatial selection test targets</div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(['Orbit', 'Grid', 'Focus'] as const).map((mode) => {
-                    const id = `surface-${mode.toLowerCase()}`;
-                    const selected = selectedSurface === mode;
-                    return (
-                      <button
-                        key={mode}
-                        type="button"
-                        data-air-interactive="true"
-                        data-air-target-id={id}
-                        data-air-label={`Select ${mode}`}
-                        onClick={() => setSelectedSurface(mode)}
-                        className={`h-8 border text-[11.5px] font-medium cursor-pointer transition-colors ${
-                          selected
-                            ? 'border-[#C6D47B] bg-[#C6D47B]/14 text-[#C6D47B]'
-                            : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7]'
-                        } ${isHovered(id) ? 'ring-1 ring-[#D8794D]' : ''}`}
-                      >
-                        {mode}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                data-air-interactive="true"
-                data-air-target-id="btn-spatial-ping"
-                data-air-label="Trigger spatial pulse"
-                onClick={() => setPulseCount((c) => c + 1)}
-                className={`w-full h-9 px-3 border flex items-center justify-between text-[12px] font-medium cursor-pointer transition-colors ${
-                  isHovered('btn-spatial-ping')
-                    ? 'border-[#C6D47B] bg-[#D8794D] text-[#171715]'
-                    : 'border-[#D8794D]/60 bg-[#D8794D]/14 text-[#F1EDE4]'
-                }`}
-              >
-                <span className="inline-flex items-center gap-2">
-                  <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                  Dwell or Pinch Trigger
-                </span>
-                <span className="font-mono text-[11px] tabular-nums">#{pulseCount}</span>
-              </button>
-
-              <div className="flex items-center justify-between text-[10.5px] font-mono text-[#8B927E]">
-                <span>Pinch ratio: {gesture.pinchRatio.toFixed(2)}</span>
-                <span className={gesture.isPinching ? 'text-[#C6D47B]' : 'text-[#A8A398]'}>
-                  {gesture.isPinching ? 'PINCHED' : 'OPEN'} · Events {interactionCount}
-                </span>
-              </div>
-
-              <div className="max-h-12 overflow-hidden space-y-0.5 font-mono text-[10px] text-[#A8A398] border-t border-[rgba(241,237,228,0.08)] pt-1.5">
-                {recentInteractions.length === 0 ? (
-                  <div className="text-[#787469] inline-flex items-center gap-1">
-                    <AlertTriangle className="w-3 h-3 text-[#8B927E]" aria-hidden="true" />
-                    <span>Hover or pinch any button…</span>
-                  </div>
-                ) : (
-                  recentInteractions.slice(0, 2).map((ev) => (
-                    <div key={ev.id} className="flex justify-between gap-2 truncate">
-                      <span className="truncate">{ev.targetLabel ?? ev.targetId ?? ev.kind}</span>
-                      <span className="text-[#C6D47B] shrink-0">{ev.triggerMethod}</span>
+              {deckTab === 'targets' ? (
+                <>
+                  <div>
+                    <div className="flex items-center justify-between text-[11px] text-[#8B927E] mb-1.5">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Compass className="w-3.5 h-3.5 text-[#D8794D]" aria-hidden="true" />
+                        Pointer input source
+                      </span>
                     </div>
-                  ))
-                )}
-              </div>
+                    <div className="grid grid-cols-4 gap-1">
+                      {(['auto', 'hand', 'head', 'gaze'] as const).map((mode) => {
+                        const active = preferences.pointerMode === mode;
+                        const id = `ptr-mode-${mode}`;
+                        return (
+                          <button
+                            key={mode}
+                            type="button"
+                            data-air-interactive="true"
+                            data-air-target-id={id}
+                            data-air-label={`Pointer ${mode}`}
+                            onClick={() =>
+                              onUpdatePreferences({
+                                pointerMode: mode,
+                                ...(mode === 'gaze' ? { enableGazeTracking: true } : {}),
+                              })
+                            }
+                            className={`h-8 border text-[10.5px] capitalize cursor-pointer transition-colors ${
+                              active
+                                ? 'border-[#D8794D] bg-[#D8794D]/18 text-[#F1EDE4]'
+                                : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                            } ${isHovered(id) ? 'ring-1 ring-[#C6D47B]' : ''}`}
+                          >
+                            {mode === 'hand' ? (
+                              <span className="inline-flex items-center gap-1">
+                                <Hand className="w-3 h-3" aria-hidden="true" />
+                                Hand
+                              </span>
+                            ) : mode === 'gaze' ? (
+                              <span className="inline-flex items-center gap-1">
+                                <Eye className="w-3 h-3" aria-hidden="true" />
+                                Gaze
+                              </span>
+                            ) : (
+                              mode
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Quick Precision Mode + Dwell toggle */}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      data-air-interactive="true"
+                      data-air-target-id="btn-precision-toggle"
+                      data-air-label="Precision mode"
+                      onClick={() =>
+                        onUpdatePreferences({ precisionMode: !preferences.precisionMode })
+                      }
+                      className={`h-8 px-2 border flex items-center justify-between text-[10.5px] cursor-pointer ${
+                        preferences.precisionMode
+                          ? 'border-[#D8794D] bg-[#D8794D]/16 text-[#F1EDE4]'
+                          : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E]'
+                      } ${isHovered('btn-precision-toggle') ? 'ring-1 ring-[#C6D47B]' : ''}`}
+                    >
+                      <span>Precision</span>
+                      <span className="font-mono">{preferences.precisionMode ? 'ON' : 'OFF'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-air-interactive="true"
+                      data-air-target-id="btn-dwell-toggle"
+                      data-air-label="Dwell click"
+                      onClick={() =>
+                        onUpdatePreferences({ enableDwellSelect: !preferences.enableDwellSelect })
+                      }
+                      className={`h-8 px-2 border flex items-center justify-between text-[10.5px] cursor-pointer ${
+                        preferences.enableDwellSelect
+                          ? 'border-[#C6D47B]/60 bg-[#C6D47B]/10 text-[#C6D47B]'
+                          : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E]'
+                      } ${isHovered('btn-dwell-toggle') ? 'ring-1 ring-[#C6D47B]' : ''}`}
+                    >
+                      <span>Dwell</span>
+                      <span className="font-mono">{preferences.enableDwellSelect ? 'ON' : 'OFF'}</span>
+                    </button>
+                  </div>
+
+                  <div>
+                    <div className="text-[11px] text-[#8B927E] mb-1.5">Spatial selection test targets</div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(['Orbit', 'Grid', 'Focus'] as const).map((mode) => {
+                        const id = `surface-${mode.toLowerCase()}`;
+                        const selected = selectedSurface === mode;
+                        return (
+                          <button
+                            key={mode}
+                            type="button"
+                            data-air-interactive="true"
+                            data-air-target-id={id}
+                            data-air-label={`Select ${mode}`}
+                            onClick={() => setSelectedSurface(mode)}
+                            className={`h-8 border text-[11.5px] font-medium cursor-pointer transition-colors ${
+                              selected
+                                ? 'border-[#C6D47B] bg-[#C6D47B]/14 text-[#C6D47B]'
+                                : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7]'
+                            } ${isHovered(id) ? 'ring-1 ring-[#D8794D]' : ''}`}
+                          >
+                            {mode}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    data-air-interactive="true"
+                    data-air-target-id="btn-spatial-ping"
+                    data-air-label="Trigger spatial pulse"
+                    onClick={() => setPulseCount((c) => c + 1)}
+                    className={`w-full h-9 px-3 border flex items-center justify-between text-[12px] font-medium cursor-pointer transition-colors ${
+                      isHovered('btn-spatial-ping')
+                        ? 'border-[#C6D47B] bg-[#D8794D] text-[#171715]'
+                        : 'border-[#D8794D]/60 bg-[#D8794D]/14 text-[#F1EDE4]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                      Dwell or Pinch Trigger
+                    </span>
+                    <span className="font-mono text-[11px] tabular-nums">#{pulseCount}</span>
+                  </button>
+
+                  <div className="flex items-center justify-between text-[10.5px] font-mono text-[#8B927E]">
+                    <span>Pinch ratio: {gesture.pinchRatio.toFixed(2)}</span>
+                    <span className={gesture.isPinching ? 'text-[#C6D47B]' : 'text-[#A8A398]'}>
+                      {gesture.isPinching ? 'PINCHED' : 'OPEN'} · Events {interactionCount}
+                    </span>
+                  </div>
+
+                  <div className="max-h-11 overflow-hidden space-y-0.5 font-mono text-[10px] text-[#A8A398] border-t border-[rgba(241,237,228,0.08)] pt-1.5">
+                    {recentInteractions.length === 0 ? (
+                      <div className="text-[#787469] inline-flex items-center gap-1">
+                        <AlertTriangle className="w-3 h-3 text-[#8B927E]" aria-hidden="true" />
+                        <span>Hover or pinch any target…</span>
+                      </div>
+                    ) : (
+                      recentInteractions.slice(0, 2).map((ev) => (
+                        <div key={ev.id} className="flex justify-between gap-2 truncate">
+                          <span className="truncate">{ev.targetLabel ?? ev.targetId ?? ev.kind}</span>
+                          <span className="text-[#C6D47B] shrink-0">{ev.triggerMethod}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </>
+              ) : (
+                /* Full Part 6 Virtual Cursor Settings Panel */
+                <div className="space-y-2.5 text-[11px]">
+                  <div>
+                    <div className="text-[#8B927E] mb-1">Preferred hand</div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(['auto', 'Right', 'Left'] as const).map((handOpt) => (
+                        <button
+                          key={handOpt}
+                          type="button"
+                          onClick={() => onUpdatePreferences({ preferredHand: handOpt })}
+                          className={`h-7 border capitalize cursor-pointer ${
+                            preferences.preferredHand === handOpt
+                              ? 'border-[#C6D47B] bg-[#C6D47B]/12 text-[#C6D47B]'
+                              : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E]'
+                          }`}
+                        >
+                          {handOpt}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <label className="block space-y-1">
+                    <div className="flex justify-between font-mono text-[10px] text-[#A8A398]">
+                      <span>Cursor sensitivity</span>
+                      <span className="text-[#F1EDE4]">{preferences.handSensitivity.toFixed(2)}×</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.5}
+                      max={1.8}
+                      step={0.05}
+                      value={preferences.handSensitivity}
+                      onChange={(e) =>
+                        onUpdatePreferences({ handSensitivity: parseFloat(e.target.value) })
+                      }
+                      className="w-full accent-[#D8794D] cursor-pointer"
+                    />
+                  </label>
+
+                  <label className="block space-y-1">
+                    <div className="flex justify-between font-mono text-[10px] text-[#A8A398]">
+                      <span>Filtering responsiveness (EMA)</span>
+                      <span className="text-[#F1EDE4]">{preferences.cursorSmoothing.toFixed(2)}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.1}
+                      max={0.85}
+                      step={0.02}
+                      value={preferences.cursorSmoothing}
+                      onChange={(e) =>
+                        onUpdatePreferences({ cursorSmoothing: parseFloat(e.target.value) })
+                      }
+                      className="w-full accent-[#D8794D] cursor-pointer"
+                    />
+                  </label>
+
+                  <label className="block space-y-1">
+                    <div className="flex justify-between font-mono text-[10px] text-[#A8A398]">
+                      <span>Dead zone</span>
+                      <span className="text-[#F1EDE4]">{(preferences.deadZone * 100).toFixed(2)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={0.025}
+                      step={0.001}
+                      value={preferences.deadZone}
+                      onChange={(e) =>
+                        onUpdatePreferences({ deadZone: parseFloat(e.target.value) })
+                      }
+                      className="w-full accent-[#D8794D] cursor-pointer"
+                    />
+                  </label>
+
+                  <label className="block space-y-1">
+                    <div className="flex justify-between font-mono text-[10px] text-[#A8A398]">
+                      <span>Movement range / Acceleration</span>
+                      <span className="text-[#F1EDE4]">
+                        {Math.round(preferences.movementRange * 100)}% / {preferences.cursorAcceleration.toFixed(2)}×
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="range"
+                        aria-label="Movement range"
+                        min={0.65}
+                        max={1.35}
+                        step={0.05}
+                        value={preferences.movementRange}
+                        onChange={(e) =>
+                          onUpdatePreferences({ movementRange: parseFloat(e.target.value) })
+                        }
+                        className="w-full accent-[#D8794D] cursor-pointer"
+                      />
+                      <input
+                        type="range"
+                        aria-label="Cursor acceleration"
+                        min={1.0}
+                        max={2.2}
+                        step={0.05}
+                        value={preferences.cursorAcceleration}
+                        onChange={(e) =>
+                          onUpdatePreferences({ cursorAcceleration: parseFloat(e.target.value) })
+                        }
+                        className="w-full accent-[#C6D47B] cursor-pointer"
+                      />
+                    </div>
+                  </label>
+
+                  <label className="block space-y-1">
+                    <div className="flex justify-between font-mono text-[10px] text-[#A8A398]">
+                      <span>Cursor size</span>
+                      <span className="text-[#F1EDE4]">{preferences.cursorSize.toFixed(2)}×</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.75}
+                      max={1.6}
+                      step={0.05}
+                      value={preferences.cursorSize}
+                      onChange={(e) =>
+                        onUpdatePreferences({ cursorSize: parseFloat(e.target.value) })
+                      }
+                      className="w-full accent-[#D8794D] cursor-pointer"
+                    />
+                  </label>
+
+                  <div className="grid grid-cols-2 gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdatePreferences({ showCursorTrail: !preferences.showCursorTrail })
+                      }
+                      className={`h-7 border text-[10.5px] cursor-pointer ${
+                        preferences.showCursorTrail
+                          ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                          : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E]'
+                      }`}
+                    >
+                      Trail: {preferences.showCursorTrail ? 'ON' : 'OFF'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onUpdatePreferences({ mirrored: !preferences.mirrored })}
+                      className={`h-7 border text-[10.5px] cursor-pointer ${
+                        preferences.mirrored
+                          ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                          : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E]'
+                      }`}
+                    >
+                      Mirror: {preferences.mirrored ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={onRecalibrate}
+                    className="w-full h-8 border border-[#D8794D]/60 bg-[#D8794D]/14 text-[#F1EDE4] inline-flex items-center justify-center gap-1.5 text-[11px] font-medium hover:bg-[#D8794D]/26 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-[#D8794D]" aria-hidden="true" />
+                    <span>Recalibrate 5-Point Bounds</span>
+                  </button>
+                </div>
+              )}
             </PanelFrame>
           );
         }

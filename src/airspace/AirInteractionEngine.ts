@@ -1,4 +1,5 @@
 import type { AirWindowManager } from './AirWindowManager';
+import { screenToInteractionPoint } from './coordinates';
 import type {
   AirCursorCoordinates,
   AirGestureEvent,
@@ -21,7 +22,7 @@ export interface AirInteractionTickResult {
 /**
  * Coordinates hover hit-testing, dwell confirmation, pinch activation,
  * and spatial window drag operations inside AirSpace.
- * Strictly blocks all interaction execution unless lifecycle === 'active'.
+ * Strictly blocks all interaction execution unless lifecycle === 'active' and cursor.active.
  */
 export class AirInteractionEngine {
   private hoveredId: string | null = null;
@@ -54,7 +55,6 @@ export class AirInteractionEngine {
   }): AirInteractionTickResult {
     const { lifecycle, cursor, gesture, preferences, windowManager, nowMs } = options;
 
-    // Prevent ANY spatial UI interaction when system is not fully active
     if (lifecycle !== 'active' || !cursor.active) {
       if (this.draggingPanelId) {
         this.recordEvent(
@@ -77,10 +77,8 @@ export class AirInteractionEngine {
       };
     }
 
-    const sx = cursor.screenPoint.x;
-    const sy = cursor.screenPoint.y;
+    const { x: sx, y: sy } = screenToInteractionPoint(cursor.screenPoint);
 
-    // Continue active window drag while pinch is held
     if (this.draggingPanelId) {
       if (gesture.isPinching) {
         windowManager.movePanel(
@@ -109,7 +107,6 @@ export class AirInteractionEngine {
       }
     }
 
-    // Hit-test DOM elements tagged explicitly as AirSpace spatial targets
     const targetEl = this.findInteractiveTarget(sx, sy);
     const nextId = targetEl?.dataset.airTargetId ?? null;
     const nextLabel = targetEl?.dataset.airLabel ?? nextId;

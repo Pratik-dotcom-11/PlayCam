@@ -1,9 +1,9 @@
+import { selectPreferredHand } from './AirCalibrationManager';
 import type { AirGestureEvent, AirHandLandmarkFrame } from './types';
 
 /**
- * Phase 1 basic AirSpace gesture recognizer.
- * Implements smoothed thumb-index pinch selection with hysteresis.
- * Intentionally excludes advanced multi-step gestures or pose macros.
+ * AirSpace gesture recognizer.
+ * Implements smoothed thumb-index pinch selection with hysteresis using the active preferred hand.
  */
 export class AirGestureRecognizer {
   private smoothedPinch = 0.72;
@@ -22,8 +22,9 @@ export class AirGestureRecognizer {
     dwellProgress: number,
     dwellConfirmedThisFrame: boolean,
     nowMs: number,
+    preferredHand: 'auto' | 'Right' | 'Left' = 'auto',
   ): AirGestureEvent {
-    const primaryHand = hands[0] ?? null;
+    const primaryHand = selectPreferredHand(hands, preferredHand);
 
     if (!primaryHand) {
       if (this.isPinching) {

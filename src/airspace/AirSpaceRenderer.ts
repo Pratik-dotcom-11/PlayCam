@@ -1,4 +1,5 @@
 import { FaceLandmarker, HandLandmarker } from '@mediapipe/tasks-vision';
+import { CALIBRATION_TARGET_ORDER } from './AirSpaceSettings';
 import { cameraPointToOverlayPixel, normalizedViewportToScreen } from './coordinates';
 import type {
   AirCalibrationData,
@@ -25,15 +26,15 @@ export interface AirRenderFrameParams {
   readonly gesture: AirGestureEvent;
   readonly calibration: AirCalibrationData;
   readonly preferences: AirSpaceUserPreferences;
+  readonly hoveredTargetLabel?: string | null;
 }
 
 const TIP_INDICES = new Set([4, 8, 12, 16, 20]);
 
 /**
- * Pure 2D canvas tracking & spatial cursor renderer for AirSpace.
- * Renders all 21 multi-hand landmarks, palm center, fingertip highlights,
- * refined face mesh + contours + iris rings, head direction vector,
- * optional gaze reticle, and live confidence readouts in PlayCam's warm palette.
+ * Pure 2D canvas tracking & 6-state virtual cursor renderer for AirSpace.
+ * Renders all 21 multi-hand landmarks, refined face mesh, 5-point spatial calibration targets,
+ * restrained motion trails, and warm-editorial cursor states across idle/moving/hovering/selecting/dragging/tracking_lost.
  */
 export class AirSpaceRenderer {
   public clear(canvas: HTMLCanvasElement | null): void {
@@ -56,6 +57,7 @@ export class AirSpaceRenderer {
       gesture,
       calibration,
       preferences,
+      hoveredTargetLabel,
     } = params;
 
     const ctx = canvas.getContext('2d');
@@ -78,9 +80,9 @@ export class AirSpaceRenderer {
     const safeVW = videoWidth > 0 ? videoWidth : w;
     const safeVH = videoHeight > 0 ? videoHeight : h;
 
-    // 1. Calibration guide region & target crosshair
+    // 1. 5-Target Interactive Calibration Layer (Centre + 4 Corners)
     if (lifecycle === 'calibrating') {
-      this.drawCalibrationGuide(ctx, w, h, calibration);
+      this.drawCalibrationTargets(ctx, w, h, calibration, hands, preferences);
     }
 
     // 2. Refined face mesh, bounding box, iris rings, and head-direction vector
@@ -115,7 +117,7 @@ export class AirSpaceRenderer {
       }
     }
 
-    // 4. Optional approximate iris gaze reticle (only when active & distinct from cursor)
+    // 4. Optional approximate iris gaze reticle
     if (
       preferences.showTrackingOverlay &&
       preferences.enableGazeTracking &&
@@ -126,47 +128,134 @@ export class AirSpaceRenderer {
       this.drawGazeReticle(ctx, gazePx.x, gazePx.y, gaze.confidence);
     }
 
-    // 5. Spatial cursor ring with dwell / pinch progress
-    if (cursor.active && (lifecycle === 'active' || lifecycle === 'calibrating')) {
-      this.drawSpatialCursor(ctx, cursor);
+    // 5. Multi-state Virtual Cursor (rendered in active & tracking_lost states, plus post-calibration check)
+    if (
+      lifecycle === 'active' ||
+      lifecycle === 'tracking_lost' ||
+      (lifecycle === 'calibrating' && calibration.step === 'complete')
+    ) {
+      this.drawVirtualCursor(ctx, cursor, preferences, hoveredTargetLabel ?? null);
     }
   }
 
-  private drawCalibrationGuide(
+  private drawCalibrationTargets(
     ctx: CanvasRenderingContext2D,
     w: number,
     h: number,
     calibration: AirCalibrationData,
+    hands: readonly AirHandLandmarkFrame[],
+    preferences: AirSpaceUserPreferences,
   ): void {
-    const b = calibration.reachBounds;
-    const rx = b.minX * w;
-    const ry = b.minY * h;
-    const rw = (b.maxX - b.minX) * w;
-    const rh = (b.maxY - b.minY) * h;
-
     ctx.save();
-    ctx.strokeStyle = 'rgba(216, 121, 77, 0.48)';
+
+    // Draw safe dashed workspace perimeter connecting the 4 corner targets
+    const tl = calibration.targets.top_left;
+    const br = calibration.targets.bottom_right;
+    const rx = tl.screenNormX * w;
+    const ry = tl.screenNormY * h;
+    const rw = (br.screenNormX - tl.screenNormX) * w;
+    const rh = (br.screenNormY - tl.screenNormY) * h;
+
+    ctx.strokeStyle = 'rgba(241, 237, 228, 0.12)';
     ctx.lineWidth = 1;
-    ctx.setLineDash([6, 6]);
+    ctx.setLineDash([5, 6]);
     ctx.strokeRect(rx, ry, rw, rh);
     ctx.setLineDash([]);
 
-    const cx = w * 0.5;
-    const cy = h * 0.5;
-    ctx.strokeStyle =
-      calibration.step === 'neutral_center'
-        ? 'rgba(198, 212, 123, 0.85)'
-        : 'rgba(241, 237, 228, 0.25)';
-    ctx.beginPath();
-    ctx.moveTo(cx - 18, cy);
-    ctx.lineTo(cx + 18, cy);
-    ctx.moveTo(cx, cy - 18);
-    ctx.lineTo(cx, cy + 18);
-    ctx.stroke();
+    const pulse = (Math.sin(performance.now() * 0.006) + 1) * 0.5;
 
-    ctx.beginPath();
-    ctx.arc(cx, cy, 28, 0, Math.PI * 2);
-    ctx.stroke();
+    for (const id of CALIBRATION_TARGET_ORDER) {
+      const target = calibration.targets[id];
+      const tx = target.screenNormX * w;
+      const ty = target.screenNormY * h;
+      const isCurrent = calibration.step === id;
+
+      if (target.completed) {
+        ctx.fillStyle = 'rgba(198, 212, 123, 0.2)';
+        ctx.strokeStyle = '#C6D47B';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(tx, ty, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(tx - 6, ty);
+        ctx.lineTo(tx - 1, ty + 5);
+        ctx.lineTo(tx + 7, ty - 5);
+        ctx.stroke();
+
+        ctx.font = '500 10px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#C6D47B';
+        ctx.fillText(target.label.toUpperCase(), tx - 22, ty + 30);
+      } else if (isCurrent) {
+        // Active glowing warm target with steady-hold radial arc
+        ctx.strokeStyle = `rgba(216, 121, 77, ${0.42 + pulse * 0.38})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(tx, ty, 28 + pulse * 5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(241, 237, 228, 0.65)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(tx - 14, ty);
+        ctx.lineTo(tx + 14, ty);
+        ctx.moveTo(tx, ty - 14);
+        ctx.lineTo(tx, ty + 14);
+        ctx.stroke();
+
+        // Dwell / steady sample progress arc
+        if (calibration.activeTargetProgress > 0.02) {
+          ctx.strokeStyle = '#C6D47B';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.arc(
+            tx,
+            ty,
+            23,
+            -Math.PI / 2,
+            -Math.PI / 2 + Math.PI * 2 * calibration.activeTargetProgress,
+          );
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = calibration.trackingReadyForSample ? '#C6D47B' : '#D8794D';
+        ctx.beginPath();
+        ctx.arc(tx, ty, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        const labelX = target.screenNormX > 0.7 ? tx - 78 : target.screenNormX < 0.3 ? tx - 14 : tx - 24;
+        ctx.font = '600 11px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#F1EDE4';
+        ctx.fillText(`TARGET: ${target.label.toUpperCase()}`, labelX, ty > h * 0.7 ? ty - 38 : ty + 46);
+      } else {
+        ctx.strokeStyle = 'rgba(139, 146, 126, 0.42)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(tx, ty, 12, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(139, 146, 126, 0.4)';
+        ctx.beginPath();
+        ctx.arc(tx, ty, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Show live uncalibrated fingertip preview pointer during calibration
+    const tip = hands[0]?.indexTip;
+    if (tip) {
+      const visX = preferences.mirrored ? 1 - tip.x : tip.x;
+      const px = visX * w;
+      const py = tip.y * h;
+      ctx.strokeStyle = 'rgba(216, 121, 77, 0.75)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(px, py, 10, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     ctx.restore();
   }
 
@@ -202,7 +291,6 @@ export class AirSpaceRenderer {
       : 'rgba(139, 146, 126, 0.42)';
     ctx.lineWidth = isPrimary ? 1.8 : 1.3;
 
-    // Skeletal connections via canonical MediaPipe HAND_CONNECTIONS
     ctx.beginPath();
     for (const conn of HandLandmarker.HAND_CONNECTIONS) {
       const pa = pts[conn.start];
@@ -213,7 +301,6 @@ export class AirSpaceRenderer {
     }
     ctx.stroke();
 
-    // All 21 joints with distinct fingertip highlights
     for (let i = 0; i < pts.length; i++) {
       const pt = pts[i];
       const isTip = TIP_INDICES.has(i);
@@ -238,7 +325,6 @@ export class AirSpaceRenderer {
       }
     }
 
-    // Palm center crosshair
     if (hand.palmCenter) {
       const palm = cameraPointToOverlayPixel(
         hand.palmCenter,
@@ -259,7 +345,6 @@ export class AirSpaceRenderer {
       ctx.stroke();
     }
 
-    // Thumb-index pinch tether for Phase 1/2 selection feedback
     if (isPrimary) {
       const thumb = pts[4];
       const index = pts[8];
@@ -271,7 +356,6 @@ export class AirSpaceRenderer {
       ctx.stroke();
     }
 
-    // Stable hand identity + confidence + openness readout near wrist
     const wrist = pts[0];
     if (wrist) {
       const confPct = Math.round(hand.confidence * 100);
@@ -318,7 +402,6 @@ export class AirSpaceRenderer {
 
     ctx.save();
 
-    // Refined facial tesselation wireframe (light editorial stroke)
     if (preferences.showFaceMesh) {
       ctx.strokeStyle = 'rgba(241, 237, 228, 0.14)';
       ctx.lineWidth = 0.7;
@@ -332,7 +415,6 @@ export class AirSpaceRenderer {
       }
       ctx.stroke();
 
-      // Jawline & face oval in burnt terracotta
       ctx.strokeStyle = 'rgba(216, 121, 77, 0.55)';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
@@ -345,16 +427,14 @@ export class AirSpaceRenderer {
       }
       ctx.stroke();
 
-      // Eyes, iris rings, and lips in chartreuse & warm ivory
       ctx.strokeStyle = 'rgba(198, 212, 123, 0.68)';
       ctx.lineWidth = 1.1;
       ctx.beginPath();
-      const contourGroups = [
+      for (const grp of [
         FaceLandmarker.FACE_LANDMARKS_LEFT_EYE,
         FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE,
         FaceLandmarker.FACE_LANDMARKS_LIPS,
-      ];
-      for (const grp of contourGroups) {
+      ]) {
         for (const conn of grp) {
           const a = project(conn.start);
           const b = project(conn.end);
@@ -385,9 +465,13 @@ export class AirSpaceRenderer {
       }
     }
 
-    // Face bounding region corner brackets
     const topLeft = cameraPointToOverlayPixel(
-      { space: 'camera', x: mirrored ? face.boundingBox.maxX : face.boundingBox.minX, y: face.boundingBox.minY, z: 0 },
+      {
+        space: 'camera',
+        x: mirrored ? face.boundingBox.maxX : face.boundingBox.minX,
+        y: face.boundingBox.minY,
+        z: 0,
+      },
       canvasW,
       canvasH,
       videoW,
@@ -395,7 +479,12 @@ export class AirSpaceRenderer {
       false,
     );
     const bottomRight = cameraPointToOverlayPixel(
-      { space: 'camera', x: mirrored ? face.boundingBox.minX : face.boundingBox.maxX, y: face.boundingBox.maxY, z: 0 },
+      {
+        space: 'camera',
+        x: mirrored ? face.boundingBox.minX : face.boundingBox.maxX,
+        y: face.boundingBox.maxY,
+        z: 0,
+      },
       canvasW,
       canvasH,
       videoW,
@@ -412,25 +501,20 @@ export class AirSpaceRenderer {
     ctx.strokeStyle = 'rgba(139, 146, 126, 0.6)';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    // Top-left
     ctx.moveTo(minX, minY + br);
     ctx.lineTo(minX, minY);
     ctx.lineTo(minX + br, minY);
-    // Top-right
     ctx.moveTo(maxX - br, minY);
     ctx.lineTo(maxX, minY);
     ctx.lineTo(maxX, minY + br);
-    // Bottom-left
     ctx.moveTo(minX, maxY - br);
     ctx.lineTo(minX, maxY);
     ctx.lineTo(minX + br, maxY);
-    // Bottom-right
     ctx.moveTo(maxX - br, maxY);
     ctx.lineTo(maxX, maxY);
     ctx.lineTo(maxX, maxY - br);
     ctx.stroke();
 
-    // Head direction vector & orientation telemetry near nose bridge
     if (preferences.showHeadAxes && face.noseBridge) {
       const nose = cameraPointToOverlayPixel(
         face.noseBridge,
@@ -493,43 +577,165 @@ export class AirSpaceRenderer {
     ctx.restore();
   }
 
-  private drawSpatialCursor(
+  /**
+   * Premium 6-state virtual cursor renderer:
+   * - idle: subtle circular ivory pointer with terracotta core
+   * - moving: expanded ring + restrained fading warm motion trail
+   * - hovering: chartreuse bracket lock highlighting target
+   * - selecting: animated terracotta compression & radiating pulse ring
+   * - dragging: object-attached rotated diamond lock & dual clasp
+   * - tracking_lost: neutral dashed obsidian/gray disabled pointer
+   */
+  private drawVirtualCursor(
     ctx: CanvasRenderingContext2D,
     cursor: AirCursorCoordinates,
+    preferences: AirSpaceUserPreferences,
+    hoveredTargetLabel: string | null,
   ): void {
     const { x, y } = cursor.screenPoint;
+    const scale = preferences.cursorSize;
+    const state = cursor.visualState;
+
     ctx.save();
 
-    const radius = cursor.isSelecting ? 15 : 20;
-    ctx.strokeStyle = cursor.isSelecting
-      ? '#C6D47B'
-      : cursor.source === 'head'
-        ? 'rgba(198, 212, 123, 0.8)'
-        : cursor.source === 'gaze'
-          ? 'rgba(216, 162, 86, 0.85)'
-          : 'rgba(241, 237, 228, 0.72)';
-    ctx.lineWidth = cursor.isSelecting ? 2.2 : 1.5;
+    // Movement Trail (only visible during moving/hovering/dragging when cursor is active)
+    if (preferences.showCursorTrail && cursor.active && cursor.trail.length > 1) {
+      for (let i = 0; i < cursor.trail.length - 1; i++) {
+        const pt = cursor.trail[i];
+        const ratio = (i + 1) / cursor.trail.length;
+        ctx.fillStyle = `rgba(216, 121, 77, ${ratio * 0.28})`;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, Math.max(1.2, ratio * 3.4 * scale), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    if (state === 'tracking_lost' || !cursor.active) {
+      const r = 18 * scale;
+      ctx.strokeStyle = 'rgba(168, 163, 152, 0.42)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = 'rgba(168, 163, 152, 0.48)';
+      ctx.beginPath();
+      ctx.arc(x, y, 2.5 * scale, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = '500 10px "JetBrains Mono", monospace';
+      ctx.fillStyle = 'rgba(168, 163, 152, 0.72)';
+      ctx.fillText('LOCK PAUSED', x + r + 8, y + 3);
+      ctx.restore();
+      return;
+    }
+
+    const baseRadius = (state === 'selecting' ? 14 : state === 'dragging' ? 17 : state === 'hovering' ? 23 : 19) * scale;
+
+    if (state === 'selecting') {
+      // Terracotta selection pulse wave
+      const wave = (Math.sin(performance.now() * 0.015) + 1) * 0.5;
+      ctx.strokeStyle = `rgba(216, 121, 77, ${0.25 + (1 - wave) * 0.55})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, baseRadius + 6 + wave * 10 * scale, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(216, 121, 77, 0.22)';
+      ctx.beginPath();
+      ctx.arc(x, y, baseRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (state === 'dragging') {
+      // Object-attached rotated diamond clasp
+      const d = baseRadius + 4 * scale;
+      ctx.strokeStyle = '#C6D47B';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(x, y - d);
+      ctx.lineTo(x + d, y);
+      ctx.lineTo(x, y + d);
+      ctx.lineTo(x - d, y);
+      ctx.closePath();
+      ctx.stroke();
+    }
+
+    if (state === 'hovering') {
+      // Chartreuse corner brackets around hovered target point
+      const br = baseRadius + 4 * scale;
+      const arm = 7 * scale;
+      ctx.strokeStyle = '#C6D47B';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(x - br, y - br + arm);
+      ctx.lineTo(x - br, y - br);
+      ctx.lineTo(x - br + arm, y - br);
+      ctx.moveTo(x + br - arm, y - br);
+      ctx.lineTo(x + br, y - br);
+      ctx.lineTo(x + br, y - br + arm);
+      ctx.moveTo(x - br, y + br - arm);
+      ctx.lineTo(x - br, y + br);
+      ctx.lineTo(x - br + arm, y + br);
+      ctx.moveTo(x + br - arm, y + br);
+      ctx.lineTo(x + br, y + br);
+      ctx.lineTo(x + br, y + br - arm);
+      ctx.stroke();
+    }
+
+    // Main circular ring
+    ctx.strokeStyle =
+      state === 'selecting'
+        ? '#D8794D'
+        : state === 'dragging' || state === 'hovering'
+          ? '#C6D47B'
+          : state === 'moving'
+            ? 'rgba(241, 237, 228, 0.88)'
+            : 'rgba(241, 237, 228, 0.68)';
+    ctx.lineWidth = state === 'selecting' || state === 'dragging' ? 2.4 : 1.6;
     ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.arc(x, y, baseRadius, 0, Math.PI * 2);
     ctx.stroke();
 
+    // Dwell confirmation arc
     if (cursor.dwellProgress > 0.02) {
       ctx.strokeStyle = '#D8794D';
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
       ctx.arc(
         x,
         y,
-        radius + 5,
+        baseRadius + 6 * scale,
         -Math.PI / 2,
         -Math.PI / 2 + Math.PI * 2 * Math.min(1, cursor.dwellProgress),
       );
       ctx.stroke();
     }
 
-    ctx.fillStyle = cursor.isSelecting ? '#C6D47B' : '#D8794D';
+    // Precision badge or target label beside pointer
+    if (cursor.precisionMode || state === 'dragging' || (state === 'hovering' && hoveredTargetLabel)) {
+      const caption =
+        state === 'dragging'
+          ? 'HOLDING PANEL'
+          : state === 'hovering' && hoveredTargetLabel
+            ? hoveredTargetLabel
+            : 'PRECISION';
+      ctx.font = '500 10px "JetBrains Mono", monospace';
+      ctx.fillStyle = state === 'dragging' || state === 'hovering' ? '#C6D47B' : '#D8794D';
+      ctx.fillText(caption, x + baseRadius + 10, y - baseRadius * 0.4);
+    }
+
+    // Crisp inner dot
+    ctx.fillStyle =
+      state === 'selecting'
+        ? '#D8794D'
+        : state === 'dragging' || state === 'hovering'
+          ? '#C6D47B'
+          : '#D8794D';
     ctx.beginPath();
-    ctx.arc(x, y, cursor.isSelecting ? 4.5 : 3.2, 0, Math.PI * 2);
+    ctx.arc(x, y, (state === 'selecting' ? 5 : 3.3) * scale, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();

@@ -15,8 +15,9 @@ export interface UseAirSpaceResult {
   readonly pause: () => void;
   readonly resume: () => void;
   readonly startCalibration: () => void;
-  readonly advanceCalibration: () => void;
-  readonly completeCalibration: () => void;
+  readonly captureCalibrationTarget: () => { readonly ok: boolean; readonly reason?: string };
+  readonly enterWorkspaceAfterCalibration: () => void;
+  readonly enterWorkspaceFallback: () => void;
   readonly switchDevice: (deviceId: string) => Promise<void>;
   readonly changeResolution: (width: number, height: number) => Promise<void>;
   readonly updatePreferences: (patch: Partial<AirSpaceUserPreferences>) => void;
@@ -62,8 +63,9 @@ export function useAirSpace(): UseAirSpaceResult {
     pause: () => controller.pause(),
     resume: () => controller.resume(),
     startCalibration: () => controller.startCalibration(),
-    advanceCalibration: () => controller.advanceCalibrationStep(),
-    completeCalibration: () => controller.completeCalibration(),
+    captureCalibrationTarget: () => controller.captureCalibrationTarget(),
+    enterWorkspaceAfterCalibration: () => controller.enterWorkspaceAfterCalibration(),
+    enterWorkspaceFallback: () => controller.enterWorkspaceWithFallback(),
     switchDevice: (id: string) => controller.switchCameraDevice(id),
     changeResolution: (w: number, h: number) => controller.changeResolution(w, h),
     updatePreferences: (patch) => controller.updatePreferences(patch),

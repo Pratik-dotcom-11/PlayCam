@@ -1,46 +1,66 @@
+import { selectPreferredHand } from './AirCalibrationManager';
 import {
-  cameraToNormalizedViewport,
+  calibratedToNormalizedViewport,
+  cameraToCalibratedMovement,
   clamp01,
   normalizedViewportToScreen,
 } from './coordinates';
 import type {
   AirCalibrationData,
   AirCursorCoordinates,
+  AirCursorVisualState,
   AirGazeEstimate,
+  AirGestureEvent,
   AirHandLandmarkFrame,
   AirHeadPose,
   AirPointerSource,
   AirSpaceUserPreferences,
+  CalibratedMovementPoint,
   NormalizedViewportPoint,
+  ScreenPoint,
 } from './types';
+
+const MAX_TRAIL_LENGTH = 12;
 
 const INACTIVE_CURSOR: AirCursorCoordinates = {
   active: false,
   source: 'none',
+  visualState: 'tracking_lost',
   cameraPoint: null,
+  calibratedPoint: null,
   normalizedPoint: { space: 'normalized', x: 0.5, y: 0.5 },
   screenPoint: { space: 'screen', x: 0, y: 0 },
+  trail: [],
   velocityPxPerSec: 0,
   dwellProgress: 0,
   isSelecting: false,
+  precisionMode: false,
+  preferredHandUsed: null,
 };
 
 /**
- * Translates calibrated hand landmarks, head direction, or optional iris gaze
- * into smooth screen-mapped spatial cursor coordinates.
- * Completely inactive unless AirSpace is in 'calibrating' or 'active' state.
+ * Translates calibrated index-fingertip landmarks, head direction, or optional iris gaze
+ * into low-latency filtered screen coordinates across normal, precision, rapid, and tracking-lost states.
  */
 export class AirCursorController {
   private smoothedNorm: NormalizedViewportPoint = { space: 'normalized', x: 0.5, y: 0.5 };
-  private lastScreen = { x: 0, y: 0 };
+  private lastScreen: ScreenPoint = { space: 'screen', x: 0, y: 0 };
+  private lastCalibrated: CalibratedMovementPoint | null = null;
+  private trail: ScreenPoint[] = [];
   private lastTimestampMs = 0;
   private hasCursorSample = false;
+  private hadSignalLoss = false;
+  private reacquireBlendRemaining = 0;
 
   public reset(): void {
     this.smoothedNorm = { space: 'normalized', x: 0.5, y: 0.5 };
-    this.lastScreen = { x: 0, y: 0 };
+    this.lastScreen = { space: 'screen', x: 0, y: 0 };
+    this.lastCalibrated = null;
+    this.trail = [];
     this.lastTimestampMs = 0;
     this.hasCursorSample = false;
+    this.hadSignalLoss = false;
+    this.reacquireBlendRemaining = 0;
   }
 
   public getInactiveCursor(): AirCursorCoordinates {
@@ -75,15 +95,25 @@ export class AirCursorController {
     } = options;
 
     if (!enabled) {
-      return INACTIVE_CURSOR;
+      this.hadSignalLoss = true;
+      this.trail = [];
+      return {
+        ...INACTIVE_CURSOR,
+        normalizedPoint: this.smoothedNorm,
+        screenPoint: this.hasCursorSample
+          ? normalizedViewportToScreen(this.smoothedNorm, viewportWidth, viewportHeight)
+          : INACTIVE_CURSOR.screenPoint,
+      };
     }
 
-    const primaryHand = hands[0] ?? null;
-    const handPoint = primaryHand?.indexTip ?? primaryHand?.palmCenter ?? null;
+    const activeHand = selectPreferredHand(hands, preferences.preferredHand);
+    const handPoint = activeHand?.indexTip ?? activeHand?.palmCenter ?? null;
 
     let source: AirPointerSource = 'none';
     let targetNorm: NormalizedViewportPoint | null = null;
+    let calibratedPoint: CalibratedMovementPoint | null = null;
     let cameraPoint = handPoint;
+    const preferredHandUsed = activeHand?.handedness ?? null;
 
     const wantHand =
       preferences.pointerMode === 'hand' ||
@@ -99,17 +129,17 @@ export class AirCursorController {
 
     if (wantHand && handPoint) {
       source = 'hand';
-      const mapped = cameraToNormalizedViewport(
+      calibratedPoint = cameraToCalibratedMovement(
         handPoint,
         preferences.mirrored,
         calibration.reachBounds,
+        preferences.movementRange,
       );
-      const gain = preferences.handSensitivity;
-      targetNorm = {
-        space: 'normalized',
-        x: clamp01(0.5 + (mapped.x - 0.5) * gain),
-        y: clamp01(0.5 + (mapped.y - 0.5) * gain),
-      };
+      targetNorm = calibratedToNormalizedViewport(calibratedPoint, {
+        sensitivity: preferences.handSensitivity,
+        acceleration: preferences.cursorAcceleration,
+        precisionMode: preferences.precisionMode,
+      });
     } else if (wantGaze) {
       source = 'gaze';
       cameraPoint = null;
@@ -117,7 +147,7 @@ export class AirCursorController {
     } else if (wantHead && headPose.available) {
       source = 'head';
       cameraPoint = null;
-      const gain = 0.48 * preferences.headSensitivity;
+      const gain = 0.48 * preferences.headSensitivity * (preferences.precisionMode ? 0.55 : 1);
       const dirX = preferences.mirrored ? -headPose.normalizedX : headPose.normalizedX;
       targetNorm = {
         space: 'normalized',
@@ -127,11 +157,27 @@ export class AirCursorController {
     }
 
     if (!targetNorm) {
+      // Safe Freeze on Tracking Loss: preserve last safe position and suppress trail
+      this.hadSignalLoss = true;
+      this.trail = [];
       return {
         ...INACTIVE_CURSOR,
-        dwellProgress: 0,
+        visualState: 'tracking_lost',
+        calibratedPoint: this.lastCalibrated,
+        normalizedPoint: this.smoothedNorm,
+        screenPoint: this.hasCursorSample
+          ? normalizedViewportToScreen(this.smoothedNorm, viewportWidth, viewportHeight)
+          : normalizedViewportToScreen(this.smoothedNorm, viewportWidth, viewportHeight),
+        precisionMode: preferences.precisionMode,
       };
     }
+
+    if (this.hadSignalLoss) {
+      this.hadSignalLoss = false;
+      this.reacquireBlendRemaining = 7;
+    }
+
+    this.lastCalibrated = calibratedPoint;
 
     if (!this.hasCursorSample) {
       this.smoothedNorm = targetNorm;
@@ -141,14 +187,36 @@ export class AirCursorController {
       const dy = targetNorm.y - this.smoothedNorm.y;
       const dist = Math.hypot(dx, dy);
 
-      if (dist > 0.0028) {
+      // Dead-zone suppresses micro-tremor jitter cleanly while keeping responsiveness outside radius
+      const effectiveDeadZone = preferences.precisionMode
+        ? preferences.deadZone * 1.15
+        : preferences.deadZone;
+
+      if (dist > effectiveDeadZone) {
         const baseAlpha = Math.max(0.1, Math.min(0.85, preferences.cursorSmoothing));
-        const speedBoost = Math.min(0.32, dist * 1.9);
-        const alpha = Math.min(0.9, baseAlpha + speedBoost);
+
+        let alpha: number;
+        if (this.reacquireBlendRemaining > 0) {
+          // Anti-jump re-acquisition glide when hand re-enters frame
+          this.reacquireBlendRemaining -= 1;
+          alpha = 0.24;
+        } else if (preferences.precisionMode || dist < 0.015) {
+          // Slow / precision regime: tighter tremor damping
+          alpha = Math.max(0.1, baseAlpha * 0.72);
+        } else if (dist > 0.045) {
+          // Rapid sweep regime: near-zero lag
+          alpha = Math.min(0.94, baseAlpha + Math.min(0.48, dist * 2.4));
+        } else {
+          // Normal movement regime
+          alpha = Math.min(0.88, baseAlpha + dist * 1.4);
+        }
+
+        // Remove dead-zone step bias proportionally so movement past deadZone starts silky-smooth
+        const excessRatio = effectiveDeadZone > 0 ? Math.max(0, (dist - effectiveDeadZone) / dist) : 1;
         this.smoothedNorm = {
           space: 'normalized',
-          x: this.smoothedNorm.x + dx * alpha,
-          y: this.smoothedNorm.y + dy * alpha,
+          x: clamp01(this.smoothedNorm.x + dx * excessRatio * alpha),
+          y: clamp01(this.smoothedNorm.y + dy * excessRatio * alpha),
         };
       }
     }
@@ -163,25 +231,76 @@ export class AirCursorController {
       this.lastTimestampMs > 0
         ? Math.max(0.008, Math.min(0.25, (nowMs - this.lastTimestampMs) / 1000))
         : 1 / 60;
-    const velocityPxPerSec =
-      this.lastTimestampMs > 0
-        ? Math.round(
-            Math.hypot(screenPoint.x - this.lastScreen.x, screenPoint.y - this.lastScreen.y) / dt,
-          )
-        : 0;
+    const stepPx = Math.hypot(screenPoint.x - this.lastScreen.x, screenPoint.y - this.lastScreen.y);
+    const velocityPxPerSec = this.lastTimestampMs > 0 ? Math.round(stepPx / dt) : 0;
 
-    this.lastScreen = { x: screenPoint.x, y: screenPoint.y };
+    if (preferences.showCursorTrail) {
+      if (stepPx >= 2) {
+        this.trail = [...this.trail, screenPoint].slice(-MAX_TRAIL_LENGTH);
+      } else if (this.trail.length > 0) {
+        this.trail = this.trail.slice(1);
+      }
+    } else {
+      this.trail = [];
+    }
+
+    this.lastScreen = screenPoint;
     this.lastTimestampMs = nowMs;
+
+    const visualState: AirCursorVisualState = isSelecting
+      ? 'selecting'
+      : velocityPxPerSec > 48
+        ? 'moving'
+        : 'idle';
 
     return {
       active: true,
       source,
+      visualState,
       cameraPoint,
+      calibratedPoint,
       normalizedPoint: this.smoothedNorm,
       screenPoint,
+      trail: this.trail,
       velocityPxPerSec,
       dwellProgress,
       isSelecting,
+      precisionMode: preferences.precisionMode,
+      preferredHandUsed,
+    };
+  }
+
+  /**
+   * Enriches base kinematic cursor with live interaction state (hovering / dragging / selecting).
+   */
+  public resolveVisualState(
+    cursor: AirCursorCoordinates,
+    options: {
+      readonly hoveredTargetId: string | null;
+      readonly draggingPanelId: string | null;
+      readonly gesture: AirGestureEvent;
+    },
+  ): AirCursorCoordinates {
+    if (!cursor.active) {
+      return { ...cursor, visualState: 'tracking_lost' };
+    }
+
+    let visualState: AirCursorVisualState = cursor.visualState;
+    if (options.draggingPanelId) {
+      visualState = 'dragging';
+    } else if (options.gesture.isPinching || options.gesture.kind === 'dwell_confirm') {
+      visualState = 'selecting';
+    } else if (options.hoveredTargetId) {
+      visualState = 'hovering';
+    } else if (cursor.velocityPxPerSec > 48) {
+      visualState = 'moving';
+    } else {
+      visualState = 'idle';
+    }
+
+    return {
+      ...cursor,
+      visualState,
     };
   }
 }

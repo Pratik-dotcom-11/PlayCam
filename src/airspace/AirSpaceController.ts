@@ -54,12 +54,12 @@ const EMPTY_GAZE: AirGazeEstimate = {
   reason: 'Gaze tracking idle.',
 };
 
-const LOST_GRACE_FRAMES = 14;
+const LOST_GRACE_FRAMES = 12;
 
 /**
  * Top-level AirSpace coordinator managing lifecycle transitions, camera hardware,
- * non-overlapping MediaPipe Hand & Face inference, calibration, pointer mapping,
- * low-light monitoring, and spatial UI interactions.
+ * non-overlapping MediaPipe Hand & Face inference, 5-point calibration, adaptive cursor filtering,
+ * low-light monitoring, tracking-loss safety, and spatial UI interactions.
  */
 export class AirSpaceController {
   public readonly settings: AirSpaceSettings;
@@ -115,6 +115,7 @@ export class AirSpaceController {
   private latestGesture: AirGestureEvent = EMPTY_GESTURE;
   private latestDwellProgress = 0;
   private hoveredTargetId: string | null = null;
+  private hoveredTargetLabel: string | null = null;
   private draggingPanelId: string | null = null;
   private recentInteractions: readonly AirInteractionEvent[] = [];
   private interactionCount = 0;
@@ -202,10 +203,6 @@ export class AirSpaceController {
     }
   }
 
-  /**
-   * Executes the full AirSpace Launch sequence:
-   * initializing -> camera_permission_requested -> camera_ready -> loading_models -> tracking -> calibrating
-   */
   public async launch(): Promise<void> {
     if (
       this.lifecycle === 'initializing' ||
@@ -283,25 +280,36 @@ export class AirSpaceController {
     if (this.lifecycle === 'inactive' || this.lifecycle === 'error' || this.lifecycle === 'exiting') {
       return;
     }
+    this.interactionEngine.reset();
     this.calibrationManager.beginCalibration();
     this.transitionTo('calibrating');
   }
 
-  public advanceCalibrationStep(): void {
-    if (this.lifecycle !== 'calibrating') return;
-    const next = this.calibrationManager.advanceStep();
-    if (next.completed) {
-      this.settings.saveStoredCalibration(next);
+  public captureCalibrationTarget(): { readonly ok: boolean; readonly reason?: string } {
+    if (this.lifecycle !== 'calibrating') {
+      return { ok: false, reason: 'Calibration is not active.' };
+    }
+    const result = this.calibrationManager.captureCurrentTargetManual();
+    const cal = this.calibrationManager.getData();
+    if (cal.completed) {
+      this.settings.saveStoredCalibration(cal);
+    }
+    this.emitNow();
+    return result;
+  }
+
+  public enterWorkspaceAfterCalibration(): void {
+    const cal = this.calibrationManager.getData();
+    if (cal.completed && this.cameraManager.getSnapshot().ready) {
+      this.settings.saveStoredCalibration(cal);
+      this.consecutiveEmptyFrames = 0;
       this.transitionTo('active');
-    } else {
-      this.emitNow();
     }
   }
 
-  public completeCalibration(): void {
-    const done = this.calibrationManager.completeCalibration();
-    this.settings.saveStoredCalibration(done);
+  public enterWorkspaceWithFallback(): void {
     if (this.cameraManager.getSnapshot().ready) {
+      this.consecutiveEmptyFrames = 0;
       this.transitionTo('active');
     }
   }
@@ -341,6 +349,9 @@ export class AirSpaceController {
     this.lowLightWarning = false;
     this.averageLuma = null;
     this.latestGesture = EMPTY_GESTURE;
+    this.hoveredTargetId = null;
+    this.hoveredTargetLabel = null;
+    this.draggingPanelId = null;
     this.errorMessage = null;
     this.transitionTo('inactive');
   }
@@ -513,7 +524,6 @@ export class AirSpaceController {
       const prefs = this.settings.getPreferences();
       const cal = this.calibrationManager.getData();
 
-      // Lightweight periodic luminance probe for low-light warning
       const lumaSample = this.lumaMonitor.sample(video, nowMs);
       this.averageLuma = lumaSample.luma;
       this.lowLightWarning = lumaSample.lowLight;
@@ -544,7 +554,6 @@ export class AirSpaceController {
           ? infMs
           : Math.round(this.emaInferenceMs * 0.8 + infMs * 0.2);
 
-      // Measure actual vision processing throughput (Processing FPS)
       this.processingCount += 1;
       const elapsedProc = nowMs - this.processingWindowStartMs;
       if (elapsedProc >= 850) {
@@ -554,17 +563,34 @@ export class AirSpaceController {
       }
 
       if (this.lifecycle === 'calibrating') {
-        this.calibrationManager.recordSample(
+        const gestureNow = this.gestureRecognizer.process(
           this.latestHands,
-          this.latestFaces,
-          this.latestHeadPose,
-          this.latestGaze,
-          prefs.mirrored,
+          prefs.pinchThreshold,
+          0,
+          false,
+          nowMs,
+          prefs.preferredHand,
         );
+        const updated = this.calibrationManager.recordSample({
+          hands: this.latestHands,
+          faces: this.latestFaces,
+          headPose: this.latestHeadPose,
+          gaze: this.latestGaze,
+          mirrored: prefs.mirrored,
+          confidenceThreshold: prefs.confidenceThreshold,
+          preferredHand: prefs.preferredHand,
+          isPinching: gestureNow.kind === 'pinch_select_start',
+        });
+        if (updated.completed) {
+          this.settings.saveStoredCalibration(updated);
+        }
       }
 
       if (this.lifecycle === 'active' || this.lifecycle === 'tracking_lost') {
-        const hasSignal = this.latestHands.length > 0 || this.latestFaces.length > 0;
+        const hasSignal =
+          prefs.pointerMode === 'hand'
+            ? this.latestHands.length > 0
+            : this.latestHands.length > 0 || this.latestFaces.length > 0;
         if (hasSignal) {
           this.consecutiveEmptyFrames = 0;
           if (this.lifecycle === 'tracking_lost') {
@@ -575,6 +601,9 @@ export class AirSpaceController {
           if (this.consecutiveEmptyFrames >= LOST_GRACE_FRAMES && this.lifecycle === 'active') {
             this.lifecycle = 'tracking_lost';
             this.interactionEngine.reset();
+            this.hoveredTargetId = null;
+            this.hoveredTargetLabel = null;
+            this.draggingPanelId = null;
           }
         }
       }
@@ -603,12 +632,14 @@ export class AirSpaceController {
       return;
     }
 
-    // Fallback inference trigger when requestVideoFrameCallback is unavailable
     if (this.vfcId === null) {
       this.runVideoInferenceIfReady(video, nowMs);
     }
 
-    const pointerEnabled = this.lifecycle === 'active' || this.lifecycle === 'calibrating';
+    const cal = this.calibrationManager.getData();
+    const pointerEnabled =
+      this.lifecycle === 'active' ||
+      (this.lifecycle === 'calibrating' && cal.step === 'complete');
 
     this.latestGesture = this.gestureRecognizer.process(
       this.latestHands,
@@ -616,14 +647,15 @@ export class AirSpaceController {
       this.latestDwellProgress,
       false,
       nowMs,
+      prefs.preferredHand,
     );
 
-    const cursor = this.cursorController.update({
+    const baseCursor = this.cursorController.update({
       enabled: pointerEnabled,
       hands: this.latestHands,
       headPose: this.latestHeadPose,
       gaze: this.latestGaze,
-      calibration: this.calibrationManager.getData(),
+      calibration: cal,
       preferences: prefs,
       viewportWidth: this.viewportSize.width,
       viewportHeight: this.viewportSize.height,
@@ -634,7 +666,7 @@ export class AirSpaceController {
 
     const interactionTick = this.interactionEngine.process({
       lifecycle: this.lifecycle,
-      cursor,
+      cursor: baseCursor,
       gesture: this.latestGesture,
       preferences: prefs,
       windowManager: this.windowManager,
@@ -647,10 +679,26 @@ export class AirSpaceController {
     this.recentInteractions = interactionTick.recentInteractions;
     this.interactionCount = interactionTick.interactionCount;
 
-    const syncedCursor = {
-      ...cursor,
-      dwellProgress: this.latestDwellProgress,
-    };
+    const syncedCursor = this.cursorController.resolveVisualState(
+      {
+        ...baseCursor,
+        dwellProgress: this.latestDwellProgress,
+      },
+      {
+        hoveredTargetId: this.hoveredTargetId,
+        draggingPanelId: this.draggingPanelId,
+        gesture: {
+          ...this.latestGesture,
+          kind: interactionTick.dwellConfirmed ? 'dwell_confirm' : this.latestGesture.kind,
+        },
+      },
+    );
+
+    // Resolve hover target label cleanly when hovering an element
+    const latestHoverEv = this.recentInteractions.find(
+      (ev) => ev.targetId && ev.targetId === this.hoveredTargetId,
+    );
+    this.hoveredTargetLabel = latestHoverEv?.targetLabel ?? this.hoveredTargetId;
 
     if (this.canvasEl) {
       this.renderer.render({
@@ -668,8 +716,9 @@ export class AirSpaceController {
           dwellProgress: this.latestDwellProgress,
           kind: interactionTick.dwellConfirmed ? 'dwell_confirm' : this.latestGesture.kind,
         },
-        calibration: this.calibrationManager.getData(),
+        calibration: cal,
         preferences: prefs,
+        hoveredTargetLabel: this.hoveredTargetLabel,
       });
     }
 
@@ -721,24 +770,34 @@ export class AirSpaceController {
   }
 
   private buildSnapshot(
-    cursorOverride?: ReturnType<AirCursorController['update']>,
+    cursorOverride?: ReturnType<AirCursorController['resolveVisualState']>,
   ): AirSpaceSnapshot {
     const prefs = this.settings.getPreferences();
+    const cal = this.calibrationManager.getData();
     const cursor =
       cursorOverride ??
-      this.cursorController.update({
-        enabled: this.lifecycle === 'active' || this.lifecycle === 'calibrating',
-        hands: this.latestHands,
-        headPose: this.latestHeadPose,
-        gaze: this.latestGaze,
-        calibration: this.calibrationManager.getData(),
-        preferences: prefs,
-        viewportWidth: this.viewportSize.width,
-        viewportHeight: this.viewportSize.height,
-        isSelecting: this.latestGesture.isPinching,
-        dwellProgress: this.latestDwellProgress,
-        nowMs: performance.now(),
-      });
+      this.cursorController.resolveVisualState(
+        this.cursorController.update({
+          enabled:
+            this.lifecycle === 'active' ||
+            (this.lifecycle === 'calibrating' && cal.step === 'complete'),
+          hands: this.latestHands,
+          headPose: this.latestHeadPose,
+          gaze: this.latestGaze,
+          calibration: cal,
+          preferences: prefs,
+          viewportWidth: this.viewportSize.width,
+          viewportHeight: this.viewportSize.height,
+          isSelecting: this.latestGesture.isPinching,
+          dwellProgress: this.latestDwellProgress,
+          nowMs: performance.now(),
+        }),
+        {
+          hoveredTargetId: this.hoveredTargetId,
+          draggingPanelId: this.draggingPanelId,
+          gesture: this.latestGesture,
+        },
+      );
 
     return {
       lifecycle: this.lifecycle,
@@ -751,7 +810,7 @@ export class AirSpaceController {
       faces: this.latestFaces,
       gesture: this.latestGesture,
       cursor,
-      calibration: this.calibrationManager.getData(),
+      calibration: cal,
       panels: this.windowManager.getPanels(),
       preferences: prefs,
       hoveredTargetId: this.hoveredTargetId,
@@ -762,7 +821,7 @@ export class AirSpaceController {
   }
 
   private emitSnapshot(
-    cursorOverride?: ReturnType<AirCursorController['update']>,
+    cursorOverride?: ReturnType<AirCursorController['resolveVisualState']>,
   ): void {
     const snap = this.buildSnapshot(cursorOverride);
     for (const listener of this.listeners) {
