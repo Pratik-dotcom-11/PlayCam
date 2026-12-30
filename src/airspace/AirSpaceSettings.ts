@@ -1,19 +1,24 @@
 import type { AirCalibrationData, AirSpaceUserPreferences } from './types';
 
-const PREFS_STORAGE_KEY = 'playcam_airspace_prefs_v1';
-const CALIBRATION_STORAGE_KEY = 'playcam_airspace_calibration_v1';
+const PREFS_STORAGE_KEY = 'playcam_airspace_prefs_v2';
+const CALIBRATION_STORAGE_KEY = 'playcam_airspace_calibration_v2';
 
 export const DEFAULT_AIRSPACE_PREFERENCES: AirSpaceUserPreferences = {
   pointerMode: 'auto',
   mirrored: true,
+  confidenceThreshold: 0.52,
   cursorSmoothing: 0.34,
   handSensitivity: 1.0,
   headSensitivity: 1.0,
+  gazeSensitivity: 1.0,
   dwellDurationMs: 1150,
   pinchThreshold: 0.34,
   showTrackingOverlay: true,
+  showFaceMesh: true,
   showHeadAxes: true,
+  enableGazeTracking: false,
   enableDwellSelect: true,
+  lowLightCompensation: true,
 };
 
 export const DEFAULT_CALIBRATION_DATA: AirCalibrationData = {
@@ -22,6 +27,7 @@ export const DEFAULT_CALIBRATION_DATA: AirCalibrationData = {
   sampleCount: 0,
   neutralHandPoint: { space: 'camera', x: 0.5, y: 0.5, z: 0 },
   neutralHeadPose: { pitch: 0, yaw: 0, roll: 0 },
+  neutralGazeOffset: { horizontal: 0, vertical: 0 },
   reachBounds: {
     minX: 0.16,
     maxX: 0.84,
@@ -51,6 +57,10 @@ export class AirSpaceSettings {
     const next: AirSpaceUserPreferences = {
       ...this.preferences,
       ...patch,
+      confidenceThreshold:
+        typeof patch.confidenceThreshold === 'number'
+          ? Math.max(0.25, Math.min(0.85, patch.confidenceThreshold))
+          : this.preferences.confidenceThreshold,
       cursorSmoothing:
         typeof patch.cursorSmoothing === 'number'
           ? Math.max(0.1, Math.min(0.85, patch.cursorSmoothing))
@@ -63,6 +73,10 @@ export class AirSpaceSettings {
         typeof patch.headSensitivity === 'number'
           ? Math.max(0.5, Math.min(1.8, patch.headSensitivity))
           : this.preferences.headSensitivity,
+      gazeSensitivity:
+        typeof patch.gazeSensitivity === 'number'
+          ? Math.max(0.6, Math.min(2.0, patch.gazeSensitivity))
+          : this.preferences.gazeSensitivity,
       dwellDurationMs:
         typeof patch.dwellDurationMs === 'number'
           ? Math.max(600, Math.min(2200, Math.round(patch.dwellDurationMs)))

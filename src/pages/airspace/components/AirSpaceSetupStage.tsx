@@ -5,10 +5,11 @@ import {
   CameraOff,
   Check,
   Crosshair,
+  Eye,
   Loader2,
   RotateCcw,
 } from 'lucide-react';
-import type { AirSpaceSnapshot } from '../../../airspace';
+import type { AirSpaceSnapshot, AirSpaceUserPreferences } from '../../../airspace';
 
 interface AirSpaceSetupStageProps {
   readonly snapshot: AirSpaceSnapshot;
@@ -16,6 +17,7 @@ interface AirSpaceSetupStageProps {
   readonly onStopCamera: () => void;
   readonly onAdvanceCalibration: () => void;
   readonly onCompleteCalibration: () => void;
+  readonly onUpdatePreferences: (patch: Partial<AirSpaceUserPreferences>) => void;
 }
 
 const CALIBRATION_COPY = {
@@ -23,14 +25,14 @@ const CALIBRATION_COPY = {
     stepNum: '01 / 03',
     title: 'Hold neutral posture',
     instruction:
-      'Keep your face centered and hold your active hand comfortably near the center reticle while AirSpace samples your neutral baseline.',
+      'Keep your face centered looking forward and hold your active hand near the center reticle while AirSpace samples neutral hand, head-direction, and optional iris-gaze baselines.',
     actionLabel: 'Set Neutral & Next',
   },
   reach_bounds: {
     stepNum: '02 / 03',
     title: 'Sweep your reach zone',
     instruction:
-      'Move your index finger gently toward top-left and bottom-right within your comfortable view so AirSpace maps your workspace boundaries.',
+      'Move your index finger gently toward top-left and bottom-right within comfortable view so AirSpace maps your workspace boundaries.',
     actionLabel: 'Lock Reach Zone',
   },
   select_check: {
@@ -54,8 +56,18 @@ export function AirSpaceSetupStage({
   onStopCamera,
   onAdvanceCalibration,
   onCompleteCalibration,
+  onUpdatePreferences,
 }: AirSpaceSetupStageProps) {
-  const { lifecycle, camera, tracking, calibration, errorMessage, headPose } = snapshot;
+  const {
+    lifecycle,
+    camera,
+    tracking,
+    calibration,
+    errorMessage,
+    headPose,
+    gaze,
+    preferences,
+  } = snapshot;
 
   if (lifecycle === 'error') {
     return (
@@ -115,6 +127,11 @@ export function AirSpaceSetupStage({
               AirSpace Calibration
             </span>
             <span className="font-mono text-[11px] text-[#C6D47B]">{info.stepNum}</span>
+            {tracking.availability.delegateUsed ? (
+              <span className="hidden sm:inline font-mono text-[10.5px] text-[#8B927E]">
+                Delegate: {tracking.availability.delegateUsed}
+              </span>
+            ) : null}
           </div>
 
           <button
@@ -144,20 +161,41 @@ export function AirSpaceSetupStage({
 
             <div className="flex flex-col items-end gap-1 font-mono text-[11px] tabular-nums">
               <span className={handDetected ? 'text-[#C6D47B]' : 'text-[#8B927E]'}>
-                Hand: {handDetected ? 'LOCKED' : tracking.availability.handAvailable ? 'SEARCHING' : 'UNAVAILABLE'}
+                Hands: {handDetected ? `${tracking.handsDetected} LOCKED` : tracking.availability.handAvailable ? 'SEARCHING' : 'UNAVAILABLE'}
               </span>
               <span className={faceDetected ? 'text-[#C6D47B]' : 'text-[#8B927E]'}>
-                Face: {faceDetected ? `Y ${headPose.orientation.yaw}° P ${headPose.orientation.pitch}°` : tracking.availability.faceAvailable ? 'SEARCHING' : 'UNAVAILABLE'}
+                Head: {faceDetected ? `${headPose.direction} (Y ${headPose.orientation.yaw}° P ${headPose.orientation.pitch}°)` : tracking.availability.faceAvailable ? 'SEARCHING' : 'UNAVAILABLE'}
               </span>
               <span className="text-[#A8A398]">Samples: {calibration.sampleCount}</span>
             </div>
           </div>
 
           <div className="pt-3 border-t border-[rgba(241,237,228,0.10)] flex flex-wrap items-center justify-between gap-3">
-            <span className="font-mono text-[11px] text-[#787469]">
-              Bounds [{calibration.reachBounds.minX.toFixed(2)}..{calibration.reachBounds.maxX.toFixed(2)},{' '}
-              {calibration.reachBounds.minY.toFixed(2)}..{calibration.reachBounds.maxY.toFixed(2)}]
-            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-mono text-[11px] text-[#787469]">
+                Bounds [{calibration.reachBounds.minX.toFixed(2)}..{calibration.reachBounds.maxX.toFixed(2)},{' '}
+                {calibration.reachBounds.minY.toFixed(2)}..{calibration.reachBounds.maxY.toFixed(2)}]
+              </span>
+
+              {tracking.availability.gazeSupported ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdatePreferences({ enableGazeTracking: !preferences.enableGazeTracking })
+                  }
+                  className={`px-2.5 h-7 inline-flex items-center gap-1.5 border font-mono text-[10.5px] cursor-pointer transition-colors ${
+                    preferences.enableGazeTracking
+                      ? 'border-[#D8A256]/70 bg-[#D8A256]/14 text-[#D8A256]'
+                      : 'border-[rgba(241,237,228,0.14)] bg-[#24231F] text-[#A8A398]'
+                  }`}
+                >
+                  <Eye className="w-3 h-3" aria-hidden="true" />
+                  <span>
+                    Iris Gaze (Approx): {preferences.enableGazeTracking ? (gaze.available ? `ON ${Math.round(gaze.confidence * 100)}%` : 'ON') : 'OFF'}
+                  </span>
+                </button>
+              ) : null}
+            </div>
 
             <div className="flex items-center gap-2.5">
               <button
@@ -190,12 +228,12 @@ export function AirSpaceSetupStage({
       active: lifecycle === 'initializing' || lifecycle === 'camera_permission_requested',
     },
     {
-      label: 'Hand Landmarker availability',
+      label: 'Hand Landmarker availability (21 × 2 hands)',
       done: tracking.availability.handAvailable,
       active: lifecycle === 'loading_models' || tracking.availability.handModelState === 'loading',
     },
     {
-      label: 'Face & Head Pose availability',
+      label: 'Face Mesh, Head Pose & Iris Landmarks',
       done: tracking.availability.faceAvailable,
       active: lifecycle === 'loading_models' || tracking.availability.faceModelState === 'loading',
     },

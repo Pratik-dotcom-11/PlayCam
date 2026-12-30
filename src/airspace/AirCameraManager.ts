@@ -7,11 +7,12 @@ import type {
 import type { AirCameraSnapshot } from './types';
 
 export type AirCameraStateListener = (state: CameraState) => void;
+export type AirCameraDisconnectListener = (reason: string) => void;
 
 /**
  * AirSpace camera lifecycle wrapper around PlayCam's CameraService.
- * Strictly handles permission gating, device switching, FPS pacing telemetry,
- * and deterministic hardware track cleanup on stop/exit.
+ * Handles permission gating, devicechange hot-plugging, stream disconnect detection,
+ * resolution changes, FPS telemetry, and deterministic track cleanup.
  */
 export class AirCameraManager {
   private readonly service = new CameraService();
@@ -21,6 +22,33 @@ export class AirCameraManager {
   private lastVideoTime = -1;
   private frameCounter = 0;
   private lastWindowMs = 0;
+  private disconnectListeners = new Set<AirCameraDisconnectListener>();
+  private deviceChangeBound: (() => void) | null = null;
+  private hadActiveStream = false;
+
+  constructor() {
+    this.service.subscribe((next) => {
+      // Detect unexpected external camera disconnection (hardware unplugged / OS revoked)
+      if (this.hadActiveStream && next.status === 'idle') {
+        this.hadActiveStream = false;
+        this.fpsValue = null;
+        this.stopFpsSampling();
+        for (const cb of this.disconnectListeners) {
+          cb('Camera stream ended or device was disconnected.');
+        }
+      }
+      if (next.status === 'active') {
+        this.hadActiveStream = true;
+      }
+    });
+
+    if (typeof navigator !== 'undefined' && navigator.mediaDevices?.addEventListener) {
+      this.deviceChangeBound = () => {
+        void this.refreshDevices();
+      };
+      navigator.mediaDevices.addEventListener('devicechange', this.deviceChangeBound);
+    }
+  }
 
   public getCapabilities(): CameraCapabilitySnapshot {
     return probeCameraCapabilities();
@@ -33,17 +61,26 @@ export class AirCameraManager {
   public getSnapshot(): AirCameraSnapshot {
     const raw = this.service.getState();
     return {
+      status: raw.status,
       ready: raw.status === 'active' && Boolean(this.videoElement?.srcObject),
       width: raw.width,
       height: raw.height,
       fps: this.fpsValue,
       activeDeviceId: raw.activeDeviceId,
       availableDevices: raw.availableDevices,
+      errorMessage: raw.errorMessage,
     };
   }
 
   public subscribe(listener: AirCameraStateListener): () => void {
     return this.service.subscribe(listener);
+  }
+
+  public onUnexpectedDisconnect(listener: AirCameraDisconnectListener): () => void {
+    this.disconnectListeners.add(listener);
+    return () => {
+      this.disconnectListeners.delete(listener);
+    };
   }
 
   public attachVideoElement(video: HTMLVideoElement | null): void {
@@ -62,6 +99,7 @@ export class AirCameraManager {
   }
 
   public async requestAndStart(config: Partial<CameraConstraintsConfig> = {}): Promise<MediaStream> {
+    this.hadActiveStream = false;
     const stream = await this.service.start({
       idealWidth: 1280,
       idealHeight: 720,
@@ -75,6 +113,7 @@ export class AirCameraManager {
         // Stream remains attached even if autoplay promise rejects
       });
     }
+    this.hadActiveStream = true;
     this.startFpsSampling();
     return stream;
   }
@@ -83,11 +122,20 @@ export class AirCameraManager {
     return this.requestAndStart({ deviceId });
   }
 
+  public async applyResolution(width: number, height: number): Promise<void> {
+    await this.service.applyResolution(width, height);
+    const stream = this.service.getStream();
+    if (this.videoElement && stream && this.videoElement.srcObject !== stream) {
+      this.videoElement.srcObject = stream;
+    }
+  }
+
   public async refreshDevices(): Promise<void> {
     await this.service.listVideoDevices().catch(() => []);
   }
 
   public stop(): void {
+    this.hadActiveStream = false;
     this.stopFpsSampling();
     this.fpsValue = null;
     this.service.stop();
@@ -97,6 +145,16 @@ export class AirCameraManager {
   }
 
   public dispose(): void {
+    this.hadActiveStream = false;
+    if (
+      this.deviceChangeBound &&
+      typeof navigator !== 'undefined' &&
+      navigator.mediaDevices?.removeEventListener
+    ) {
+      navigator.mediaDevices.removeEventListener('devicechange', this.deviceChangeBound);
+      this.deviceChangeBound = null;
+    }
+    this.disconnectListeners.clear();
     this.stopFpsSampling();
     this.fpsValue = null;
     if (this.videoElement) {
@@ -119,7 +177,7 @@ export class AirCameraManager {
         return;
       }
       const now = performance.now();
-      const elapsed = now - this.lastWindowMs;
+      const elapsed = now - windowStartFallback(this.lastWindowMs, now);
       if (elapsed >= 750) {
         this.fpsValue = Math.round((this.frameCounter * 1000) / elapsed);
         this.frameCounter = 0;
@@ -143,4 +201,8 @@ export class AirCameraManager {
       this.fpsTimerId = null;
     }
   }
+}
+
+function windowStartFallback(start: number, now: number): number {
+  return start > 0 && start <= now ? start : now;
 }

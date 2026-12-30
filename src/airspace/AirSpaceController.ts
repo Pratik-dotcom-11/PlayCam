@@ -8,9 +8,11 @@ import { AirHandTracker } from './AirHandTracker';
 import { AirInteractionEngine } from './AirInteractionEngine';
 import { AirSpaceRenderer } from './AirSpaceRenderer';
 import { AirSpaceSettings } from './AirSpaceSettings';
+import { VideoLumaMonitor } from './AirTrackingStability';
 import { AirWindowManager } from './AirWindowManager';
 import type {
   AirFaceLandmarkFrame,
+  AirGazeEstimate,
   AirGestureEvent,
   AirHandLandmarkFrame,
   AirHeadPose,
@@ -34,16 +36,30 @@ const EMPTY_GESTURE: AirGestureEvent = {
 
 const EMPTY_HEAD_POSE: AirHeadPose = {
   available: false,
+  source: 'none',
   orientation: { pitch: 0, yaw: 0, roll: 0 },
   normalizedX: 0,
   normalizedY: 0,
+  direction: 'Center',
+  confidence: 0,
+};
+
+const EMPTY_GAZE: AirGazeEstimate = {
+  supported: false,
+  available: false,
+  confidence: 0,
+  horizontal: 0,
+  vertical: 0,
+  normalizedPoint: { space: 'normalized', x: 0.5, y: 0.5 },
+  reason: 'Gaze tracking idle.',
 };
 
 const LOST_GRACE_FRAMES = 14;
 
 /**
  * Top-level AirSpace coordinator managing lifecycle transitions, camera hardware,
- * MediaPipe Hand & Face models, calibration, pointer mapping, and spatial UI interactions.
+ * non-overlapping MediaPipe Hand & Face inference, calibration, pointer mapping,
+ * low-light monitoring, and spatial UI interactions.
  */
 export class AirSpaceController {
   public readonly settings: AirSpaceSettings;
@@ -58,6 +74,8 @@ export class AirSpaceController {
   public readonly renderer: AirSpaceRenderer;
 
   private readonly listeners = new Set<AirSpaceListener>();
+  private readonly lumaMonitor = new VideoLumaMonitor();
+  private unsubscribeDisconnect: (() => void) | null = null;
   private canvasEl: HTMLCanvasElement | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private viewportSize = { width: 1280, height: 760 };
@@ -68,16 +86,31 @@ export class AirSpaceController {
   private disposed = false;
 
   private rafId = 0;
+  private vfcId: number | null = null;
+  private vfcVideo: (HTMLVideoElement & {
+    requestVideoFrameCallback?: (cb: () => void) => number;
+    cancelVideoFrameCallback?: (handle: number) => void;
+  }) | null = null;
   private loopActive = false;
+  private isInferring = false;
   private lastVideoTime = -1;
   private lastTimestampMs = -1;
   private lastInferenceAtMs = -1;
   private lastUiEmitAtMs = 0;
   private consecutiveEmptyFrames = 0;
 
+  private processingCount = 0;
+  private processingWindowStartMs = 0;
+  private processingFps: number | null = null;
+  private emaInferenceMs: number | null = null;
+  private overlappedSkips = 0;
+  private lowLightWarning = false;
+  private averageLuma: number | null = null;
+
   private latestHands: AirHandLandmarkFrame[] = [];
   private latestFaces: AirFaceLandmarkFrame[] = [];
   private latestHeadPose: AirHeadPose = EMPTY_HEAD_POSE;
+  private latestGaze: AirGazeEstimate = EMPTY_GAZE;
   private latestInferenceMs: number | null = null;
   private latestGesture: AirGestureEvent = EMPTY_GESTURE;
   private latestDwellProgress = 0;
@@ -88,15 +121,31 @@ export class AirSpaceController {
 
   constructor() {
     this.settings = new AirSpaceSettings();
+    const initialPrefs = this.settings.getPreferences();
     this.cameraManager = new AirCameraManager();
-    this.handTracker = new AirHandTracker(this.settings.getPreferences().cursorSmoothing);
-    this.faceTracker = new AirFaceTracker(this.settings.getPreferences().cursorSmoothing);
+    this.handTracker = new AirHandTracker(initialPrefs.cursorSmoothing);
+    this.faceTracker = new AirFaceTracker(initialPrefs.cursorSmoothing);
     this.gestureRecognizer = new AirGestureRecognizer();
     this.cursorController = new AirCursorController();
     this.interactionEngine = new AirInteractionEngine();
     this.calibrationManager = new AirCalibrationManager(this.settings.loadStoredCalibration());
     this.windowManager = new AirWindowManager();
     this.renderer = new AirSpaceRenderer();
+
+    this.unsubscribeDisconnect = this.cameraManager.onUnexpectedDisconnect((reason) => {
+      if (this.disposed || this.lifecycle === 'inactive' || this.lifecycle === 'exiting') {
+        return;
+      }
+      this.stopLoop();
+      this.interactionEngine.reset();
+      this.cursorController.reset();
+      this.latestHands = [];
+      this.latestFaces = [];
+      this.latestHeadPose = EMPTY_HEAD_POSE;
+      this.latestGaze = EMPTY_GAZE;
+      this.errorMessage = reason;
+      this.transitionTo('error');
+    });
 
     if (typeof window !== 'undefined') {
       this.viewportSize = {
@@ -177,10 +226,11 @@ export class AirSpaceController {
       return;
     }
 
+    const prefs = this.settings.getPreferences();
     this.transitionTo('camera_permission_requested');
     try {
       await this.cameraManager.requestAndStart({
-        mirrored: this.settings.getPreferences().mirrored,
+        mirrored: prefs.mirrored,
       });
     } catch (err) {
       if (this.disposed || reqSeq !== this.launchSeq) return;
@@ -197,8 +247,18 @@ export class AirSpaceController {
     this.transitionTo('loading_models');
 
     const [handReady, faceReady] = await Promise.all([
-      this.handTracker.load({ delegate: 'GPU' }),
-      this.faceTracker.load({ delegate: 'GPU' }),
+      this.handTracker.load({
+        numHands: 2,
+        minConfidence: prefs.confidenceThreshold,
+        smoothingAlpha: prefs.cursorSmoothing,
+        delegate: 'GPU',
+      }),
+      this.faceTracker.load({
+        numFaces: 1,
+        minConfidence: prefs.confidenceThreshold,
+        smoothingAlpha: prefs.cursorSmoothing,
+        delegate: 'GPU',
+      }),
     ]);
 
     if (this.disposed || reqSeq !== this.launchSeq) {
@@ -215,7 +275,6 @@ export class AirSpaceController {
     this.transitionTo('tracking');
     this.startLoop();
 
-    // Begin live guided calibration cleanly unless user restarts directly into workspace
     this.calibrationManager.beginCalibration();
     this.transitionTo('calibrating');
   }
@@ -268,12 +327,19 @@ export class AirSpaceController {
     this.interactionEngine.reset();
     this.cursorController.reset();
     this.gestureRecognizer.reset();
+    this.lumaMonitor.reset();
     this.cameraManager.stop();
     this.renderer.clear(this.canvasEl);
     this.latestHands = [];
     this.latestFaces = [];
     this.latestHeadPose = EMPTY_HEAD_POSE;
+    this.latestGaze = EMPTY_GAZE;
     this.latestInferenceMs = null;
+    this.emaInferenceMs = null;
+    this.processingFps = null;
+    this.overlappedSkips = 0;
+    this.lowLightWarning = false;
+    this.averageLuma = null;
     this.latestGesture = EMPTY_GESTURE;
     this.errorMessage = null;
     this.transitionTo('inactive');
@@ -283,6 +349,7 @@ export class AirSpaceController {
     this.errorMessage = null;
     try {
       await this.cameraManager.switchDevice(deviceId);
+      this.lastVideoTime = -1;
       this.emitNow();
     } catch (err) {
       this.errorMessage = formatAppError(err);
@@ -290,10 +357,28 @@ export class AirSpaceController {
     }
   }
 
+  public async changeResolution(width: number, height: number): Promise<void> {
+    this.errorMessage = null;
+    try {
+      await this.cameraManager.applyResolution(width, height);
+      this.lastVideoTime = -1;
+      this.emitNow();
+    } catch (err) {
+      this.errorMessage = formatAppError(err);
+      this.emitNow();
+    }
+  }
+
   public updatePreferences(patch: Partial<AirSpaceUserPreferences>): void {
     const next = this.settings.updatePreferences(patch);
     this.handTracker.setSmoothing(next.cursorSmoothing);
     this.faceTracker.setSmoothing(next.cursorSmoothing);
+
+    if (typeof patch.confidenceThreshold === 'number') {
+      void this.handTracker.setConfidenceThreshold(next.confidenceThreshold);
+      void this.faceTracker.setConfidenceThreshold(next.confidenceThreshold);
+    }
+
     this.emitNow();
   }
 
@@ -317,11 +402,14 @@ export class AirSpaceController {
     this.launchSeq += 1;
     this.transitionTo('exiting');
     this.stopLoop();
+    this.unsubscribeDisconnect?.();
+    this.unsubscribeDisconnect = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.interactionEngine.reset();
     this.cursorController.reset();
     this.gestureRecognizer.reset();
+    this.lumaMonitor.reset();
     this.cameraManager.dispose();
     this.handTracker.dispose();
     this.faceTracker.dispose();
@@ -338,24 +426,161 @@ export class AirSpaceController {
   private startLoop(): void {
     if (this.loopActive) return;
     this.loopActive = true;
-    const step = () => {
+    this.processingCount = 0;
+    this.processingWindowStartMs = performance.now();
+
+    const stepRaf = () => {
       if (!this.loopActive) return;
       this.tickFrame(performance.now());
       if (this.loopActive) {
-        this.rafId = requestAnimationFrame(step);
+        this.rafId = requestAnimationFrame(stepRaf);
       }
     };
-    this.rafId = requestAnimationFrame(step);
+    this.rafId = requestAnimationFrame(stepRaf);
+
+    const video = this.cameraManager.getVideoElement() as
+      | (HTMLVideoElement & {
+          requestVideoFrameCallback?: (cb: () => void) => number;
+          cancelVideoFrameCallback?: (handle: number) => void;
+        })
+      | null;
+
+    if (video?.requestVideoFrameCallback) {
+      this.vfcVideo = video;
+      const onVideoFrame = () => {
+        if (!this.loopActive || this.vfcVideo !== video) return;
+        this.runVideoInferenceIfReady(video, performance.now());
+        if (this.loopActive && video.requestVideoFrameCallback) {
+          this.vfcId = video.requestVideoFrameCallback(onVideoFrame);
+        }
+      };
+      this.vfcId = video.requestVideoFrameCallback(onVideoFrame);
+    }
   }
 
   private stopLoop(): void {
     this.loopActive = false;
+    this.isInferring = false;
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;
     }
+    if (this.vfcId !== null && this.vfcVideo?.cancelVideoFrameCallback) {
+      this.vfcVideo.cancelVideoFrameCallback(this.vfcId);
+    }
+    this.vfcId = null;
+    this.vfcVideo = null;
     this.lastVideoTime = -1;
     this.lastInferenceAtMs = -1;
+  }
+
+  private runVideoInferenceIfReady(video: HTMLVideoElement, nowMs: number): void {
+    if (
+      video.readyState < 2 ||
+      video.videoWidth === 0 ||
+      video.videoHeight === 0 ||
+      this.lifecycle === 'inactive' ||
+      this.lifecycle === 'paused' ||
+      this.lifecycle === 'exiting' ||
+      this.lifecycle === 'error'
+    ) {
+      return;
+    }
+
+    this.cameraManager.notifyVideoTick();
+
+    if (this.isInferring) {
+      this.overlappedSkips += 1;
+      return;
+    }
+
+    const minIntervalMs = this.latestInferenceMs && this.latestInferenceMs > 26 ? 55 : 30;
+    if (
+      video.currentTime === this.lastVideoTime ||
+      (this.lastInferenceAtMs >= 0 && nowMs - this.lastInferenceAtMs < minIntervalMs)
+    ) {
+      return;
+    }
+
+    this.isInferring = true;
+    try {
+      this.lastVideoTime = video.currentTime;
+      this.lastInferenceAtMs = nowMs;
+
+      const timestampMs = nowMs > this.lastTimestampMs ? nowMs : this.lastTimestampMs + 1;
+      this.lastTimestampMs = timestampMs;
+
+      const prefs = this.settings.getPreferences();
+      const cal = this.calibrationManager.getData();
+
+      // Lightweight periodic luminance probe for low-light warning
+      const lumaSample = this.lumaMonitor.sample(video, nowMs);
+      this.averageLuma = lumaSample.luma;
+      this.lowLightWarning = lumaSample.lowLight;
+
+      const t0 = performance.now();
+      this.latestHands = this.handTracker.isAvailable()
+        ? this.handTracker.detect(video, timestampMs)
+        : [];
+
+      const faceOut = this.faceTracker.isAvailable()
+        ? this.faceTracker.detect(video, timestampMs, {
+            neutralBaseline: cal.neutralHeadPose,
+            neutralGaze: cal.neutralGazeOffset,
+            mirrored: prefs.mirrored,
+            gazeSensitivity: prefs.gazeSensitivity,
+            enableGaze: prefs.enableGazeTracking,
+          })
+        : { faces: [], headPose: EMPTY_HEAD_POSE, gaze: EMPTY_GAZE };
+
+      this.latestFaces = faceOut.faces;
+      this.latestHeadPose = faceOut.headPose;
+      this.latestGaze = faceOut.gaze;
+
+      const infMs = Math.max(1, Math.round(performance.now() - t0));
+      this.latestInferenceMs = infMs;
+      this.emaInferenceMs =
+        this.emaInferenceMs === null
+          ? infMs
+          : Math.round(this.emaInferenceMs * 0.8 + infMs * 0.2);
+
+      // Measure actual vision processing throughput (Processing FPS)
+      this.processingCount += 1;
+      const elapsedProc = nowMs - this.processingWindowStartMs;
+      if (elapsedProc >= 850) {
+        this.processingFps = Math.round((this.processingCount * 1000) / elapsedProc);
+        this.processingCount = 0;
+        this.processingWindowStartMs = nowMs;
+      }
+
+      if (this.lifecycle === 'calibrating') {
+        this.calibrationManager.recordSample(
+          this.latestHands,
+          this.latestFaces,
+          this.latestHeadPose,
+          this.latestGaze,
+          prefs.mirrored,
+        );
+      }
+
+      if (this.lifecycle === 'active' || this.lifecycle === 'tracking_lost') {
+        const hasSignal = this.latestHands.length > 0 || this.latestFaces.length > 0;
+        if (hasSignal) {
+          this.consecutiveEmptyFrames = 0;
+          if (this.lifecycle === 'tracking_lost') {
+            this.lifecycle = 'active';
+          }
+        } else {
+          this.consecutiveEmptyFrames += 1;
+          if (this.consecutiveEmptyFrames >= LOST_GRACE_FRAMES && this.lifecycle === 'active') {
+            this.lifecycle = 'tracking_lost';
+            this.interactionEngine.reset();
+          }
+        }
+      }
+    } finally {
+      this.isInferring = false;
+    }
   }
 
   private tickFrame(nowMs: number): void {
@@ -378,65 +603,13 @@ export class AirSpaceController {
       return;
     }
 
-    this.cameraManager.notifyVideoTick();
-
-    // Run MediaPipe inference when a fresh video frame arrives and pace interval is met (~30Hz max)
-    const minIntervalMs = this.latestInferenceMs && this.latestInferenceMs > 26 ? 55 : 33;
-    if (
-      video.currentTime !== this.lastVideoTime &&
-      (this.lastInferenceAtMs < 0 || nowMs - this.lastInferenceAtMs >= minIntervalMs)
-    ) {
-      this.lastVideoTime = video.currentTime;
-      this.lastInferenceAtMs = nowMs;
-
-      const timestampMs = nowMs > this.lastTimestampMs ? nowMs : this.lastTimestampMs + 1;
-      this.lastTimestampMs = timestampMs;
-
-      const t0 = performance.now();
-      const neutralHead = this.calibrationManager.getData().neutralHeadPose;
-
-      this.latestHands = this.handTracker.isAvailable()
-        ? this.handTracker.detect(video, timestampMs)
-        : [];
-      const faceOut = this.faceTracker.isAvailable()
-        ? this.faceTracker.detect(video, timestampMs, neutralHead)
-        : { faces: [], headPose: EMPTY_HEAD_POSE };
-
-      this.latestFaces = faceOut.faces;
-      this.latestHeadPose = faceOut.headPose;
-      this.latestInferenceMs = Math.round(performance.now() - t0);
-
-      // Calibration sample recording from real tracking output
-      if (this.lifecycle === 'calibrating') {
-        this.calibrationManager.recordSample(
-          this.latestHands,
-          this.latestFaces,
-          this.latestHeadPose,
-          prefs.mirrored,
-        );
-      }
-
-      // Tracking-lost lifecycle monitoring while active
-      if (this.lifecycle === 'active' || this.lifecycle === 'tracking_lost') {
-        const hasSignal = this.latestHands.length > 0 || this.latestFaces.length > 0;
-        if (hasSignal) {
-          this.consecutiveEmptyFrames = 0;
-          if (this.lifecycle === 'tracking_lost') {
-            this.lifecycle = 'active';
-          }
-        } else {
-          this.consecutiveEmptyFrames += 1;
-          if (this.consecutiveEmptyFrames >= LOST_GRACE_FRAMES && this.lifecycle === 'active') {
-            this.lifecycle = 'tracking_lost';
-            this.interactionEngine.reset();
-          }
-        }
-      }
+    // Fallback inference trigger when requestVideoFrameCallback is unavailable
+    if (this.vfcId === null) {
+      this.runVideoInferenceIfReady(video, nowMs);
     }
 
     const pointerEnabled = this.lifecycle === 'active' || this.lifecycle === 'calibrating';
 
-    // Update gesture state (Phase 1 basic pinch + dwell confirmation)
     this.latestGesture = this.gestureRecognizer.process(
       this.latestHands,
       prefs.pinchThreshold,
@@ -449,6 +622,7 @@ export class AirSpaceController {
       enabled: pointerEnabled,
       hands: this.latestHands,
       headPose: this.latestHeadPose,
+      gaze: this.latestGaze,
       calibration: this.calibrationManager.getData(),
       preferences: prefs,
       viewportWidth: this.viewportSize.width,
@@ -458,7 +632,6 @@ export class AirSpaceController {
       nowMs,
     });
 
-    // Execute spatial UI interactions ONLY when lifecycle === 'active'
     const interactionTick = this.interactionEngine.process({
       lifecycle: this.lifecycle,
       cursor,
@@ -488,6 +661,7 @@ export class AirSpaceController {
         hands: this.latestHands,
         faces: this.latestFaces,
         headPose: this.latestHeadPose,
+        gaze: this.latestGaze,
         cursor: syncedCursor,
         gesture: {
           ...this.latestGesture,
@@ -499,7 +673,6 @@ export class AirSpaceController {
       });
     }
 
-    // Emit snapshot to React UI cleanly at ~18 Hz max to preserve buttery smoothness
     if (nowMs - this.lastUiEmitAtMs >= 55) {
       this.lastUiEmitAtMs = nowMs;
       this.emitSnapshot(syncedCursor);
@@ -511,6 +684,7 @@ export class AirSpaceController {
     const faceAvail = this.faceTracker.isAvailable();
     const handScore = this.latestHands[0]?.confidence ?? 0;
     const faceScore = this.latestFaces[0]?.confidence ?? 0;
+    const gazeScore = this.latestGaze.available ? this.latestGaze.confidence : 0;
 
     let overall = 0;
     if (handScore > 0 && faceScore > 0) {
@@ -523,15 +697,24 @@ export class AirSpaceController {
       overall,
       hand: Math.round(handScore * 100) / 100,
       face: Math.round(faceScore * 100) / 100,
+      gaze: Math.round(gazeScore * 100) / 100,
       handsDetected: this.latestHands.length,
       facesDetected: this.latestFaces.length,
       inferenceMs: this.latestInferenceMs,
+      emaInferenceMs: this.emaInferenceMs,
+      processingFps: this.processingFps,
+      rejectedOutliers:
+        this.handTracker.getRejectedOutliers() + this.faceTracker.getRejectedOutliers(),
+      overlappedSkips: this.overlappedSkips,
       trackingLost: this.lifecycle === 'tracking_lost',
+      lowLightWarning: this.lowLightWarning,
+      averageLuma: this.averageLuma,
       availability: {
         handModelState: this.handTracker.getState(),
         faceModelState: this.faceTracker.getState(),
         handAvailable: handAvail,
         faceAvailable: faceAvail,
+        gazeSupported: this.latestGaze.supported || faceAvail,
         delegateUsed: this.handTracker.getDelegate() ?? this.faceTracker.getDelegate(),
       },
     };
@@ -547,6 +730,7 @@ export class AirSpaceController {
         enabled: this.lifecycle === 'active' || this.lifecycle === 'calibrating',
         hands: this.latestHands,
         headPose: this.latestHeadPose,
+        gaze: this.latestGaze,
         calibration: this.calibrationManager.getData(),
         preferences: prefs,
         viewportWidth: this.viewportSize.width,
@@ -562,6 +746,7 @@ export class AirSpaceController {
       camera: this.cameraManager.getSnapshot(),
       tracking: this.buildTrackingConfidence(),
       headPose: this.latestHeadPose,
+      gaze: this.latestGaze,
       hands: this.latestHands,
       faces: this.latestFaces,
       gesture: this.latestGesture,

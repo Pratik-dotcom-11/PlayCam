@@ -18,6 +18,7 @@ export interface UseAirSpaceResult {
   readonly advanceCalibration: () => void;
   readonly completeCalibration: () => void;
   readonly switchDevice: (deviceId: string) => Promise<void>;
+  readonly changeResolution: (width: number, height: number) => Promise<void>;
   readonly updatePreferences: (patch: Partial<AirSpaceUserPreferences>) => void;
   readonly focusPanel: (panelId: string) => void;
   readonly toggleMinimizePanel: (panelId: string) => void;
@@ -64,6 +65,7 @@ export function useAirSpace(): UseAirSpaceResult {
     advanceCalibration: () => controller.advanceCalibrationStep(),
     completeCalibration: () => controller.completeCalibration(),
     switchDevice: (id: string) => controller.switchCameraDevice(id),
+    changeResolution: (w: number, h: number) => controller.changeResolution(w, h),
     updatePreferences: (patch) => controller.updatePreferences(patch),
     focusPanel: (panelId: string) => controller.focusPanel(panelId),
     toggleMinimizePanel: (panelId: string) => controller.toggleMinimizePanel(panelId),

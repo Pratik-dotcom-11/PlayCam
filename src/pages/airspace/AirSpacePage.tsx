@@ -17,16 +17,18 @@ export function AirSpacePage() {
     advanceCalibration,
     completeCalibration,
     switchDevice,
+    changeResolution,
     updatePreferences,
     focusPanel,
     toggleMinimizePanel,
     resetLayout,
   } = useAirSpace();
 
-  const { lifecycle, camera, preferences, headPose } = snapshot;
+  const { lifecycle, camera, tracking, preferences, headPose } = snapshot;
   const showVideoLayer = lifecycle !== 'inactive' && lifecycle !== 'error';
   const inWorkspace =
     lifecycle === 'active' || lifecycle === 'paused' || lifecycle === 'tracking_lost';
+  const lowLightBoostActive = tracking.lowLightWarning && preferences.lowLightCompensation;
 
   return (
     <div className="relative min-h-[100dvh] w-full bg-[#171715] text-[#F1EDE4] overflow-hidden select-none">
@@ -45,9 +47,9 @@ export function AirSpacePage() {
           autoPlay
           playsInline
           muted
-          className={`absolute inset-0 w-full h-full object-cover opacity-55 ${
+          className={`absolute inset-0 w-full h-full object-cover opacity-55 transition-[filter] duration-300 ${
             preferences.mirrored ? '-scale-x-100' : ''
-          }`}
+          } ${lowLightBoostActive ? 'brightness-125 contrast-105' : ''}`}
         />
         <canvas
           ref={canvasRef}
@@ -71,6 +73,7 @@ export function AirSpacePage() {
           onResume={resume}
           onRecalibrate={startCalibration}
           onSwitchDevice={(id) => void switchDevice(id)}
+          onChangeResolution={(w, h) => void changeResolution(w, h)}
           onUpdatePreferences={updatePreferences}
           onFocusPanel={focusPanel}
           onToggleMinimizePanel={toggleMinimizePanel}
@@ -83,6 +86,7 @@ export function AirSpacePage() {
           onStopCamera={stopCamera}
           onAdvanceCalibration={advanceCalibration}
           onCompleteCalibration={completeCalibration}
+          onUpdatePreferences={updatePreferences}
         />
       )}
     </div>

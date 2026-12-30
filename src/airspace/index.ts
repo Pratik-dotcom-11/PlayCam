@@ -12,6 +12,7 @@ export {
   DEFAULT_AIRSPACE_PREFERENCES,
   DEFAULT_CALIBRATION_DATA,
 } from './AirSpaceSettings';
+export { AirHandStabilityFilter, VideoLumaMonitor } from './AirTrackingStability';
 export { AirWindowManager } from './AirWindowManager';
 export {
   cameraPointToOverlayPixel,
@@ -26,13 +27,20 @@ export type {
   AirCalibrationStep,
   AirCameraSnapshot,
   AirCursorCoordinates,
+  AirFaceBoundingBox,
   AirFaceLandmarkFrame,
+  AirGazeEstimate,
   AirGestureEvent,
   AirGestureKind,
+  AirHandFingerGroups,
+  AirHandFingerTips,
   AirHandLandmarkFrame,
+  AirHeadDirectionLabel,
   AirHeadPose,
   AirInteractionEvent,
   AirInteractionEventKind,
+  AirPalmFacing,
+  AirPalmOrientation,
   AirPanelBounds,
   AirPanelKind,
   AirPointerSource,

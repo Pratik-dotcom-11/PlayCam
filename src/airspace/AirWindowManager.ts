@@ -6,20 +6,20 @@ function createDefaultPanels(viewportWidth: number, viewportHeight: number): Air
   const pad = 28;
   const topOffset = 84;
 
-  const colLeftW = Math.min(340, Math.round(safeW * 0.27));
-  const colRightW = Math.min(340, Math.round(safeW * 0.27));
+  const colLeftW = Math.min(352, Math.round(safeW * 0.28));
+  const colRightW = Math.min(346, Math.round(safeW * 0.27));
 
   return [
     {
       id: 'panel-monitor',
       kind: 'monitor',
       title: 'Optical Stream',
-      subtitle: 'Local feed & landmark telemetry',
+      subtitle: 'Camera pipeline & landmark telemetry',
       bounds: {
         x: pad,
         y: topOffset,
         width: colLeftW,
-        height: 290,
+        height: 295,
       },
       zIndex: 12,
       focused: false,
@@ -29,13 +29,13 @@ function createDefaultPanels(viewportWidth: number, viewportHeight: number): Air
     {
       id: 'panel-diagnostics',
       kind: 'diagnostics',
-      title: 'Coordinate Spaces',
-      subtitle: 'Camera · Normalized · Screen',
+      title: 'Developer Diagnostics',
+      subtitle: 'Models · Performance · Stability',
       bounds: {
         x: pad,
-        y: Math.min(safeH - 250, topOffset + 310),
+        y: Math.min(safeH - 275, topOffset + 324),
         width: colLeftW,
-        height: 215,
+        height: 250,
       },
       zIndex: 11,
       focused: false,
@@ -46,12 +46,12 @@ function createDefaultPanels(viewportWidth: number, viewportHeight: number): Air
       id: 'panel-controls',
       kind: 'controls',
       title: 'Spatial Deck',
-      subtitle: 'Dwell or pinch interactive targets',
+      subtitle: 'Pointer source & interactive targets',
       bounds: {
         x: Math.max(pad + colLeftW + 24, safeW - colRightW - pad),
         y: topOffset,
         width: colRightW,
-        height: 332,
+        height: 356,
       },
       zIndex: 14,
       focused: true,
@@ -65,9 +65,9 @@ function createDefaultPanels(viewportWidth: number, viewportHeight: number): Air
       subtitle: 'Workspace state & destinations',
       bounds: {
         x: Math.max(pad + colLeftW + 24, safeW - colRightW - pad),
-        y: Math.min(safeH - 220, topOffset + 352),
+        y: Math.min(safeH - 210, topOffset + 382),
         width: colRightW,
-        height: 185,
+        height: 175,
       },
       zIndex: 13,
       focused: false,

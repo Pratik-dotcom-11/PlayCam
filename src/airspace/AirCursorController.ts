@@ -6,6 +6,7 @@ import {
 import type {
   AirCalibrationData,
   AirCursorCoordinates,
+  AirGazeEstimate,
   AirHandLandmarkFrame,
   AirHeadPose,
   AirPointerSource,
@@ -25,8 +26,8 @@ const INACTIVE_CURSOR: AirCursorCoordinates = {
 };
 
 /**
- * Translates calibrated hand landmarks or head orientation into smooth,
- * screen-mapped spatial cursor coordinates.
+ * Translates calibrated hand landmarks, head direction, or optional iris gaze
+ * into smooth screen-mapped spatial cursor coordinates.
  * Completely inactive unless AirSpace is in 'calibrating' or 'active' state.
  */
 export class AirCursorController {
@@ -50,6 +51,7 @@ export class AirCursorController {
     readonly enabled: boolean;
     readonly hands: readonly AirHandLandmarkFrame[];
     readonly headPose: AirHeadPose;
+    readonly gaze: AirGazeEstimate;
     readonly calibration: AirCalibrationData;
     readonly preferences: AirSpaceUserPreferences;
     readonly viewportWidth: number;
@@ -62,6 +64,7 @@ export class AirCursorController {
       enabled,
       hands,
       headPose,
+      gaze,
       calibration,
       preferences,
       viewportWidth,
@@ -85,9 +88,14 @@ export class AirCursorController {
     const wantHand =
       preferences.pointerMode === 'hand' ||
       (preferences.pointerMode === 'auto' && handPoint !== null);
+    const wantGaze =
+      preferences.pointerMode === 'gaze' &&
+      preferences.enableGazeTracking &&
+      gaze.available;
     const wantHead =
       preferences.pointerMode === 'head' ||
-      (preferences.pointerMode === 'auto' && handPoint === null && headPose.available);
+      (preferences.pointerMode === 'auto' && handPoint === null && headPose.available) ||
+      (preferences.pointerMode === 'gaze' && !wantGaze && headPose.available);
 
     if (wantHand && handPoint) {
       source = 'hand';
@@ -96,13 +104,16 @@ export class AirCursorController {
         preferences.mirrored,
         calibration.reachBounds,
       );
-      // Apply subtle hand sensitivity around viewport center
       const gain = preferences.handSensitivity;
       targetNorm = {
         space: 'normalized',
         x: clamp01(0.5 + (mapped.x - 0.5) * gain),
         y: clamp01(0.5 + (mapped.y - 0.5) * gain),
       };
+    } else if (wantGaze) {
+      source = 'gaze';
+      cameraPoint = null;
+      targetNorm = gaze.normalizedPoint;
     } else if (wantHead && headPose.available) {
       source = 'head';
       cameraPoint = null;
@@ -130,9 +141,10 @@ export class AirCursorController {
       const dy = targetNorm.y - this.smoothedNorm.y;
       const dist = Math.hypot(dx, dy);
 
-      // Micro-deadzone prevents optical tremor when holding cursor steady over targets
       if (dist > 0.0028) {
-        const alpha = Math.max(0.1, Math.min(0.85, preferences.cursorSmoothing));
+        const baseAlpha = Math.max(0.1, Math.min(0.85, preferences.cursorSmoothing));
+        const speedBoost = Math.min(0.32, dist * 1.9);
+        const alpha = Math.min(0.9, baseAlpha + speedBoost);
         this.smoothedNorm = {
           space: 'normalized',
           x: this.smoothedNorm.x + dx * alpha,

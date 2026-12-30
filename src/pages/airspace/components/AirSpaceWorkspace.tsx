@@ -1,5 +1,6 @@
 import {
   Activity,
+  AlertTriangle,
   ArrowLeft,
   CameraOff,
   Compass,
@@ -13,10 +14,12 @@ import {
   Pause,
   Play,
   SlidersHorizontal,
+  Sun,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type {
+  AirHandLandmarkFrame,
   AirSpaceSnapshot,
   AirSpaceUserPreferences,
   AirWorkspacePanel,
@@ -30,11 +33,18 @@ interface AirSpaceWorkspaceProps {
   readonly onResume: () => void;
   readonly onRecalibrate: () => void;
   readonly onSwitchDevice: (deviceId: string) => void;
+  readonly onChangeResolution: (width: number, height: number) => void;
   readonly onUpdatePreferences: (patch: Partial<AirSpaceUserPreferences>) => void;
   readonly onFocusPanel: (panelId: string) => void;
   readonly onToggleMinimizePanel: (panelId: string) => void;
   readonly onResetLayout: () => void;
 }
+
+const RESOLUTION_PRESETS = [
+  { label: '640×480', width: 640, height: 480 },
+  { label: '1280×720', width: 1280, height: 720 },
+  { label: '1920×1080', width: 1920, height: 1080 },
+] as const;
 
 function getLifecycleLabel(lifecycle: AirSpaceSnapshot['lifecycle']): {
   label: string;
@@ -122,9 +132,52 @@ function PanelFrame({
       </div>
 
       {!panel.minimized ? (
-        <div className="p-3.5 text-[12px] text-[#D9D3C7] space-y-3">{children}</div>
+        <div className="p-3.5 text-[12px] text-[#D9D3C7] space-y-2.5 max-h-[380px] overflow-y-auto">
+          {children}
+        </div>
       ) : null}
     </section>
+  );
+}
+
+function HandTelemetryCard({ hand }: { readonly hand: AirHandLandmarkFrame }) {
+  const ext = hand.fingerExtensions;
+  const fingerBadges = [
+    { key: 'T', on: ext.thumb },
+    { key: 'I', on: ext.index },
+    { key: 'M', on: ext.middle },
+    { key: 'R', on: ext.ring },
+    { key: 'P', on: ext.pinky },
+  ];
+
+  return (
+    <div className="bg-[#171715] p-2 border border-[rgba(241,237,228,0.08)] space-y-1.5 font-mono text-[10.5px] tabular-nums">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[#C6D47B] font-semibold truncate">{hand.stableId}</span>
+        <span className="text-[#F1EDE4]">
+          {Math.round(hand.confidence * 100)}% · Open {Math.round(hand.openness * 100)}%
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-2 text-[#A8A398]">
+        <span>
+          Palm: {hand.palmOrientation.facing} ({hand.palmOrientation.rollDeg}°)
+        </span>
+        <span className="flex items-center gap-0.5">
+          {fingerBadges.map((f) => (
+            <span
+              key={f.key}
+              className={`w-4 h-4 inline-flex items-center justify-center text-[9.5px] border ${
+                f.on
+                  ? 'border-[#C6D47B]/60 bg-[#C6D47B]/14 text-[#C6D47B]'
+                  : 'border-[rgba(241,237,228,0.10)] text-[#787469]'
+              }`}
+            >
+              {f.key}
+            </span>
+          ))}
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -135,6 +188,7 @@ export function AirSpaceWorkspace({
   onResume,
   onRecalibrate,
   onSwitchDevice,
+  onChangeResolution,
   onUpdatePreferences,
   onFocusPanel,
   onToggleMinimizePanel,
@@ -148,6 +202,9 @@ export function AirSpaceWorkspace({
     camera,
     tracking,
     headPose,
+    gaze,
+    hands,
+    faces,
     gesture,
     cursor,
     panels,
@@ -161,6 +218,7 @@ export function AirSpaceWorkspace({
   const badge = getLifecycleLabel(lifecycle);
   const isPaused = lifecycle === 'paused';
   const interactionsLocked = lifecycle !== 'active';
+  const currentRes = `${camera.width}×${camera.height}`;
 
   const isHovered = (id: string) => hoveredTargetId === id;
 
@@ -186,14 +244,22 @@ export function AirSpaceWorkspace({
             {badge.label}
           </span>
 
-          <span className="hidden md:inline font-mono text-[11px] tabular-nums text-[#8B927E] whitespace-nowrap">
-            Conf {Math.round(tracking.overall * 100)}% ·{' '}
-            {tracking.inferenceMs !== null ? `${tracking.inferenceMs} ms` : '— ms'} ·{' '}
-            {camera.fps !== null ? `${camera.fps} fps` : '— fps'}
+          <span className="hidden lg:inline font-mono text-[11px] tabular-nums text-[#8B927E] whitespace-nowrap">
+            Hands {tracking.handsDetected} · Face {tracking.facesDetected} ·{' '}
+            {tracking.emaInferenceMs !== null ? `${tracking.emaInferenceMs}ms` : '— ms'} · Proc{' '}
+            {tracking.processingFps !== null ? `${tracking.processingFps}fps` : '—'} / Cam{' '}
+            {camera.fps !== null ? `${camera.fps}fps` : '—'}
           </span>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {tracking.lowLightWarning ? (
+            <span className="hidden md:inline-flex items-center gap-1 px-2 h-7 border border-[#D8A256]/60 bg-[#D8A256]/12 text-[#D8A256] font-mono text-[10.5px]">
+              <Sun className="w-3 h-3" aria-hidden="true" />
+              Low Light
+            </span>
+          ) : null}
+
           <button
             type="button"
             data-air-interactive="true"
@@ -263,7 +329,7 @@ export function AirSpaceWorkspace({
           <span>
             {isPaused
               ? 'AirSpace is paused. Spatial interactions are suspended.'
-              : 'Tracking lost — place your hand or face in view to resume spatial control.'}
+              : 'Tracking lost — bring your hands or face into frame to resume spatial control.'}
           </span>
           {isPaused ? (
             <button
@@ -288,50 +354,75 @@ export function AirSpaceWorkspace({
               onFocus={() => onFocusPanel(panel.id)}
               onMinimize={() => onToggleMinimizePanel(panel.id)}
             >
-              <div className="grid grid-cols-2 gap-2 font-mono text-[11px] tabular-nums">
-                <div className="bg-[#171715] p-2 border border-[rgba(241,237,228,0.08)]">
-                  <div className="text-[#8B927E] text-[10px]">HAND TRACK</div>
-                  <div className="mt-1 text-[#F1EDE4]">
-                    {tracking.handsDetected > 0
-                      ? `${Math.round(tracking.hand * 100)}% (${snapshot.hands[0]?.handedness ?? 'Hand'})`
-                      : 'Searching'}
-                  </div>
+              {/* Simultaneous Hand Telemetry (up to 2 hands) */}
+              {hands.length === 0 ? (
+                <div className="bg-[#171715] p-2.5 border border-[rgba(241,237,228,0.08)] font-mono text-[11px] text-[#8B927E]">
+                  HANDS (0/2): Searching frame…
                 </div>
-                <div className="bg-[#171715] p-2 border border-[rgba(241,237,228,0.08)]">
-                  <div className="text-[#8B927E] text-[10px]">FACE / HEAD</div>
-                  <div className="mt-1 text-[#F1EDE4]">
-                    {headPose.available
-                      ? `Y ${headPose.orientation.yaw}° · P ${headPose.orientation.pitch}°`
-                      : 'Searching'}
-                  </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {hands.map((h) => (
+                    <HandTelemetryCard key={h.stableId} hand={h} />
+                  ))}
                 </div>
+              )}
+
+              {/* Face + Head Direction Summary */}
+              <div className="bg-[#171715] p-2 border border-[rgba(241,237,228,0.08)] font-mono text-[10.5px] tabular-nums space-y-1">
+                <div className="flex justify-between text-[#8B927E]">
+                  <span>FACE / HEAD DIR</span>
+                  <span className={headPose.available ? 'text-[#C6D47B]' : 'text-[#787469]'}>
+                    {headPose.available ? headPose.direction.toUpperCase() : 'SEARCHING'}
+                  </span>
+                </div>
+                {headPose.available ? (
+                  <div className="flex justify-between text-[#F1EDE4]">
+                    <span>
+                      Y:{headPose.orientation.yaw}° P:{headPose.orientation.pitch}° R:
+                      {headPose.orientation.roll}°
+                    </span>
+                    <span className="text-[#A8A398]">
+                      {Math.round((faces[0]?.confidence ?? 0) * 100)}% ({headPose.source})
+                    </span>
+                  </div>
+                ) : null}
               </div>
 
-              <div className="flex items-center justify-between text-[11px] text-[#A8A398]">
-                <span>Pinch ratio</span>
-                <span
-                  className={`font-mono tabular-nums ${
-                    gesture.isPinching ? 'text-[#C6D47B]' : 'text-[#F1EDE4]'
-                  }`}
-                >
-                  {gesture.pinchRatio.toFixed(2)} {gesture.isPinching ? '· PINCHED' : '· OPEN'}
-                </span>
+              {/* Camera Device & Resolution */}
+              <div className="grid grid-cols-3 gap-1">
+                {RESOLUTION_PRESETS.map((res) => {
+                  const active = currentRes === res.label;
+                  return (
+                    <button
+                      key={res.label}
+                      type="button"
+                      onClick={() => onChangeResolution(res.width, res.height)}
+                      className={`h-7 border font-mono text-[10px] cursor-pointer transition-colors ${
+                        active
+                          ? 'border-[#D8794D] bg-[#D8794D]/16 text-[#F1EDE4]'
+                          : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E] hover:text-[#F1EDE4]'
+                      }`}
+                    >
+                      {res.label}
+                    </button>
+                  );
+                })}
               </div>
 
-              <div className="flex flex-wrap gap-1.5 pt-1">
+              <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
                   data-air-interactive="true"
                   data-air-target-id="toggle-mirror"
                   data-air-label="Mirror preview"
                   onClick={() => onUpdatePreferences({ mirrored: !preferences.mirrored })}
-                  className={`flex-1 h-8 px-2.5 inline-flex items-center justify-center gap-1.5 border text-[11px] cursor-pointer transition-colors ${
+                  className={`flex-1 h-7 px-2 inline-flex items-center justify-center gap-1 border text-[11px] cursor-pointer transition-colors ${
                     preferences.mirrored
                       ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
                       : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7]'
                   } ${isHovered('toggle-mirror') ? 'ring-1 ring-[#D8794D]' : ''}`}
                 >
-                  <FlipHorizontal2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <FlipHorizontal2 className="w-3 h-3" aria-hidden="true" />
                   <span>Mirror</span>
                 </button>
 
@@ -339,18 +430,18 @@ export function AirSpaceWorkspace({
                   type="button"
                   data-air-interactive="true"
                   data-air-target-id="toggle-overlay"
-                  data-air-label="Tracking overlay"
+                  data-air-label="Skeleton overlay"
                   onClick={() =>
                     onUpdatePreferences({ showTrackingOverlay: !preferences.showTrackingOverlay })
                   }
-                  className={`flex-1 h-8 px-2.5 inline-flex items-center justify-center gap-1.5 border text-[11px] cursor-pointer transition-colors ${
+                  className={`flex-1 h-7 px-2 inline-flex items-center justify-center gap-1 border text-[11px] cursor-pointer transition-colors ${
                     preferences.showTrackingOverlay
                       ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
                       : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7]'
                   } ${isHovered('toggle-overlay') ? 'ring-1 ring-[#D8794D]' : ''}`}
                 >
-                  <Activity className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Skeleton</span>
+                  <Activity className="w-3 h-3" aria-hidden="true" />
+                  <span>Overlay</span>
                 </button>
               </div>
 
@@ -385,49 +476,130 @@ export function AirSpaceWorkspace({
             >
               <div className="space-y-1.5 font-mono text-[10.5px] tabular-nums">
                 <div className="flex justify-between text-[#A8A398]">
-                  <span>Camera space</span>
-                  <span className="text-[#F1EDE4]">
-                    {cursor.cameraPoint
-                      ? `${cursor.cameraPoint.x.toFixed(3)}, ${cursor.cameraPoint.y.toFixed(3)}`
-                      : 'head-driven'}
-                  </span>
-                </div>
-                <div className="flex justify-between text-[#A8A398]">
-                  <span>Normalized space</span>
+                  <span>Camera status</span>
                   <span className="text-[#C6D47B]">
-                    {cursor.normalizedPoint.x.toFixed(3)}, {cursor.normalizedPoint.y.toFixed(3)}
+                    {camera.status.toUpperCase()} ({currentRes})
                   </span>
                 </div>
                 <div className="flex justify-between text-[#A8A398]">
-                  <span>Screen pixels</span>
+                  <span>Models / Delegate</span>
+                  <span className="text-[#F1EDE4]">
+                    H:{tracking.availability.handAvailable ? 'OK' : 'OFF'} F:
+                    {tracking.availability.faceAvailable ? 'OK' : 'OFF'} (
+                    {tracking.availability.delegateUsed ?? '—'})
+                  </span>
+                </div>
+                <div className="flex justify-between text-[#A8A398]">
+                  <span>Inference (cur / EMA)</span>
                   <span className="text-[#D8794D]">
-                    {cursor.screenPoint.x}px, {cursor.screenPoint.y}px
+                    {tracking.inferenceMs ?? '—'} ms / {tracking.emaInferenceMs ?? '—'} ms
                   </span>
                 </div>
                 <div className="flex justify-between text-[#A8A398]">
-                  <span>Source / Hover</span>
-                  <span className="text-[#F1EDE4] truncate max-w-[160px]">
-                    {cursor.source} · {hoveredTargetId ?? 'none'}
+                  <span>Proc FPS / Cam FPS</span>
+                  <span className="text-[#F1EDE4]">
+                    {tracking.processingFps ?? '—'} fps / {camera.fps ?? '—'} fps
+                  </span>
+                </div>
+                <div className="flex justify-between text-[#A8A398]">
+                  <span>Overall Confidence</span>
+                  <span className="text-[#C6D47B]">{Math.round(tracking.overall * 100)}%</span>
+                </div>
+                <div className="flex justify-between text-[#A8A398]">
+                  <span>Outliers / Overlaps</span>
+                  <span className="text-[#F1EDE4]">
+                    {tracking.rejectedOutliers} / {tracking.overlappedSkips}
+                  </span>
+                </div>
+                <div className="flex justify-between text-[#A8A398]">
+                  <span>Ambient Luma</span>
+                  <span className={tracking.lowLightWarning ? 'text-[#D8A256]' : 'text-[#C6D47B]'}>
+                    {tracking.averageLuma ?? '—'}{' '}
+                    {tracking.lowLightWarning ? '(Low Light)' : '(Good)'}
+                  </span>
+                </div>
+                <div className="flex justify-between text-[#A8A398]">
+                  <span>Iris Gaze (Approx)</span>
+                  <span className={gaze.available ? 'text-[#D8A256]' : 'text-[#787469]'}>
+                    {preferences.enableGazeTracking
+                      ? gaze.available
+                        ? `${Math.round(gaze.confidence * 100)}% (${gaze.horizontal}, ${gaze.vertical})`
+                        : gaze.reason ?? 'Searching'
+                      : 'Off'}
+                  </span>
+                </div>
+                <div className="flex justify-between text-[#A8A398]">
+                  <span>Cursor ({cursor.source})</span>
+                  <span className="text-[#D8794D]">
+                    {cursor.screenPoint.x}, {cursor.screenPoint.y}px
                   </span>
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-[rgba(241,237,228,0.08)]">
-                <div className="flex items-center justify-between text-[10.5px] text-[#8B927E] mb-1">
-                  <span>Recent spatial events</span>
-                  <span className="font-mono text-[#F1EDE4]">{interactionCount}</span>
-                </div>
-                <div className="max-h-14 overflow-hidden space-y-0.5 font-mono text-[10px] text-[#A8A398]">
-                  {recentInteractions.length === 0 ? (
-                    <div className="text-[#787469]">Hover or pinch any button…</div>
-                  ) : (
-                    recentInteractions.slice(0, 3).map((ev) => (
-                      <div key={ev.id} className="flex justify-between gap-2 truncate">
-                        <span className="truncate">{ev.targetLabel ?? ev.targetId ?? ev.kind}</span>
-                        <span className="text-[#C6D47B] shrink-0">{ev.triggerMethod}</span>
-                      </div>
-                    ))
-                  )}
+              {/* Live Confidence Threshold Slider & Low Light / Overlay Switches */}
+              <div className="pt-2 border-t border-[rgba(241,237,228,0.08)] space-y-2">
+                <label className="block space-y-1">
+                  <div className="flex justify-between font-mono text-[10px] text-[#A8A398]">
+                    <span>Confidence threshold</span>
+                    <span className="text-[#F1EDE4]">
+                      {Math.round(preferences.confidenceThreshold * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.25}
+                    max={0.85}
+                    step={0.05}
+                    value={preferences.confidenceThreshold}
+                    onChange={(e) =>
+                      onUpdatePreferences({ confidenceThreshold: parseFloat(e.target.value) })
+                    }
+                    className="w-full accent-[#D8794D] cursor-pointer"
+                  />
+                </label>
+
+                <div className="grid grid-cols-3 gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdatePreferences({ showFaceMesh: !preferences.showFaceMesh })
+                    }
+                    className={`h-7 border text-[10px] cursor-pointer ${
+                      preferences.showFaceMesh
+                        ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                        : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E]'
+                    }`}
+                  >
+                    Mesh
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdatePreferences({ showHeadAxes: !preferences.showHeadAxes })
+                    }
+                    className={`h-7 border text-[10px] cursor-pointer ${
+                      preferences.showHeadAxes
+                        ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                        : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E]'
+                    }`}
+                  >
+                    Head Axis
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdatePreferences({
+                        lowLightCompensation: !preferences.lowLightCompensation,
+                      })
+                    }
+                    className={`h-7 border text-[10px] cursor-pointer ${
+                      preferences.lowLightCompensation
+                        ? 'border-[#D8A256]/60 bg-[#D8A256]/12 text-[#D8A256]'
+                        : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E]'
+                    }`}
+                  >
+                    Low-Light
+                  </button>
                 </div>
               </div>
             </PanelFrame>
@@ -450,8 +622,8 @@ export function AirSpaceWorkspace({
                     Pointer input source
                   </span>
                 </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(['auto', 'hand', 'head'] as const).map((mode) => {
+                <div className="grid grid-cols-4 gap-1">
+                  {(['auto', 'hand', 'head', 'gaze'] as const).map((mode) => {
                     const active = preferences.pointerMode === mode;
                     const id = `ptr-mode-${mode}`;
                     return (
@@ -461,8 +633,13 @@ export function AirSpaceWorkspace({
                         data-air-interactive="true"
                         data-air-target-id={id}
                         data-air-label={`Pointer ${mode}`}
-                        onClick={() => onUpdatePreferences({ pointerMode: mode })}
-                        className={`h-8 border text-[11px] capitalize cursor-pointer transition-colors ${
+                        onClick={() =>
+                          onUpdatePreferences({
+                            pointerMode: mode,
+                            ...(mode === 'gaze' ? { enableGazeTracking: true } : {}),
+                          })
+                        }
+                        className={`h-8 border text-[10.5px] capitalize cursor-pointer transition-colors ${
                           active
                             ? 'border-[#D8794D] bg-[#D8794D]/18 text-[#F1EDE4]'
                             : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
@@ -473,19 +650,41 @@ export function AirSpaceWorkspace({
                             <Hand className="w-3 h-3" aria-hidden="true" />
                             Hand
                           </span>
-                        ) : mode === 'head' ? (
+                        ) : mode === 'gaze' ? (
                           <span className="inline-flex items-center gap-1">
                             <Eye className="w-3 h-3" aria-hidden="true" />
-                            Head
+                            Gaze
                           </span>
                         ) : (
-                          'Auto'
+                          mode
                         )}
                       </button>
                     );
                   })}
                 </div>
               </div>
+
+              {/* Optional Iris Gaze Toggle clearly separated from Head Tracking */}
+              <button
+                type="button"
+                data-air-interactive="true"
+                data-air-target-id="btn-gaze-toggle"
+                data-air-label="Toggle optional iris gaze"
+                onClick={() =>
+                  onUpdatePreferences({ enableGazeTracking: !preferences.enableGazeTracking })
+                }
+                className={`w-full h-8 px-2.5 border flex items-center justify-between text-[11px] cursor-pointer ${
+                  preferences.enableGazeTracking
+                    ? 'border-[#D8A256]/60 bg-[#D8A256]/10 text-[#D8A256]'
+                    : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E]'
+                } ${isHovered('btn-gaze-toggle') ? 'ring-1 ring-[#C6D47B]' : ''}`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Eye className="w-3 h-3" aria-hidden="true" />
+                  Iris Gaze Estimate (Optional)
+                </span>
+                <span className="font-mono">{preferences.enableGazeTracking ? 'ON' : 'OFF'}</span>
+              </button>
 
               <div>
                 <div className="text-[11px] text-[#8B927E] mb-1.5">Spatial selection test targets</div>
@@ -501,7 +700,7 @@ export function AirSpaceWorkspace({
                         data-air-target-id={id}
                         data-air-label={`Select ${mode}`}
                         onClick={() => setSelectedSurface(mode)}
-                        className={`h-9 border text-[11.5px] font-medium cursor-pointer transition-colors ${
+                        className={`h-8 border text-[11.5px] font-medium cursor-pointer transition-colors ${
                           selected
                             ? 'border-[#C6D47B] bg-[#C6D47B]/14 text-[#C6D47B]'
                             : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7]'
@@ -520,7 +719,7 @@ export function AirSpaceWorkspace({
                 data-air-target-id="btn-spatial-ping"
                 data-air-label="Trigger spatial pulse"
                 onClick={() => setPulseCount((c) => c + 1)}
-                className={`w-full h-10 px-3 border flex items-center justify-between text-[12px] font-medium cursor-pointer transition-colors ${
+                className={`w-full h-9 px-3 border flex items-center justify-between text-[12px] font-medium cursor-pointer transition-colors ${
                   isHovered('btn-spatial-ping')
                     ? 'border-[#C6D47B] bg-[#D8794D] text-[#171715]'
                     : 'border-[#D8794D]/60 bg-[#D8794D]/14 text-[#F1EDE4]'
@@ -533,23 +732,28 @@ export function AirSpaceWorkspace({
                 <span className="font-mono text-[11px] tabular-nums">#{pulseCount}</span>
               </button>
 
-              <button
-                type="button"
-                data-air-interactive="true"
-                data-air-target-id="btn-dwell-toggle"
-                data-air-label="Toggle dwell selection"
-                onClick={() =>
-                  onUpdatePreferences({ enableDwellSelect: !preferences.enableDwellSelect })
-                }
-                className={`w-full h-8 px-2.5 border flex items-center justify-between text-[11px] cursor-pointer ${
-                  preferences.enableDwellSelect
-                    ? 'border-[#C6D47B]/50 bg-[#171715] text-[#C6D47B]'
-                    : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#8B927E]'
-                } ${isHovered('btn-dwell-toggle') ? 'ring-1 ring-[#D8794D]' : ''}`}
-              >
-                <span>Dwell-to-click ({preferences.dwellDurationMs}ms)</span>
-                <span className="font-mono">{preferences.enableDwellSelect ? 'ON' : 'OFF'}</span>
-              </button>
+              <div className="flex items-center justify-between text-[10.5px] font-mono text-[#8B927E]">
+                <span>Pinch ratio: {gesture.pinchRatio.toFixed(2)}</span>
+                <span className={gesture.isPinching ? 'text-[#C6D47B]' : 'text-[#A8A398]'}>
+                  {gesture.isPinching ? 'PINCHED' : 'OPEN'} · Events {interactionCount}
+                </span>
+              </div>
+
+              <div className="max-h-12 overflow-hidden space-y-0.5 font-mono text-[10px] text-[#A8A398] border-t border-[rgba(241,237,228,0.08)] pt-1.5">
+                {recentInteractions.length === 0 ? (
+                  <div className="text-[#787469] inline-flex items-center gap-1">
+                    <AlertTriangle className="w-3 h-3 text-[#8B927E]" aria-hidden="true" />
+                    <span>Hover or pinch any button…</span>
+                  </div>
+                ) : (
+                  recentInteractions.slice(0, 2).map((ev) => (
+                    <div key={ev.id} className="flex justify-between gap-2 truncate">
+                      <span className="truncate">{ev.targetLabel ?? ev.targetId ?? ev.kind}</span>
+                      <span className="text-[#C6D47B] shrink-0">{ev.triggerMethod}</span>
+                    </div>
+                  ))
+                )}
+              </div>
             </PanelFrame>
           );
         }

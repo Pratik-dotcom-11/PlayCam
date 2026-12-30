@@ -5,6 +5,7 @@ import type {
   AirCalibrationData,
   AirCalibrationStep,
   AirFaceLandmarkFrame,
+  AirGazeEstimate,
   AirHandLandmarkFrame,
   AirHeadPose,
   CameraNormalizedPoint,
@@ -12,13 +13,14 @@ import type {
 
 /**
  * Manages live 3-stage AirSpace calibration from real MediaPipe tracking frames.
- * Records neutral hand/head center, comfortable reach bounds, and pinch baseline
+ * Records neutral hand/head/gaze center, comfortable reach bounds, and pinch baseline
  * without introducing any synthetic or fake landmark values.
  */
 export class AirCalibrationManager {
   private data: AirCalibrationData;
   private neutralHandAccum = { x: 0, y: 0, count: 0 };
   private neutralHeadAccum = { yaw: 0, pitch: 0, roll: 0, count: 0 };
+  private neutralGazeAccum = { h: 0, v: 0, count: 0 };
   private reachObserved: AirCalibrationBounds | null = null;
   private pinchSamples: number[] = [];
 
@@ -33,6 +35,7 @@ export class AirCalibrationManager {
   public beginCalibration(): AirCalibrationData {
     this.neutralHandAccum = { x: 0, y: 0, count: 0 };
     this.neutralHeadAccum = { yaw: 0, pitch: 0, roll: 0, count: 0 };
+    this.neutralGazeAccum = { h: 0, v: 0, count: 0 };
     this.reachObserved = null;
     this.pinchSamples = [];
 
@@ -50,6 +53,7 @@ export class AirCalibrationManager {
     hands: readonly AirHandLandmarkFrame[],
     faces: readonly AirFaceLandmarkFrame[],
     headPose: AirHeadPose,
+    gaze: AirGazeEstimate,
     mirrored: boolean,
   ): AirCalibrationData {
     const primaryHand = hands[0] ?? null;
@@ -72,6 +76,11 @@ export class AirCalibrationManager {
         this.neutralHeadAccum.roll += headPose.orientation.roll;
         this.neutralHeadAccum.count += 1;
       }
+      if (gaze.available) {
+        this.neutralGazeAccum.h += gaze.horizontal;
+        this.neutralGazeAccum.v += gaze.vertical;
+        this.neutralGazeAccum.count += 1;
+      }
 
       const handCenter: CameraNormalizedPoint =
         this.neutralHandAccum.count > 0
@@ -92,11 +101,20 @@ export class AirCalibrationManager {
             }
           : this.data.neutralHeadPose;
 
+      const gazeCenter =
+        this.neutralGazeAccum.count > 0
+          ? {
+              horizontal: Number((this.neutralGazeAccum.h / this.neutralGazeAccum.count).toFixed(3)),
+              vertical: Number((this.neutralGazeAccum.v / this.neutralGazeAccum.count).toFixed(3)),
+            }
+          : this.data.neutralGazeOffset;
+
       this.data = {
         ...this.data,
         sampleCount: this.data.sampleCount + 1,
         neutralHandPoint: handCenter,
         neutralHeadPose: headCenter,
+        neutralGazeOffset: gazeCenter,
       };
     } else if (this.data.step === 'reach_bounds' && pointer) {
       const visualX = mirrored ? 1 - pointer.x : pointer.x;
@@ -161,7 +179,6 @@ export class AirCalibrationManager {
   }
 
   public completeCalibration(): AirCalibrationData {
-    // Ensure a sane minimum span so reach bounds never collapse to zero width
     const b = this.data.reachBounds;
     const spanX = Math.max(0.28, b.maxX - b.minX);
     const spanY = Math.max(0.26, b.maxY - b.minY);
