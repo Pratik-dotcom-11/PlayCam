@@ -377,7 +377,7 @@ function ChapterOverlaysInner({
             id={section.id}
             data-section-id={section.id}
             aria-labelledby={`heading-${section.id}`}
-            className="relative w-full min-h-[124vh] flex flex-col justify-between px-6 sm:px-10 lg:px-14 pt-24 sm:pt-28 pb-16 sm:pb-24"
+            className="relative w-full min-h-[124vh] flex flex-col justify-between px-6 sm:px-10 lg:px-14 pt-24 sm:pt-28 pb-28 sm:pb-28"
           >
             <div className="relative mx-auto w-full max-w-[1440px] flex-1 flex flex-col justify-between">
               {/* Top edge framing line */}

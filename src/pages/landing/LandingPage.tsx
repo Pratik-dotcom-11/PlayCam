@@ -4,7 +4,6 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { ChapterOverlays } from './components/ChapterOverlays';
 import { CinematicScrollControl } from './components/CinematicScrollControl';
 import { IntroSequence } from './components/IntroSequence';
-import { LandingFooter } from './components/LandingFooter';
 import { LandingNav } from './components/LandingNav';
 import { getActiveSectionId, VISUAL_EFFECT_FORMATIONS } from './sections';
 import type { DeviceTier, LandingSectionId, ScrollState } from './types';
@@ -369,8 +368,6 @@ export function LandingPage() {
           onExplore={handleNavigate}
         />
       </main>
-
-      <LandingFooter />
 
       {!showIntro ? (
         <CinematicScrollControl
