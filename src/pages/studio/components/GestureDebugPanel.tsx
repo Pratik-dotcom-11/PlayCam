@@ -15,7 +15,7 @@ export function GestureDebugPanel({ snapshot, config, onClose }: GestureDebugPan
   return (
     <aside
       aria-label="Gesture recognition debugger"
-      className="absolute top-14 right-3 sm:right-4 z-30 w-[min(300px,calc(100%-1.5rem))] max-h-[calc(100%-7.5rem)] overflow-y-auto rounded-[2px] border border-[rgba(241,237,228,0.14)] bg-[#24231F]/96 p-3.5 text-xs text-[#D9D3C7] shadow-2xl"
+      className="absolute top-3 right-3 sm:right-4 z-30 w-[min(288px,calc(100%-1.5rem))] max-h-[calc(100%-1.5rem)] overflow-y-auto border border-[rgba(241,237,228,0.14)] bg-[#1C1B18]/96 p-3.5 text-xs text-[#D9D3C7]"
     >
       <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[rgba(241,237,228,0.10)]">
         <div>
@@ -29,7 +29,7 @@ export function GestureDebugPanel({ snapshot, config, onClose }: GestureDebugPan
         <button
           type="button"
           onClick={onClose}
-          className="px-2 py-1 rounded-[2px] border border-[rgba(241,237,228,0.12)] text-[10px] text-[#A8A398] hover:text-[#F1EDE4] hover:border-[#D8794D] cursor-pointer"
+          className="px-2 py-1 border border-[rgba(241,237,228,0.12)] text-[10.5px] text-[#A8A398] hover:text-[#F1EDE4] hover:border-[#D8794D] cursor-pointer"
         >
           Hide
         </button>
@@ -51,7 +51,7 @@ export function GestureDebugPanel({ snapshot, config, onClose }: GestureDebugPan
             return (
               <div
                 key={`${hand.handedness}-${idx}`}
-                className="space-y-1.5 rounded-[2px] bg-[#2C2A25] p-2.5 border border-[rgba(241,237,228,0.08)]"
+                className="space-y-1.5 bg-[#171715] p-2.5 border border-[rgba(241,237,228,0.08)]"
               >
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="font-mono text-[11px] font-semibold text-[#F1EDE4]">

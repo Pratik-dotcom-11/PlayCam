@@ -67,6 +67,8 @@ export function StudioPage() {
   const [resolution, setResolution] = useState<ResolutionPreset>(RESOLUTION_PRESETS[1]);
   const [effectsDrawerOpen, setEffectsDrawerOpen] = useState(false);
   const [settingsSheetOpen, setSettingsSheetOpen] = useState(false);
+  const [leftPanelOpen, setLeftPanelOpen] = useState(true);
+  const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const [helpOpen, setHelpOpen] = useState(false);
   const [fullscreenNonce, setFullscreenNonce] = useState(0);
   const [showFirstUseGuide, setShowFirstUseGuide] = useState<boolean>(() => {
@@ -278,6 +280,10 @@ export function StudioPage() {
         <StudioTopBar
           activeEffectName={activeEffect.name}
           isRecording={capture.isRecording}
+          leftPanelOpen={leftPanelOpen}
+          rightPanelOpen={rightPanelOpen}
+          onToggleLeftPanel={() => setLeftPanelOpen((prev) => !prev)}
+          onToggleRightPanel={() => setRightPanelOpen((prev) => !prev)}
           onOpenEffects={() => {
             setSettingsSheetOpen(false);
             setEffectsDrawerOpen(true);
@@ -299,13 +305,14 @@ export function StudioPage() {
       <EffectSidebar
         activeCategory={activeCategory}
         activeEffectId={activeEffect.id}
+        desktopOpen={leftPanelOpen}
         mobileOpen={effectsDrawerOpen}
         onSelectCategory={setActiveCategory}
         onSelectEffect={handleSelectEffect}
         onCloseMobile={() => setEffectsDrawerOpen(false)}
       />
 
-      <main className="flex-1 min-w-0 min-h-0 p-3 sm:p-4 flex flex-col bg-[#171715] overflow-hidden">
+      <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#121210] overflow-hidden">
         <CameraStage
           videoRef={camera.videoRef}
           overlayCanvasRef={overlayCanvasRef}
@@ -357,6 +364,7 @@ export function StudioPage() {
         gesturesEnabled={gesturesEnabled}
         showGestureDebug={showGestureDebug}
         gestureConfig={gestureConfig}
+        desktopOpen={rightPanelOpen}
         mobileOpen={settingsSheetOpen}
         onChangeParam={handleChangeParam}
         onResetEffect={handleResetEffect}

@@ -33,7 +33,7 @@ export function StudioHelpModal({ open, onClose }: StudioHelpModalProps) {
         className="absolute inset-0 bg-[#121210]/82"
       />
 
-      <div className="relative z-10 w-full max-w-lg rounded-[2px] border border-[rgba(241,237,228,0.16)] bg-[#24231F] p-5 sm:p-6 text-[#D9D3C7] shadow-2xl max-h-[88vh] overflow-y-auto">
+      <div className="relative z-10 w-full max-w-lg border border-[rgba(241,237,228,0.16)] bg-[#1C1B18] p-5 sm:p-6 text-[#D9D3C7] max-h-[88vh] overflow-y-auto">
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-[rgba(241,237,228,0.10)]">
           <div>
             <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-[#F1EDE4]">
@@ -50,7 +50,7 @@ export function StudioHelpModal({ open, onClose }: StudioHelpModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Close shortcuts dialog"
-            className="w-9 h-9 inline-flex items-center justify-center rounded-[2px] border border-[rgba(241,237,228,0.12)] text-[#A8A398] hover:text-[#F1EDE4] hover:border-[#D8794D] hover:bg-[#343129] cursor-pointer shrink-0"
+            className="w-8 h-8 inline-flex items-center justify-center border border-[rgba(241,237,228,0.12)] text-[#A8A398] hover:text-[#F1EDE4] hover:border-[#D8794D] hover:bg-[#2C2A25] cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -65,7 +65,7 @@ export function StudioHelpModal({ open, onClose }: StudioHelpModalProps) {
             {SHORTCUTS.map((item) => (
               <li key={item.key} className="flex items-center justify-between gap-3 py-1">
                 <span className="text-[#A8A398]">{item.action}</span>
-                <kbd className="px-2 py-0.5 rounded-[2px] border border-[rgba(241,237,228,0.14)] bg-[#2C2A25] font-mono text-[11px] text-[#F1EDE4] whitespace-nowrap shrink-0">
+                <kbd className="px-2 py-0.5 border border-[rgba(241,237,228,0.14)] bg-[#171715] font-mono text-[11px] text-[#F1EDE4] whitespace-nowrap shrink-0">
                   {item.key}
                 </kbd>
               </li>

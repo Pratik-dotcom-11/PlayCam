@@ -126,6 +126,57 @@
     background: #e38c63;
   }
 
+  /* Precision filled-track Studio fader */
+  input[type="range"].playcam-fader {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 16px;
+    background: transparent;
+    margin: 0;
+  }
+
+  input[type="range"].playcam-fader::-webkit-slider-runnable-track {
+    background: transparent;
+    height: 2px;
+  }
+
+  input[type="range"].playcam-fader::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 8px;
+    height: 13px;
+    margin-top: -5.5px;
+    border-radius: 0;
+    background: #f1ede4;
+    border: 1px solid #171715;
+    box-shadow: 0 0 0 1px rgba(216, 121, 77, 0.5);
+    transition: background-color 120ms ease, transform 120ms ease;
+  }
+
+  input[type="range"].playcam-fader:hover::-webkit-slider-thumb {
+    background: #d8794d;
+    transform: scaleY(1.1);
+  }
+
+  input[type="range"].playcam-fader::-moz-range-track {
+    background: transparent;
+    height: 2px;
+  }
+
+  input[type="range"].playcam-fader::-moz-range-thumb {
+    width: 8px;
+    height: 13px;
+    border-radius: 0;
+    background: #f1ede4;
+    border: 1px solid #171715;
+    box-shadow: 0 0 0 1px rgba(216, 121, 77, 0.5);
+    transition: background-color 120ms ease;
+  }
+
+  input[type="range"].playcam-fader:hover::-moz-range-thumb {
+    background: #d8794d;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;
