@@ -199,13 +199,12 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
       toneMapped: false,
     });
 
-    const boneMat = new THREE.MeshPhysicalMaterial({
+    const boneMat = new THREE.MeshStandardMaterial({
       color: '#4F4538',
       metalness: 0.9,
       roughness: 0.24,
       emissive: '#8B5A3C',
       emissiveIntensity: 0.22,
-      clearcoat: 0.35,
       transparent: true,
       opacity: 0,
       envMapIntensity: 2.0,
@@ -226,19 +225,18 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
       blending: THREE.AdditiveBlending,
     });
 
-    const orbCoreMat = new THREE.MeshPhysicalMaterial({
+    const orbCoreMat = new THREE.MeshStandardMaterial({
       color: '#F5E4CF',
       emissive: '#D8794D',
       emissiveIntensity: 1.05,
       metalness: 0.25,
       roughness: 0.14,
-      clearcoat: 1.0,
       transparent: true,
       opacity: 0,
       envMapIntensity: 2.2,
     });
 
-    const gimbalAMat = new THREE.MeshPhysicalMaterial({
+    const gimbalAMat = new THREE.MeshStandardMaterial({
       color: '#CFC4B2',
       metalness: 0.96,
       roughness: 0.16,

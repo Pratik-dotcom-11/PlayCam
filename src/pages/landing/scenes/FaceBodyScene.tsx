@@ -308,7 +308,7 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
       blending: THREE.AdditiveBlending,
     });
 
-    const outerHaloMat = new THREE.MeshPhysicalMaterial({
+    const outerHaloMat = new THREE.MeshStandardMaterial({
       color: '#CFC4B2',
       metalness: 0.94,
       roughness: 0.18,
@@ -327,16 +327,15 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
       depthWrite: false,
     });
 
-    const limbMat = new THREE.MeshPhysicalMaterial({
+    const limbMat = new THREE.MeshStandardMaterial({
       color: '#4F4538',
       metalness: 0.88,
       roughness: 0.26,
       emissive: '#D8794D',
       emissiveIntensity: 0.22,
-      clearcoat: 0.35,
       transparent: true,
       opacity: 0,
-      envMapIntensity: 1.9,
+      envMapIntensity: 1.95,
     });
 
     const bodyJointMat = new THREE.MeshStandardMaterial({

@@ -157,9 +157,12 @@ export function createPortalCoreDistortionMaterial(): THREE.ShaderMaterial {
         float caustics = sin(swirl * 6.0 - warp * 3.5 + uTime * 1.1) * 0.5 + 0.5;
 
         // Subtle chromatic dispersion split along the outer event horizon ring
-        float horizonOuter = exp(-pow((r - 0.86) * 11.0, 2.0));
-        float horizonInner = exp(-pow((r - 0.72) * 9.0, 2.0));
-        float horizonDeep = exp(-pow((r - 0.54) * 8.0, 2.0));
+        float dO = (r - 0.86) * 11.0;
+        float dI = (r - 0.72) * 9.0;
+        float dD = (r - 0.54) * 8.0;
+        float horizonOuter = exp(-(dO * dO));
+        float horizonInner = exp(-(dI * dI));
+        float horizonDeep = exp(-(dD * dD));
 
         vec3 voidCol = vec3(0.08, 0.08, 0.07);
         vec3 deepIndigo = vec3(0.24, 0.17, 0.13);

@@ -59,7 +59,7 @@ export function StudioPortalScene({ scrollRef }: StudioPortalSceneProps) {
     const energyRingD = new THREE.TorusGeometry(1.24, 0.016, 14, 84);
 
     // Depth-distorted horizon disc positioned inside the portal recess
-    const coreDisc = new THREE.CircleGeometry(2.42, 72);
+    const coreDisc = new THREE.CircleGeometry(2.42, 56);
 
     // Layered volumetric light shafts (forward cone + deep inward tunnel)
     const frontShaft = new THREE.CylinderGeometry(2.15, 3.6, 4.4, 48, 1, true);
@@ -108,18 +108,16 @@ export function StudioPortalScene({ scrollRef }: StudioPortalSceneProps) {
   }, []);
 
   const materials = useMemo(() => {
-    const chassisMat = new THREE.MeshPhysicalMaterial({
+    const chassisMat = new THREE.MeshStandardMaterial({
       color: '#1D1B18',
       metalness: 0.9,
       roughness: 0.3,
-      clearcoat: 0.3,
-      clearcoatRoughness: 0.35,
-      envMapIntensity: 1.75,
+      envMapIntensity: 1.8,
       transparent: true,
       opacity: 0,
     });
 
-    const vaneMat = new THREE.MeshPhysicalMaterial({
+    const vaneMat = new THREE.MeshStandardMaterial({
       color: '#52463A',
       metalness: 0.94,
       roughness: 0.2,
@@ -157,7 +155,7 @@ export function StudioPortalScene({ scrollRef }: StudioPortalSceneProps) {
       opacity: 0,
     });
 
-    const platinumRingMat = new THREE.MeshPhysicalMaterial({
+    const platinumRingMat = new THREE.MeshStandardMaterial({
       color: '#CFC4B2',
       metalness: 0.96,
       roughness: 0.14,

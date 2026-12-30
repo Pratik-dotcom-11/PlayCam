@@ -1,5 +1,5 @@
 import { Menu, X } from 'lucide-react';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PRODUCT_IDENTITY, ROUTES } from '../../../core/config/app';
 import { LANDING_NAV_ITEMS, getSectionNavTarget } from '../sections';
@@ -11,7 +11,7 @@ interface LandingNavProps {
   readonly onNavigate: (id: LandingSectionId) => void;
 }
 
-export function LandingNav({ activeSection, scrolled, onNavigate }: LandingNavProps) {
+function LandingNavInner({ activeSection, scrolled, onNavigate }: LandingNavProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const highlightedTarget = getSectionNavTarget(activeSection);
 
@@ -114,3 +114,5 @@ export function LandingNav({ activeSection, scrolled, onNavigate }: LandingNavPr
     </header>
   );
 }
+
+export const LandingNav = memo(LandingNavInner);

@@ -68,31 +68,29 @@ export function HeroLensScene({
 
   const materials = useMemo(() => {
     // Dark bead-blasted / satin anodized bronze-obsidian housing
-    const anodizedDark = new THREE.MeshPhysicalMaterial({
+    const anodizedDark = new THREE.MeshStandardMaterial({
       color: '#1D1B18',
       metalness: 0.86,
       roughness: 0.34,
       bumpMap: textures.brushed.bumpMap,
       bumpScale: 0.006,
       roughnessMap: textures.brushed.roughnessMap,
-      clearcoat: 0.18,
-      clearcoatRoughness: 0.45,
-      envMapIntensity: 1.45,
+      envMapIntensity: 1.55,
     });
 
     // Satin brushed dark bronze alloy for mid-rings & stepped bezels
-    const brushedGunmetal = new THREE.MeshPhysicalMaterial({
+    const brushedGunmetal = new THREE.MeshStandardMaterial({
       color: '#463F35',
       metalness: 0.92,
       roughness: 0.23,
       bumpMap: textures.brushed.bumpMap,
       bumpScale: 0.009,
       roughnessMap: textures.brushed.roughnessMap,
-      envMapIntensity: 1.9,
+      envMapIntensity: 1.95,
     });
 
     // High-contrast machined champagne-brass chamfer accents
-    const satinPlatinum = new THREE.MeshPhysicalMaterial({
+    const satinPlatinum = new THREE.MeshStandardMaterial({
       color: '#CFC4B2',
       metalness: 0.96,
       roughness: 0.15,
@@ -110,13 +108,11 @@ export function HeroLensScene({
     });
 
     // Printed aperture & distance engraving barrel sleeve
-    const dialSleeve = new THREE.MeshPhysicalMaterial({
+    const dialSleeve = new THREE.MeshStandardMaterial({
       map: textures.dialColor,
       metalness: 0.65,
-      roughness: 0.32,
-      clearcoat: 0.25,
-      clearcoatRoughness: 0.4,
-      envMapIntensity: 1.3,
+      roughness: 0.3,
+      envMapIntensity: 1.4,
     });
 
     // Front face etched optics nameplate ring
@@ -133,13 +129,11 @@ export function HeroLensScene({
     });
 
     // Precision matte-black DLC-coated iris blades
-    const irisBlade = new THREE.MeshPhysicalMaterial({
+    const irisBlade = new THREE.MeshStandardMaterial({
       color: '#1B1915',
       metalness: 0.82,
       roughness: 0.32,
-      clearcoat: 0.2,
-      clearcoatRoughness: 0.5,
-      envMapIntensity: 1.25,
+      envMapIntensity: 1.35,
     });
 
     // Matte light-trap baffle interior
@@ -192,18 +186,14 @@ export function HeroLensScene({
     });
 
     // Illuminated silicon image sensor wafer at the heart of the lens
-    const sensorCore = new THREE.MeshPhysicalMaterial({
+    const sensorCore = new THREE.MeshStandardMaterial({
       map: textures.sensorGrid,
       emissiveMap: textures.sensorGrid,
       emissive: '#E09A6E',
       emissiveIntensity: 0.72,
       metalness: 0.78,
       roughness: 0.14,
-      iridescence: 0.78,
-      iridescenceIOR: 1.5,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
-      envMapIntensity: 2.0,
+      envMapIntensity: 2.1,
     });
 
     // Warm/cool bokeh dust motes outside the lens

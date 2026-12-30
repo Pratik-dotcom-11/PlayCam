@@ -168,12 +168,12 @@ export function LandingSceneController({
 
   const counts = useMemo(() => {
     if (deviceTier === 'mobile' || qualityTier === 'compatible') {
-      return { ambient: 220, lensOrbit: 68, fxParticles: 950 };
+      return { ambient: 180, lensOrbit: 56, fxParticles: 800 };
     }
     if (deviceTier === 'tablet' || qualityTier === 'balanced') {
-      return { ambient: 400, lensOrbit: 110, fxParticles: 1600 };
+      return { ambient: 320, lensOrbit: 96, fxParticles: 1300 };
     }
-    return { ambient: 650, lensOrbit: 160, fxParticles: 2600 };
+    return { ambient: 520, lensOrbit: 140, fxParticles: 2000 };
   }, [deviceTier, qualityTier]);
 
   useFrame((state, rawDelta) => {
@@ -238,7 +238,7 @@ export function LandingSceneController({
               ? 49.0
               : THREE.MathUtils.lerp(45.5, 56.0, portalSmooth);
       const nextFov = THREE.MathUtils.damp(camera.fov, targetFov, 2.8, delta);
-      if (Math.abs(nextFov - camera.fov) > 0.01) {
+      if (Math.abs(nextFov - camera.fov) > 0.08) {
         camera.fov = nextFov;
         camera.updateProjectionMatrix();
       }

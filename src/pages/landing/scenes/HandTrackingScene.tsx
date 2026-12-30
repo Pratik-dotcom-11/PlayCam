@@ -189,7 +189,7 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
   const materials = useMemo(() => {
     const hologramShell = createHologramShellMaterial();
 
-    const boneMat = new THREE.MeshPhysicalMaterial({
+    const boneMat = new THREE.MeshStandardMaterial({
       color: '#E7D8C5',
       emissive: '#D8794D',
       emissiveIntensity: 0.44,
@@ -197,7 +197,7 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
       roughness: 0.24,
       transparent: true,
       opacity: 0,
-      envMapIntensity: 1.5,
+      envMapIntensity: 1.6,
     });
 
     const jointMat = new THREE.MeshStandardMaterial({

@@ -139,17 +139,16 @@ export function LandingPage() {
           if (card.dataset.chapterCard === 'hero') return;
           gsap.fromTo(
             card,
-            { y: 24, opacity: 0.55 },
+            { y: 18, opacity: 0.4 },
             {
               y: 0,
               opacity: 1,
-              ease: 'none',
-              force3D: true,
+              duration: 0.65,
+              ease: 'power2.out',
               scrollTrigger: {
                 trigger: card.closest('section'),
-                start: 'top 86%',
-                end: 'center 58%',
-                scrub: true,
+                start: 'top 82%',
+                once: true,
               },
             },
           );

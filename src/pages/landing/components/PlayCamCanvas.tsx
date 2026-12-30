@@ -1,5 +1,5 @@
 import { Canvas } from '@react-three/fiber';
-import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { memo, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { probeWebGLCapabilities } from '../../../graphics';
 import { LandingSceneController } from '../scenes/LandingSceneController';
@@ -11,7 +11,7 @@ interface PlayCamCanvasProps {
   readonly reducedMotion: boolean;
 }
 
-export default function PlayCamCanvas({
+function PlayCamCanvasInner({
   scrollRef,
   deviceTier,
   reducedMotion,
@@ -44,11 +44,9 @@ export default function PlayCamCanvas({
     );
   }
 
-  const maxDpr = capabilities.isSoftwareRenderer || deviceTier === 'mobile'
+  const maxDpr = capabilities.isSoftwareRenderer || deviceTier === 'mobile' || deviceTier === 'tablet'
     ? 1
-    : deviceTier === 'tablet'
-      ? 1.25
-      : Math.min(capabilities.recommendedPixelRatio, 1.5);
+    : Math.min(capabilities.recommendedPixelRatio, 1.25);
 
   const frameloop = !isVisible || capabilities.isSoftwareRenderer ? 'demand' : 'always';
 
@@ -104,3 +102,6 @@ export default function PlayCamCanvas({
     </div>
   );
 }
+
+const PlayCamCanvas = memo(PlayCamCanvasInner);
+export default PlayCamCanvas;

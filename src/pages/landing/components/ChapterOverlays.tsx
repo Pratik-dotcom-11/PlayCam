@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowRight } from 'lucide-react';
+import { memo } from 'react';
 import { Link } from 'react-router-dom';
 import { ROUTES } from '../../../core/config/app';
 import { LANDING_SECTIONS, VISUAL_EFFECT_FORMATIONS } from '../sections';
@@ -51,7 +52,7 @@ function getAlignmentClasses(align: LandingSectionConfig['align']): string {
   return 'items-start';
 }
 
-export function ChapterOverlays({
+function ChapterOverlaysInner({
   activeFormationIndex,
   onExplore,
 }: ChapterOverlaysProps) {
@@ -156,7 +157,7 @@ export function ChapterOverlays({
 
               <div
                 data-chapter-card={section.id}
-                className="relative flex flex-col items-center text-center max-w-2xl pointer-events-auto will-change-transform"
+                className="relative flex flex-col items-center text-center max-w-2xl pointer-events-auto"
               >
                 <p className="text-[12px] sm:text-[13px] font-medium text-[#A8A398] tracking-[0.06em] mb-5 flex items-center gap-3">
                   <span className="font-mono tabular-nums text-[#C6D47B]">
@@ -221,7 +222,7 @@ export function ChapterOverlays({
             <div className="relative mx-auto w-full max-w-[1400px]">
               <div
                 data-chapter-card={section.id}
-                className={`flex flex-col max-w-[34rem] pointer-events-auto will-change-transform ${getAlignmentClasses(section.align)}`}
+                className={`flex flex-col max-w-[34rem] pointer-events-auto ${getAlignmentClasses(section.align)}`}
               >
                 <p className="text-[12px] sm:text-[13px] font-medium text-[#A8A398] tracking-[0.04em] mb-4 flex items-center gap-3">
                   <span className="font-mono tabular-nums text-[#C6D47B]">
@@ -290,3 +291,5 @@ export function ChapterOverlays({
     </div>
   );
 }
+
+export const ChapterOverlays = memo(ChapterOverlaysInner);
