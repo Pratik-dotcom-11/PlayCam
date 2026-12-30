@@ -8,7 +8,7 @@ interface StudioLayoutProps {
 
 export function StudioLayout({ topBar, dock, children }: StudioLayoutProps) {
   return (
-    <div className="h-[100dvh] w-full bg-[#06070B] text-[#F4F6FA] flex flex-col overflow-hidden">
+    <div className="h-[100dvh] w-full bg-[#171715] text-[#F1EDE4] flex flex-col overflow-hidden">
       {topBar}
       <div className="flex-1 min-h-0 flex overflow-hidden">{children}</div>
       {dock}

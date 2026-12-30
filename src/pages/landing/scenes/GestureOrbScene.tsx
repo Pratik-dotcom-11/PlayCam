@@ -51,13 +51,13 @@ const ORB_FRAGMENT = /* glsl */ `
     float field = 0.5 + 0.5 * (waveA * 0.65 + waveB * 0.35);
 
     vec3 col = mix(uColorA, uColorB, clamp(field * 0.72 + uCharge * 0.35, 0.0, 1.0));
-    // Subtle iridescent spectral edge
+    // Subtle warm champagne-terracotta spectral edge
     vec3 chromaRim = vec3(
-      0.55 + 0.45 * sin(fresnel * 5.0 + uTime * 0.8),
-      0.85,
-      0.95 + 0.05 * cos(fresnel * 4.5 - uTime * 0.6)
+      0.92 + 0.08 * sin(fresnel * 5.0 + uTime * 0.8),
+      0.74 + 0.14 * cos(fresnel * 4.0 + uTime * 0.6),
+      0.52 + 0.12 * cos(fresnel * 4.5 - uTime * 0.6)
     );
-    col += chromaRim * fresnel * (0.72 + uCharge * 0.95);
+    col += chromaRim * fresnel * (0.68 + uCharge * 0.9);
 
     float alpha = (0.18 + fresnel * 0.78 + field * 0.14) * uOpacity;
     gl_FragColor = vec4(col, alpha);
@@ -154,9 +154,9 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
     const cols = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
     const phases = new Float32Array(count);
-    const cCyan = new THREE.Color('#7DD3FC');
-    const cViolet = new THREE.Color('#C4B5FD');
-    const cIce = new THREE.Color('#F1F5F9');
+    const cCyan = new THREE.Color('#D8794D');
+    const cViolet = new THREE.Color('#C6D47B');
+    const cIce = new THREE.Color('#F1EDE4');
     const sc = new THREE.Color();
 
     for (let i = 0; i < count; i++) {
@@ -189,9 +189,9 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 
     const jointMat = new THREE.MeshStandardMaterial({
-      color: '#E0F2FE',
-      emissive: '#38BDF8',
-      emissiveIntensity: 1.45,
+      color: '#F1EDE4',
+      emissive: '#D8794D',
+      emissiveIntensity: 1.25,
       metalness: 0.45,
       roughness: 0.16,
       transparent: true,
@@ -200,11 +200,11 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
     });
 
     const boneMat = new THREE.MeshPhysicalMaterial({
-      color: '#34415A',
-      metalness: 0.92,
-      roughness: 0.22,
-      emissive: '#8B5CF6',
-      emissiveIntensity: 0.24,
+      color: '#4F4538',
+      metalness: 0.9,
+      roughness: 0.24,
+      emissive: '#8B5A3C',
+      emissiveIntensity: 0.22,
       clearcoat: 0.35,
       transparent: true,
       opacity: 0,
@@ -216,8 +216,8 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
         uTime: { value: 0 },
         uCharge: { value: 0 },
         uOpacity: { value: 0 },
-        uColorA: { value: new THREE.Color('#38BDF8') },
-        uColorB: { value: new THREE.Color('#8B5CF6') },
+        uColorA: { value: new THREE.Color('#D8794D') },
+        uColorB: { value: new THREE.Color('#C6D47B') },
       },
       vertexShader: ORB_VERTEX,
       fragmentShader: ORB_FRAGMENT,
@@ -227,9 +227,9 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
     });
 
     const orbCoreMat = new THREE.MeshPhysicalMaterial({
-      color: '#CFFAFE',
-      emissive: '#38BDF8',
-      emissiveIntensity: 1.1,
+      color: '#F5E4CF',
+      emissive: '#D8794D',
+      emissiveIntensity: 1.05,
       metalness: 0.25,
       roughness: 0.14,
       clearcoat: 1.0,
@@ -239,16 +239,16 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
     });
 
     const gimbalAMat = new THREE.MeshPhysicalMaterial({
-      color: '#CBD5E1',
-      metalness: 0.98,
-      roughness: 0.14,
+      color: '#CFC4B2',
+      metalness: 0.96,
+      roughness: 0.16,
       transparent: true,
       opacity: 0,
       envMapIntensity: 2.3,
     });
 
     const gimbalBMat = new THREE.MeshBasicMaterial({
-      color: '#A78BFA',
+      color: '#C6D47B',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -256,7 +256,7 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
     });
 
     const waveAMat = new THREE.MeshBasicMaterial({
-      color: '#7DD3FC',
+      color: '#D8794D',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -264,7 +264,7 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
     });
 
     const waveBMat = new THREE.MeshBasicMaterial({
-      color: '#C4B5FD',
+      color: '#C6D47B',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -287,7 +287,7 @@ export function GestureOrbScene({ scrollRef }: GestureOrbSceneProps) {
     });
 
     const tetherMat = new THREE.LineBasicMaterial({
-      color: '#E0F2FE',
+      color: '#F1EDE4',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,

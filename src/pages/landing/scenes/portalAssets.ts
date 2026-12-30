@@ -68,13 +68,13 @@ export function createPortalDialTexture(): THREE.CanvasTexture {
     ctx.clearRect(0, 0, size, size);
 
     // Outer & inner hairline arcs
-    ctx.strokeStyle = 'rgba(186, 230, 253, 0.34)';
+    ctx.strokeStyle = 'rgba(241, 237, 228, 0.34)';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.arc(c, c, 456, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(167, 139, 250, 0.28)';
+    ctx.strokeStyle = 'rgba(139, 146, 126, 0.32)';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.arc(c, c, 412, 0, Math.PI * 2);
@@ -88,10 +88,10 @@ export function createPortalDialTexture(): THREE.CanvasTexture {
       const r0 = major ? 420 : mid ? 434 : 444;
       const r1 = 456;
       ctx.strokeStyle = major
-        ? 'rgba(224, 242, 254, 0.72)'
+        ? 'rgba(241, 237, 228, 0.74)'
         : mid
-          ? 'rgba(125, 211, 252, 0.42)'
-          : 'rgba(148, 163, 184, 0.22)';
+          ? 'rgba(216, 121, 77, 0.52)'
+          : 'rgba(168, 163, 152, 0.24)';
       ctx.lineWidth = major ? 2.4 : 1.2;
       ctx.beginPath();
       ctx.moveTo(c + Math.cos(a) * r0, c + Math.sin(a) * r0);
@@ -100,7 +100,7 @@ export function createPortalDialTexture(): THREE.CanvasTexture {
     }
 
     // Highlighted segmented energy arcs
-    ctx.strokeStyle = 'rgba(103, 232, 249, 0.75)';
+    ctx.strokeStyle = 'rgba(216, 121, 77, 0.78)';
     ctx.lineWidth = 3.5;
     for (let k = 0; k < 3; k++) {
       const start = (k * Math.PI * 2) / 3 + 0.18;
@@ -161,16 +161,16 @@ export function createPortalCoreDistortionMaterial(): THREE.ShaderMaterial {
         float horizonInner = exp(-pow((r - 0.72) * 9.0, 2.0));
         float horizonDeep = exp(-pow((r - 0.54) * 8.0, 2.0));
 
-        vec3 voidCol = vec3(0.02, 0.035, 0.07);
-        vec3 deepIndigo = vec3(0.10, 0.14, 0.36);
-        vec3 cyanGlow = vec3(0.24, 0.78, 0.94);
-        vec3 violetGlow = vec3(0.58, 0.44, 0.94);
-        vec3 silverRim = vec3(0.86, 0.94, 1.0);
+        vec3 voidCol = vec3(0.08, 0.08, 0.07);
+        vec3 deepIndigo = vec3(0.24, 0.17, 0.13);
+        vec3 cyanGlow = vec3(0.85, 0.47, 0.30);
+        vec3 violetGlow = vec3(0.55, 0.57, 0.49);
+        vec3 silverRim = vec3(0.95, 0.92, 0.87);
 
-        // Keep center calm & dark-blue for effortless headline/CTA contrast
+        // Keep center calm & dark-obsidian for effortless headline/CTA contrast
         float centerMask = smoothstep(0.12, 0.78, r);
-        vec3 col = mix(voidCol, deepIndigo, tunnel * 0.45 * centerMask);
-        col += mix(cyanGlow, violetGlow, caustics) * rays * 0.34 * centerMask;
+        vec3 col = mix(voidCol, deepIndigo, tunnel * 0.48 * centerMask);
+        col += mix(cyanGlow, violetGlow, caustics) * rays * 0.36 * centerMask;
         col += cyanGlow * horizonInner * (0.42 + uOpen * 0.32);
         col += violetGlow * horizonDeep * (0.28 + uOpen * 0.24);
         col += mix(cyanGlow, silverRim, 0.45) * horizonOuter * (0.58 + uOpen * 0.45);
@@ -228,8 +228,8 @@ export function createPortalVolumetricMaterial(): THREE.ShaderMaterial {
         float shafts = 0.68 + 0.32 * sin(vUv.x * 25.1327 + uTime * 0.42 + vUv.y * 3.0);
         float secondary = 0.82 + 0.18 * cos(vUv.x * 12.5663 - uTime * 0.28);
 
-        vec3 cInner = vec3(0.72, 0.90, 1.0);
-        vec3 cOuter = vec3(0.36, 0.56, 0.94);
+        vec3 cInner = vec3(0.96, 0.90, 0.80);
+        vec3 cOuter = vec3(0.85, 0.47, 0.30);
         vec3 col = mix(cOuter, cInner, vUv.y * 0.4 + 0.3);
 
         float alpha = fresnel * axial * shafts * secondary * uIntensity * 0.24;
@@ -304,9 +304,9 @@ export function createPortalAttractionParticlesMaterial(): THREE.ShaderMaterial 
         if (dist > 0.5) discard;
 
         float radial = pow(1.0 - dist * 2.0, 1.9);
-        vec3 cCyan = vec3(0.40, 0.86, 0.98);
-        vec3 cViolet = vec3(0.68, 0.56, 0.98);
-        vec3 cIce = vec3(0.95, 0.98, 1.0);
+        vec3 cCyan = vec3(0.85, 0.47, 0.30);
+        vec3 cViolet = vec3(0.78, 0.83, 0.48);
+        vec3 cIce = vec3(0.95, 0.93, 0.89);
 
         vec3 col = mix(cCyan, cViolet, vColorMix);
         col = mix(col, cIce, smoothstep(0.55, 1.0, vProximity) * 0.55 + smoothstep(0.75, 1.0, radial) * 0.35);

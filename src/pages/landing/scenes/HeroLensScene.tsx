@@ -67,10 +67,10 @@ export function HeroLensScene({
   }, [gl]);
 
   const materials = useMemo(() => {
-    // Dark bead-blasted / satin anodized titanium housing
+    // Dark bead-blasted / satin anodized bronze-obsidian housing
     const anodizedDark = new THREE.MeshPhysicalMaterial({
-      color: '#131720',
-      metalness: 0.88,
+      color: '#1D1B18',
+      metalness: 0.86,
       roughness: 0.34,
       bumpMap: textures.brushed.bumpMap,
       bumpScale: 0.006,
@@ -80,28 +80,28 @@ export function HeroLensScene({
       envMapIntensity: 1.45,
     });
 
-    // Satin brushed gunmetal alloy for mid-rings & stepped bezels
+    // Satin brushed dark bronze alloy for mid-rings & stepped bezels
     const brushedGunmetal = new THREE.MeshPhysicalMaterial({
-      color: '#343D4F',
-      metalness: 0.94,
-      roughness: 0.22,
+      color: '#463F35',
+      metalness: 0.92,
+      roughness: 0.23,
       bumpMap: textures.brushed.bumpMap,
       bumpScale: 0.009,
       roughnessMap: textures.brushed.roughnessMap,
       envMapIntensity: 1.9,
     });
 
-    // High-contrast machined platinum/silver chamfer accents
+    // High-contrast machined champagne-brass chamfer accents
     const satinPlatinum = new THREE.MeshPhysicalMaterial({
-      color: '#A8B3C5',
-      metalness: 0.98,
-      roughness: 0.14,
+      color: '#CFC4B2',
+      metalness: 0.96,
+      roughness: 0.15,
       envMapIntensity: 2.35,
     });
 
-    // Tactile diamond-knurled matte titanium focus ring
+    // Tactile diamond-knurled matte espresso titanium focus ring
     const knurledMetal = new THREE.MeshStandardMaterial({
-      color: '#1B212D',
+      color: '#282520',
       metalness: 0.82,
       roughness: 0.46,
       bumpMap: textures.knurlBump,
@@ -134,7 +134,7 @@ export function HeroLensScene({
 
     // Precision matte-black DLC-coated iris blades
     const irisBlade = new THREE.MeshPhysicalMaterial({
-      color: '#12161F',
+      color: '#1B1915',
       metalness: 0.82,
       roughness: 0.32,
       clearcoat: 0.2,
@@ -144,24 +144,24 @@ export function HeroLensScene({
 
     // Matte light-trap baffle interior
     const baffleMatte = new THREE.MeshStandardMaterial({
-      color: '#0A0D13',
+      color: '#12110E',
       metalness: 0.35,
       roughness: 0.82,
       envMapIntensity: 0.45,
     });
 
-    // Multi-coated sapphire optical glass (single-pass PBR with iridescence — zero lag)
+    // Multi-coated warm optical glass (single-pass PBR with iridescence)
     const frontOpticalGlass = new THREE.MeshPhysicalMaterial({
-      color: '#D8EEFB',
+      color: '#F2EAE0',
       metalness: 0.05,
       roughness: 0.035,
       transparent: true,
       opacity: transmissionEnabled ? 0.32 : 0.26,
       ior: 1.72,
       reflectivity: 1.0,
-      iridescence: 0.92,
+      iridescence: 0.82,
       iridescenceIOR: 1.44,
-      iridescenceThicknessRange: [180, 520],
+      iridescenceThicknessRange: [180, 480],
       clearcoat: 1.0,
       clearcoatRoughness: 0.03,
       envMapIntensity: 2.5,
@@ -170,15 +170,15 @@ export function HeroLensScene({
     });
 
     const innerOpticalGlass = new THREE.MeshPhysicalMaterial({
-      color: '#C7E7FA',
+      color: '#ECE1D2',
       metalness: 0.06,
       roughness: 0.05,
       transparent: true,
       opacity: transmissionEnabled ? 0.26 : 0.22,
       ior: 1.64,
-      iridescence: 0.78,
+      iridescence: 0.72,
       iridescenceIOR: 1.38,
-      iridescenceThicknessRange: [220, 480],
+      iridescenceThicknessRange: [220, 440],
       clearcoat: 1.0,
       clearcoatRoughness: 0.04,
       envMapIntensity: 2.15,
@@ -192,11 +192,11 @@ export function HeroLensScene({
     // Soft volumetric light cone projecting from the opened inner chamber
     const volumetricBeam = createVolumetricBeamMaterial();
 
-    // Restrained optical trim ring inside the aperture recess
+    // Restrained terracotta optical trim ring inside the aperture recess
     const opticalAccent = new THREE.MeshStandardMaterial({
-      color: '#A5E3F5',
-      emissive: '#67D3EE',
-      emissiveIntensity: 0.45,
+      color: '#E7A37E',
+      emissive: '#D8794D',
+      emissiveIntensity: 0.52,
       roughness: 0.25,
       metalness: 0.4,
     });
@@ -205,11 +205,11 @@ export function HeroLensScene({
     const sensorCore = new THREE.MeshPhysicalMaterial({
       map: textures.sensorGrid,
       emissiveMap: textures.sensorGrid,
-      emissive: '#8ED8F5',
-      emissiveIntensity: 0.75,
+      emissive: '#E09A6E',
+      emissiveIntensity: 0.72,
       metalness: 0.78,
       roughness: 0.14,
-      iridescence: 0.85,
+      iridescence: 0.78,
       iridescenceIOR: 1.5,
       clearcoat: 1.0,
       clearcoatRoughness: 0.08,
@@ -320,10 +320,10 @@ export function HeroLensScene({
     const outerGeo = new THREE.BufferGeometry();
     const oPos = new Float32Array(orbitCount * 3);
     const oCol = new Float32Array(orbitCount * 3);
-    const cSilver = new THREE.Color('#DCEAF8');
-    const cCyan = new THREE.Color('#7DD3FC');
-    const cViolet = new THREE.Color('#A79AF5');
-    const cWarm = new THREE.Color('#F5E6CC');
+    const cSilver = new THREE.Color('#F1EDE4');
+    const cCyan = new THREE.Color('#D8794D');
+    const cViolet = new THREE.Color('#8B927E');
+    const cWarm = new THREE.Color('#C6D47B');
     const scratch = new THREE.Color();
 
     for (let i = 0; i < orbitCount; i++) {

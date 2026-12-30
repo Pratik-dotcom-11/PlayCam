@@ -18,26 +18,27 @@ export function StudioTopBar({
   onOpenHelp,
 }: StudioTopBarProps) {
   return (
-    <header className="shrink-0 h-14 border-b border-white/[0.08] bg-[#090B12] px-4 sm:px-5 flex items-center justify-between gap-4">
+    <header className="shrink-0 h-14 border-b border-[rgba(241,237,228,0.10)] bg-[#24231F] px-4 sm:px-5 flex items-center justify-between gap-4">
       <div className="flex items-center gap-3 min-w-0 shrink-0">
         <Link
           to={ROUTES.landing}
-          className="font-display text-base font-semibold tracking-tight text-[#F4F6FA] hover:text-[#22D3EE] transition-colors whitespace-nowrap shrink-0"
+          className="font-display text-base font-semibold tracking-tight text-[#F1EDE4] hover:text-[#D8794D] transition-colors whitespace-nowrap shrink-0"
         >
           {PRODUCT_IDENTITY.name}
         </Link>
       </div>
 
-      <p className="hidden sm:block text-sm text-[#9BA5B7] truncate whitespace-nowrap">
-        Studio
-        <span className="mx-2 text-[#475569]" aria-hidden="true">
-          ·
-        </span>
-        <span className="text-[#F4F6FA] font-medium">{activeEffectName}</span>
+      <p className="hidden sm:flex items-center gap-2.5 text-sm text-[#A8A398] truncate whitespace-nowrap">
+        <span className="font-editorial italic text-[17px] text-[#A8A398]">Studio</span>
+        <span className="text-[rgba(241,237,228,0.22)]" aria-hidden="true">/</span>
+        <span className="text-[#F1EDE4] font-medium tracking-[-0.01em]">{activeEffectName}</span>
         {isRecording ? (
           <>
-            <span className="mx-2 text-[#475569]" aria-hidden="true">·</span>
-            <span className="text-[#F87171] font-mono text-xs">REC</span>
+            <span className="text-[rgba(241,237,228,0.22)]" aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1.5 text-[#D4624C] font-mono text-[11px] tracking-wider uppercase">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#D4624C] animate-pulse" aria-hidden="true" />
+              REC
+            </span>
           </>
         ) : null}
       </p>
@@ -48,7 +49,7 @@ export function StudioTopBar({
           onClick={onOpenHelp}
           aria-label="Keyboard shortcuts and privacy info"
           title="Shortcuts & privacy (?)"
-          className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-white/10 bg-[#0E1119] text-[#9BA5B7] hover:text-[#22D3EE] hover:border-[#22D3EE]/60 transition-colors cursor-pointer shrink-0"
+          className="w-9 h-9 inline-flex items-center justify-center rounded-[2px] border border-[rgba(241,237,228,0.10)] bg-[#2C2A25] text-[#A8A398] hover:text-[#F1EDE4] hover:border-[#D8794D]/70 hover:bg-[#343129] transition-colors cursor-pointer shrink-0"
         >
           <HelpCircle className="w-4 h-4" aria-hidden="true" />
         </button>
@@ -57,9 +58,9 @@ export function StudioTopBar({
           type="button"
           onClick={onOpenEffects}
           aria-label="Open effects menu"
-          className="lg:hidden inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] rounded-lg border border-white/10 bg-[#0E1119] text-xs font-medium text-[#F4F6FA] hover:border-[#22D3EE] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="lg:hidden inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] rounded-[2px] border border-[rgba(241,237,228,0.10)] bg-[#2C2A25] text-xs font-medium text-[#F1EDE4] hover:border-[#D8794D] hover:bg-[#343129] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+          <Layers className="w-3.5 h-3.5 text-[#D8794D]" aria-hidden="true" />
           <span className="hidden sm:inline">Effects</span>
         </button>
 
@@ -67,16 +68,16 @@ export function StudioTopBar({
           type="button"
           onClick={onOpenSettings}
           aria-label="Open settings panel"
-          className="lg:hidden inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] rounded-lg border border-white/10 bg-[#0E1119] text-xs font-medium text-[#F4F6FA] hover:border-[#22D3EE] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="lg:hidden inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] rounded-[2px] border border-[rgba(241,237,228,0.10)] bg-[#2C2A25] text-xs font-medium text-[#F1EDE4] hover:border-[#D8794D] hover:bg-[#343129] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+          <SlidersHorizontal className="w-3.5 h-3.5 text-[#D8794D]" aria-hidden="true" />
           <span className="hidden sm:inline">Settings</span>
         </button>
 
         <Link
           to={ROUTES.landing}
           title="Exit Studio (stops camera tracks)"
-          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] rounded-lg border border-white/10 text-xs font-medium text-[#9BA5B7] hover:text-[#F4F6FA] hover:bg-white/5 transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] rounded-[2px] border border-[rgba(241,237,228,0.10)] text-xs font-medium text-[#A8A398] hover:text-[#F1EDE4] hover:bg-[#343129] hover:border-[rgba(241,237,228,0.22)] transition-colors whitespace-nowrap shrink-0"
         >
           <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Exit</span>

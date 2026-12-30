@@ -82,10 +82,10 @@ export function AmbientParticles({ scrollRef, count }: AmbientParticlesProps) {
     const phases = new Float32Array(count);
     const depthLayers = new Float32Array(count);
 
-    const cIce = new THREE.Color('#DCEAF8');
-    const cCyan = new THREE.Color('#7DD3FC');
-    const cViolet = new THREE.Color('#A79AF5');
-    const cChampagne = new THREE.Color('#F3DFC1');
+    const cIce = new THREE.Color('#F1EDE4');
+    const cCyan = new THREE.Color('#D8794D');
+    const cViolet = new THREE.Color('#8B927E');
+    const cChampagne = new THREE.Color('#C6D47B');
     const scratch = new THREE.Color();
 
     for (let i = 0; i < count; i++) {

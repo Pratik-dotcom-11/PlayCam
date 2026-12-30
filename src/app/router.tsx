@@ -14,9 +14,9 @@ function RouteFallback() {
     <div
       role="status"
       aria-label="Loading PlayCam"
-      className="min-h-screen bg-[#06070B] flex items-center justify-center"
+      className="min-h-screen bg-[#171715] flex items-center justify-center"
     >
-      <div className="h-6 w-6 rounded-full border-2 border-[#22D3EE]/30 border-t-[#22D3EE] animate-spin" />
+      <div className="h-6 w-6 rounded-full border-2 border-[#D8794D]/25 border-t-[#D8794D] animate-spin" />
     </div>
   );
 }

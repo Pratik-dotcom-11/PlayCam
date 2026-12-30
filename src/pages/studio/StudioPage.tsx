@@ -305,7 +305,7 @@ export function StudioPage() {
         onCloseMobile={() => setEffectsDrawerOpen(false)}
       />
 
-      <main className="flex-1 min-w-0 min-h-0 p-3 sm:p-4 flex flex-col bg-[#06070B] overflow-hidden">
+      <main className="flex-1 min-w-0 min-h-0 p-3 sm:p-4 flex flex-col bg-[#171715] overflow-hidden">
         <CameraStage
           videoRef={camera.videoRef}
           overlayCanvasRef={overlayCanvasRef}

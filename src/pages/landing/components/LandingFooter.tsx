@@ -1,23 +1,32 @@
+import { ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { PRODUCT_IDENTITY, ROUTES } from '../../../core/config/app';
 
 export function LandingFooter() {
   return (
-    <footer className="relative z-20 border-t border-white/[0.08] bg-[#06070B]/95">
-      <div className="mx-auto max-w-[1380px] px-5 sm:px-8 py-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm text-[#9BA5B7]">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="font-display font-semibold text-[#F4F6FA]">
+    <footer className="relative z-20 border-t border-[rgba(241,237,228,0.10)] bg-[#171715]">
+      <div className="mx-auto max-w-[1400px] px-6 sm:px-10 py-10 flex flex-col sm:flex-row sm:items-end justify-between gap-6">
+        <div className="flex flex-col gap-1.5">
+          <span className="font-display text-lg font-semibold tracking-[-0.02em] text-[#F1EDE4]">
             {PRODUCT_IDENTITY.name}
           </span>
-          <span aria-hidden="true">·</span>
-          <span>{PRODUCT_IDENTITY.tagline}</span>
+          <p className="font-editorial italic text-xl text-[#A8A398] leading-snug">
+            Your camera. Your movements. Your playground.
+          </p>
         </div>
-        <Link
-          to={ROUTES.studio}
-          className="text-[#F4F6FA] hover:text-[#22D3EE] transition-colors underline underline-offset-4 whitespace-nowrap shrink-0"
-        >
-          Launch Studio
-        </Link>
+
+        <div className="flex items-center gap-6 text-sm">
+          <span className="text-[#8B927E] text-xs tracking-[0.02em]">
+            All processing runs locally in your browser
+          </span>
+          <Link
+            to={ROUTES.studio}
+            className="inline-flex items-center gap-1.5 text-[#F1EDE4] hover:text-[#D8794D] transition-colors border-b border-[rgba(241,237,228,0.28)] hover:border-[#D8794D] pb-0.5 whitespace-nowrap shrink-0"
+          >
+            <span>Open Studio</span>
+            <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </Link>
+        </div>
       </div>
     </footer>
   );

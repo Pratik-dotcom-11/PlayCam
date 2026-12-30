@@ -129,16 +129,16 @@ function makeBarrelDialTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    // Deep satin obsidian anodized base
+    // Deep warm obsidian anodized base
     const grad = ctx.createLinearGradient(0, 0, 0, height);
-    grad.addColorStop(0, '#10141C');
-    grad.addColorStop(0.5, '#171C27');
-    grad.addColorStop(1, '#0E1219');
+    grad.addColorStop(0, '#1A1916');
+    grad.addColorStop(0.5, '#25231E');
+    grad.addColorStop(1, '#161512');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
 
     // Subtle hairline horizontal lathe grooves
-    ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+    ctx.strokeStyle = 'rgba(241,237,228,0.045)';
     ctx.lineWidth = 1;
     for (let y = 8; y < height; y += 6) {
       ctx.beginPath();
@@ -148,7 +148,7 @@ function makeBarrelDialTexture(): THREE.CanvasTexture {
     }
 
     // Precision upper & lower trim hairlines
-    ctx.fillStyle = 'rgba(210, 224, 240, 0.32)';
+    ctx.fillStyle = 'rgba(241, 237, 228, 0.28)';
     ctx.fillRect(0, 14, width, 2);
     ctx.fillRect(0, height - 16, width, 2);
 
@@ -161,10 +161,10 @@ function makeBarrelDialTexture(): THREE.CanvasTexture {
       const tickH = isMajor ? 34 : isMid ? 22 : 12;
 
       ctx.fillStyle = isMajor
-        ? 'rgba(232, 238, 247, 0.88)'
+        ? 'rgba(241, 237, 228, 0.88)'
         : isMid
-          ? 'rgba(178, 192, 212, 0.52)'
-          : 'rgba(130, 145, 168, 0.34)';
+          ? 'rgba(205, 196, 178, 0.52)'
+          : 'rgba(139, 146, 126, 0.38)';
       ctx.fillRect(x, 128 - tickH * 0.5, isMajor ? 3 : 1.5, tickH);
     }
 
@@ -176,7 +176,7 @@ function makeBarrelDialTexture(): THREE.CanvasTexture {
     const apertureStops = ['1.2', '1.4', '2', '2.8', '4', '5.6', '8', '11', '16'];
     apertureStops.forEach((stop, i) => {
       const x = ((i + 0.5) / apertureStops.length) * (width * 0.48) + width * 0.02;
-      ctx.fillStyle = i === 0 ? '#7DD3FC' : '#E2E8F0';
+      ctx.fillStyle = i === 0 ? '#D8794D' : '#F1EDE4';
       ctx.fillText(stop, x, 64);
     });
 
@@ -184,19 +184,19 @@ function makeBarrelDialTexture(): THREE.CanvasTexture {
     ctx.font = '500 24px "JetBrains Mono", monospace';
     distances.forEach((d, i) => {
       const x = ((i + 0.5) / distances.length) * (width * 0.44) + width * 0.53;
-      ctx.fillStyle = '#CBD5E1';
+      ctx.fillStyle = '#D9D3C7';
       ctx.fillText(d, x, 194);
     });
 
     // Subtle accent index diamonds
-    ctx.fillStyle = '#7DD3FC';
+    ctx.fillStyle = '#D8794D';
     ctx.fillRect(width * 0.06, 178, 10, 10);
-    ctx.fillStyle = '#FDE68A';
+    ctx.fillStyle = '#C6D47B';
     ctx.fillRect(width * 0.51, 56, 8, 8);
 
     // Clean brand optical signature
-    ctx.font = '600 22px "Outfit", sans-serif';
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.78)';
+    ctx.font = '600 22px "Space Grotesk", sans-serif';
+    ctx.fillStyle = 'rgba(241, 237, 228, 0.78)';
     ctx.fillText('PLAYCAM  ·  50MM  ƒ/1.2  ASPHERICAL', width * 0.27, 194);
     ctx.fillText('OPTICAL  ·  MULTI-COATED  ED', width * 0.75, 64);
   }
@@ -227,7 +227,7 @@ function makeFrontBezelEngravingTexture(): THREE.CanvasTexture {
       const major = i % 12 === 0;
       const r0 = r - (major ? 14 : 7);
       const r1 = r + 2;
-      ctx.strokeStyle = major ? 'rgba(226, 236, 248, 0.68)' : 'rgba(148, 163, 184, 0.28)';
+      ctx.strokeStyle = major ? 'rgba(241, 237, 228, 0.68)' : 'rgba(168, 163, 152, 0.28)';
       ctx.lineWidth = major ? 2.5 : 1.2;
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
@@ -238,7 +238,7 @@ function makeFrontBezelEngravingTexture(): THREE.CanvasTexture {
     // Arc text along top and bottom bezel
     const drawArcText = (text: string, radius: number, startAngle: number, step: number) => {
       ctx.font = '600 22px "JetBrains Mono", monospace';
-      ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
+      ctx.fillStyle = 'rgba(241, 237, 228, 0.72)';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       for (let i = 0; i < text.length; i++) {
@@ -268,18 +268,18 @@ function makeSensorGridTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    // Deep iridescent silicon wafer core gradient
+    // Deep warm illuminated silicon wafer core gradient
     const rg = ctx.createRadialGradient(size / 2, size / 2, 16, size / 2, size / 2, size * 0.52);
-    rg.addColorStop(0, '#E8F7FF');
-    rg.addColorStop(0.18, '#7DD3FC');
-    rg.addColorStop(0.45, '#1B4965');
-    rg.addColorStop(0.75, '#1A1E3A');
-    rg.addColorStop(1, '#090C14');
+    rg.addColorStop(0, '#FFF6E8');
+    rg.addColorStop(0.18, '#E6A073');
+    rg.addColorStop(0.45, '#7A4329');
+    rg.addColorStop(0.75, '#2E2A22');
+    rg.addColorStop(1, '#141310');
     ctx.fillStyle = rg;
     ctx.fillRect(0, 0, size, size);
 
     // Subtle precision micro-pixel lattice
-    ctx.strokeStyle = 'rgba(200, 236, 255, 0.14)';
+    ctx.strokeStyle = 'rgba(241, 237, 228, 0.14)';
     ctx.lineWidth = 1;
     const step = 16;
     for (let i = 0; i <= size; i += step) {
@@ -299,7 +299,7 @@ function makeSensorGridTexture(): THREE.CanvasTexture {
     const cy = size / 2;
     [64, 118, 174, 224].forEach((radius, idx) => {
       ctx.strokeStyle =
-        idx % 2 === 0 ? 'rgba(186, 230, 253, 0.42)' : 'rgba(196, 181, 253, 0.25)';
+        idx % 2 === 0 ? 'rgba(241, 237, 228, 0.42)' : 'rgba(198, 212, 123, 0.28)';
       ctx.lineWidth = idx === 0 ? 2 : 1.2;
       ctx.beginPath();
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -307,7 +307,7 @@ function makeSensorGridTexture(): THREE.CanvasTexture {
     });
 
     // Subtle crosshair hairlines
-    ctx.strokeStyle = 'rgba(240, 249, 255, 0.22)';
+    ctx.strokeStyle = 'rgba(241, 237, 228, 0.24)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(cx - 210, cy);
@@ -336,11 +336,11 @@ function makeBokehParticleTexture(): THREE.CanvasTexture {
   if (ctx) {
     const c = size / 2;
     const g = ctx.createRadialGradient(c, c, 0, c, c, c);
-    g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
-    g.addColorStop(0.28, 'rgba(235,246,255,0.82)');
-    g.addColorStop(0.58, 'rgba(190,224,255,0.22)');
-    g.addColorStop(0.84, 'rgba(180,210,255,0.06)');
-    g.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+    g.addColorStop(0.0, 'rgba(255,248,236,1.0)');
+    g.addColorStop(0.28, 'rgba(241,226,204,0.82)');
+    g.addColorStop(0.58, 'rgba(216,158,118,0.22)');
+    g.addColorStop(0.84, 'rgba(198,176,142,0.06)');
+    g.addColorStop(1.0, 'rgba(255,248,236,0.0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, size, size);
   }
@@ -554,16 +554,16 @@ export function createChromaticGlassShaderMaterial(): THREE.ShaderMaterial {
 
         // Delicate anti-reflective thin-film interference shift across viewing angle
         float phase = ndotv * 4.2 + uTime * 0.22 + uOpen * 1.1;
-        vec3 cyanTint = vec3(0.42, 0.84, 0.96);
-        vec3 violetTint = vec3(0.62, 0.56, 0.96);
-        vec3 silverTint = vec3(0.92, 0.96, 1.0);
+        vec3 terraTint = vec3(0.88, 0.50, 0.32);
+        vec3 sageTint = vec3(0.68, 0.74, 0.52);
+        vec3 ivoryTint = vec3(0.96, 0.93, 0.87);
 
-        vec3 coat = mix(violetTint, cyanTint, smoothstep(-0.6, 0.6, sin(phase)));
-        coat = mix(coat, silverTint, smoothstep(0.65, 1.0, fresnel) * 0.45);
+        vec3 coat = mix(sageTint, terraTint, smoothstep(-0.6, 0.6, sin(phase)));
+        coat = mix(coat, ivoryTint, smoothstep(0.65, 1.0, fresnel) * 0.45);
 
         // Subtle sweeping studio reflection arc across the front curve
         float sheen = smoothstep(0.88, 0.995, sin((vUv.x * 6.28318) + uTime * 0.28 - vUv.y * 2.1));
-        vec3 col = coat * (0.55 + fresnel * 0.95) + silverTint * sheen * 0.22;
+        vec3 col = coat * (0.55 + fresnel * 0.95) + ivoryTint * sheen * 0.22;
 
         float alpha = (fresnel * 0.85 + 0.04 + sheen * 0.1) * uOpacity;
         gl_FragColor = vec4(col, alpha);
@@ -614,8 +614,8 @@ export function createVolumetricBeamMaterial(): THREE.ShaderMaterial {
         float axial = smoothstep(0.0, 0.22, vUv.y) * pow(1.0 - vUv.y, 1.9);
         float shimmer = 0.9 + 0.1 * sin(vUv.x * 18.84 + uTime * 0.35);
 
-        vec3 inner = vec3(0.84, 0.94, 1.0);
-        vec3 outer = vec3(0.32, 0.72, 0.88);
+        vec3 inner = vec3(0.97, 0.92, 0.84);
+        vec3 outer = vec3(0.85, 0.47, 0.30);
         vec3 col = mix(outer, inner, vUv.y * 0.35 + (1.0 - vUv.y) * 0.55);
 
         float alpha = edge * axial * shimmer * uIntensity * 0.22;

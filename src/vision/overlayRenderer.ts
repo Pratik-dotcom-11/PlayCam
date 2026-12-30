@@ -57,12 +57,12 @@ function projectY(ny: number, videoH: number, cover: CoverTransform): number {
 
 function getHandColors(palette: string): { bone: string; joint: string; tip: string } {
   if (palette === 'ice-white') {
-    return { bone: '#CBD5E1', joint: '#F4F6FA', tip: '#22D3EE' };
+    return { bone: '#A8A398', joint: '#F1EDE4', tip: '#C6D47B' };
   }
   if (palette === 'amber') {
-    return { bone: '#F59E0B', joint: '#FDE68A', tip: '#FB923C' };
+    return { bone: '#D8A256', joint: '#F1EDE4', tip: '#D8794D' };
   }
-  return { bone: '#8B5CF6', joint: '#67E8F9', tip: '#22D3EE' };
+  return { bone: '#8B927E', joint: '#D8794D', tip: '#C6D47B' };
 }
 
 export function renderVisionOverlay(
@@ -80,7 +80,7 @@ export function renderVisionOverlay(
     const opacity =
       typeof options.effectParams.opacity === 'number' ? options.effectParams.opacity : 0.45;
     ctx.save();
-    ctx.strokeStyle = `rgba(34, 211, 238, ${opacity * 0.45})`;
+    ctx.strokeStyle = `rgba(216, 121, 77, ${opacity * 0.42})`;
     ctx.lineWidth = 1;
     const stepX = canvasWidth / density;
     const stepY = canvasHeight / Math.max(4, Math.round(density * (canvasHeight / Math.max(canvasWidth, 1))));
@@ -122,7 +122,7 @@ export function renderVisionOverlay(
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineWidth = thickness;
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
+      ctx.strokeStyle = 'rgba(216, 121, 77, 0.85)';
       ctx.beginPath();
 
       for (const conn of PoseLandmarker.POSE_CONNECTIONS) {
@@ -147,7 +147,7 @@ export function renderVisionOverlay(
         const x = projectX(lm.x, videoWidth, canvasWidth, cover, options.mirrored);
         const y = projectY(lm.y, videoHeight, cover);
         const isArm = armIndices.has(i);
-        ctx.fillStyle = isArm ? '#22D3EE' : '#C4B5FD';
+        ctx.fillStyle = isArm ? '#C6D47B' : '#D8794D';
         ctx.beginPath();
         ctx.arc(x, y, isArm ? thickness + 3 : thickness + 1.5, 0, Math.PI * 2);
         ctx.fill();
@@ -168,7 +168,7 @@ export function renderVisionOverlay(
       ctx.save();
 
       // Subtle tesselation wireframe
-      ctx.strokeStyle = `rgba(34, 211, 238, ${meshOpacity * 0.34})`;
+      ctx.strokeStyle = `rgba(241, 237, 228, ${meshOpacity * 0.30})`;
       ctx.lineWidth = 0.75;
       ctx.beginPath();
       for (const conn of FaceLandmarker.FACE_LANDMARKS_TESSELATION) {
@@ -188,7 +188,7 @@ export function renderVisionOverlay(
 
       // Jawline & face oval
       if (showJawline) {
-        ctx.strokeStyle = `rgba(139, 92, 246, ${meshOpacity * 0.92})`;
+        ctx.strokeStyle = `rgba(216, 121, 77, ${meshOpacity * 0.92})`;
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         for (const conn of FaceLandmarker.FACE_LANDMARKS_FACE_OVAL) {
@@ -214,7 +214,7 @@ export function renderVisionOverlay(
           FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE,
           FaceLandmarker.FACE_LANDMARKS_LIPS,
         ];
-        ctx.strokeStyle = `rgba(103, 232, 249, ${meshOpacity})`;
+        ctx.strokeStyle = `rgba(198, 212, 123, ${meshOpacity})`;
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         for (const group of groups) {
@@ -241,7 +241,7 @@ export function renderVisionOverlay(
         const ny = projectY(lms[1].y, videoHeight, cover);
         const { yaw, pitch, roll } = face.headOrientation;
         ctx.font = '500 11px "JetBrains Mono", monospace';
-        ctx.fillStyle = 'rgba(244, 246, 250, 0.9)';
+        ctx.fillStyle = 'rgba(241, 237, 228, 0.92)';
         ctx.fillText(`Y:${yaw}° P:${pitch}° R:${roll}°`, nx + 14, ny - 10);
       }
 
@@ -306,7 +306,7 @@ export function renderVisionOverlay(
 
         if (showLabels) {
           ctx.font = '500 10px "JetBrains Mono", monospace';
-          ctx.fillStyle = '#F4F6FA';
+          ctx.fillStyle = '#F1EDE4';
           ctx.fillText(String(i), x + jointRadius + 2, y + 3);
         }
       }

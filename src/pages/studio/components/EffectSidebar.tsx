@@ -23,12 +23,14 @@ function SidebarContent({
 
   return (
     <div className="flex flex-col h-full">
-      <div className="p-4 border-b border-white/[0.08]">
-        <h2 className="font-display text-sm font-semibold text-[#F4F6FA]">Categories</h2>
+      <div className="p-4 border-b border-[rgba(241,237,228,0.10)]">
+        <h2 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#8B927E]">
+          Categories
+        </h2>
         <div
           role="tablist"
           aria-label="Effect categories"
-          className="mt-3 flex flex-col gap-1"
+          className="mt-3 flex flex-col gap-0.5"
         >
           {STUDIO_CATEGORIES.map((category) => {
             const isSelected = category.id === activeCategory;
@@ -40,14 +42,18 @@ function SidebarContent({
                 type="button"
                 aria-selected={isSelected}
                 onClick={() => onSelectCategory(category.id)}
-                className={`w-full px-3 py-2 min-h-[38px] rounded-lg flex items-center justify-between text-sm transition-colors cursor-pointer whitespace-nowrap ${
+                className={`w-full px-3 py-2 min-h-[38px] flex items-center justify-between text-sm transition-colors cursor-pointer whitespace-nowrap border-l-2 ${
                   isSelected
-                    ? 'bg-[#22D3EE]/12 text-[#22D3EE] font-medium'
-                    : 'text-[#9BA5B7] hover:text-[#F4F6FA] hover:bg-white/[0.04]'
+                    ? 'border-[#D8794D] bg-[#2C2A25] text-[#F1EDE4] font-medium'
+                    : 'border-transparent text-[#A8A398] hover:text-[#F1EDE4] hover:bg-[#343129]/60'
                 }`}
               >
                 <span className="truncate">{category.label}</span>
-                <span className="font-mono text-xs tabular-nums text-[#6F7B90] ml-2">
+                <span
+                  className={`font-mono text-[11px] tabular-nums ml-2 ${
+                    isSelected ? 'text-[#C6D47B]' : 'text-[#787469]'
+                  }`}
+                >
                   {count}
                 </span>
               </button>
@@ -57,16 +63,16 @@ function SidebarContent({
       </div>
 
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="mb-3">
-          <h3 className="font-display text-xs font-semibold text-[#F4F6FA]">
+        <div className="mb-3.5">
+          <h3 className="font-display text-sm font-medium text-[#F1EDE4] tracking-[-0.01em]">
             {currentCategory?.label}
           </h3>
-          <p className="mt-1 text-xs leading-relaxed text-[#6F7B90]">
+          <p className="mt-1 text-xs leading-relaxed text-[#A8A398]">
             {currentCategory?.description}
           </p>
         </div>
 
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col divide-y divide-[rgba(241,237,228,0.08)] border-y border-[rgba(241,237,228,0.08)]">
           {categoryEffects.map((effect) => {
             const Icon = effect.icon;
             const isActive = effect.id === activeEffectId;
@@ -76,32 +82,36 @@ function SidebarContent({
                   type="button"
                   onClick={() => onSelectEffect(effect)}
                   aria-pressed={isActive}
-                  className={`w-full text-left p-3 rounded-xl border transition-colors cursor-pointer ${
+                  className={`w-full text-left px-3 py-3 transition-colors cursor-pointer border-l-2 ${
                     isActive
-                      ? 'bg-[#121928] border-[#22D3EE]/70 text-[#F4F6FA]'
-                      : 'bg-[#0C1018] border-white/[0.06] text-[#CBD5E1] hover:border-white/20 hover:bg-[#101521]'
+                      ? 'border-[#C6D47B] bg-[#2C2A25] text-[#F1EDE4]'
+                      : 'border-transparent bg-transparent text-[#D9D3C7] hover:bg-[#343129]/70'
                   }`}
                 >
                   <div className="flex items-start gap-3">
                     <div
-                      className={`mt-0.5 w-8 h-8 rounded-lg shrink-0 flex items-center justify-center ${
+                      className={`mt-0.5 w-7 h-7 rounded-[2px] shrink-0 flex items-center justify-center ${
                         isActive
-                          ? 'bg-[#22D3EE]/15 text-[#22D3EE]'
-                          : 'bg-white/[0.05] text-[#9BA5B7]'
+                          ? 'bg-[#C6D47B]/12 text-[#C6D47B]'
+                          : 'bg-[#2C2A25] text-[#A8A398]'
                       }`}
                     >
-                      <Icon className="w-4 h-4" aria-hidden="true" />
+                      <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-sm font-medium text-[#F4F6FA] truncate">
+                        <span className="text-sm font-medium text-[#F1EDE4] truncate">
                           {effect.name}
                         </span>
-                        <span className="font-mono text-[10px] uppercase tracking-wider text-[#6F7B90] shrink-0">
+                        <span
+                          className={`font-mono text-[10px] uppercase tracking-wider shrink-0 ${
+                            isActive ? 'text-[#C6D47B]' : 'text-[#8B927E]'
+                          }`}
+                        >
                           {effect.group === 'initial' ? 'Core' : 'Ext'}
                         </span>
                       </div>
-                      <p className="mt-1 text-xs leading-relaxed text-[#9BA5B7]">
+                      <p className="mt-1 text-xs leading-relaxed text-[#A8A398]">
                         {effect.shortDescription}
                       </p>
                     </div>
@@ -122,7 +132,7 @@ function EffectSidebarInner(props: EffectSidebarProps) {
       {/* Desktop persistent left sidebar */}
       <aside
         aria-label="Effect navigation"
-        className="hidden lg:flex lg:flex-col w-72 shrink-0 border-r border-white/[0.08] bg-[#080B12] overflow-hidden"
+        className="hidden lg:flex lg:flex-col w-72 shrink-0 border-r border-[rgba(241,237,228,0.10)] bg-[#24231F] overflow-hidden"
       >
         <SidebarContent
           activeCategory={props.activeCategory}
@@ -142,19 +152,19 @@ function EffectSidebarInner(props: EffectSidebarProps) {
         >
           <div
             onClick={props.onCloseMobile}
-            className="absolute inset-0 bg-black/70"
+            className="absolute inset-0 bg-black/75"
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-[min(320px,86vw)] h-full bg-[#080B12] border-r border-white/10 flex flex-col">
-            <div className="h-14 px-4 border-b border-white/[0.08] flex items-center justify-between">
-              <span className="font-display text-sm font-semibold text-[#F4F6FA]">
+          <aside className="relative z-10 w-[min(320px,86vw)] h-full bg-[#24231F] border-r border-[rgba(241,237,228,0.12)] flex flex-col">
+            <div className="h-14 px-4 border-b border-[rgba(241,237,228,0.10)] flex items-center justify-between">
+              <span className="font-display text-sm font-semibold text-[#F1EDE4]">
                 Effects
               </span>
               <button
                 type="button"
                 aria-label="Close effects drawer"
                 onClick={props.onCloseMobile}
-                className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-white/10 text-[#9BA5B7] hover:text-[#F4F6FA] cursor-pointer"
+                className="w-9 h-9 inline-flex items-center justify-center rounded-[2px] border border-[rgba(241,237,228,0.10)] text-[#A8A398] hover:text-[#F1EDE4] hover:bg-[#343129] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

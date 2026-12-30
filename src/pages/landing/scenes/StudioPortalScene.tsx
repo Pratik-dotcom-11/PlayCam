@@ -109,9 +109,9 @@ export function StudioPortalScene({ scrollRef }: StudioPortalSceneProps) {
 
   const materials = useMemo(() => {
     const chassisMat = new THREE.MeshPhysicalMaterial({
-      color: '#131823',
-      metalness: 0.92,
-      roughness: 0.28,
+      color: '#1D1B18',
+      metalness: 0.9,
+      roughness: 0.3,
       clearcoat: 0.3,
       clearcoatRoughness: 0.35,
       envMapIntensity: 1.75,
@@ -120,9 +120,9 @@ export function StudioPortalScene({ scrollRef }: StudioPortalSceneProps) {
     });
 
     const vaneMat = new THREE.MeshPhysicalMaterial({
-      color: '#3A465C',
-      metalness: 0.95,
-      roughness: 0.18,
+      color: '#52463A',
+      metalness: 0.94,
+      roughness: 0.2,
       envMapIntensity: 2.15,
       transparent: true,
       opacity: 0,
@@ -138,18 +138,8 @@ export function StudioPortalScene({ scrollRef }: StudioPortalSceneProps) {
     });
 
     const cyanEnergyMat = new THREE.MeshStandardMaterial({
-      color: '#A5F3FC',
-      emissive: '#38BDF8',
-      emissiveIntensity: 0.9,
-      metalness: 0.55,
-      roughness: 0.18,
-      transparent: true,
-      opacity: 0,
-    });
-
-    const violetEnergyMat = new THREE.MeshStandardMaterial({
-      color: '#DDD6FE',
-      emissive: '#8B5CF6',
+      color: '#E9AE8D',
+      emissive: '#D8794D',
       emissiveIntensity: 0.85,
       metalness: 0.55,
       roughness: 0.18,
@@ -157,10 +147,20 @@ export function StudioPortalScene({ scrollRef }: StudioPortalSceneProps) {
       opacity: 0,
     });
 
+    const violetEnergyMat = new THREE.MeshStandardMaterial({
+      color: '#DCE4A7',
+      emissive: '#C6D47B',
+      emissiveIntensity: 0.65,
+      metalness: 0.55,
+      roughness: 0.18,
+      transparent: true,
+      opacity: 0,
+    });
+
     const platinumRingMat = new THREE.MeshPhysicalMaterial({
-      color: '#CBD5E1',
-      metalness: 0.98,
-      roughness: 0.12,
+      color: '#CFC4B2',
+      metalness: 0.96,
+      roughness: 0.14,
       envMapIntensity: 2.4,
       transparent: true,
       opacity: 0,

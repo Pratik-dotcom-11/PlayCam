@@ -169,7 +169,7 @@ export function LandingPage() {
   }, [reducedMotion]);
 
   return (
-    <div className="relative min-h-screen bg-[#06070B] text-[#F4F6FA] overflow-x-clip">
+    <div className="relative min-h-screen bg-[#171715] text-[#F1EDE4] overflow-x-clip">
       {showIntro ? <IntroSequence onComplete={handleIntroComplete} /> : null}
 
       <LandingNav
@@ -184,7 +184,7 @@ export function LandingPage() {
       >
         <div
           ref={progressBarRef}
-          className="h-full w-full bg-gradient-to-r from-[#22D3EE] to-[#8B5CF6] origin-left will-change-transform"
+          className="h-full w-full bg-gradient-to-r from-[#D8794D] via-[#C6D47B] to-[#D8794D] origin-left will-change-transform"
           style={{ transform: 'scaleX(0)' }}
         />
       </div>
@@ -194,7 +194,7 @@ export function LandingPage() {
           fallback={
             <div
               aria-hidden="true"
-              className="fixed inset-0 z-0 bg-[#06070B] playcam-ambient-field"
+              className="fixed inset-0 z-0 bg-[#171715] playcam-ambient-field"
             />
           }
         >
@@ -207,7 +207,7 @@ export function LandingPage() {
       ) : (
         <div
           aria-hidden="true"
-          className="fixed inset-0 z-0 bg-[#06070B] playcam-ambient-field"
+          className="fixed inset-0 z-0 bg-[#171715] playcam-ambient-field"
         />
       )}
 

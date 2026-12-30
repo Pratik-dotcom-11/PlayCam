@@ -22,30 +22,30 @@ interface LandingSceneControllerProps {
   readonly isSoftwareRenderer: boolean;
 }
 
-const _bgHero = new THREE.Color('#06070B');
-const _bgHand = new THREE.Color('#050A14');
-const _bgFace = new THREE.Color('#080716');
-const _bgEffects = new THREE.Color('#040A13');
-const _bgGesture = new THREE.Color('#060718');
-const _bgPortal = new THREE.Color('#03050C');
-const _bgCurrent = new THREE.Color('#06070B');
+const _bgHero = new THREE.Color('#171715');
+const _bgHand = new THREE.Color('#1B1A17');
+const _bgFace = new THREE.Color('#1D1B18');
+const _bgEffects = new THREE.Color('#181815');
+const _bgGesture = new THREE.Color('#1B1A17');
+const _bgPortal = new THREE.Color('#141311');
+const _bgCurrent = new THREE.Color('#171715');
 
-const _keyHero = new THREE.Color('#FFF1DA');
-const _keyHand = new THREE.Color('#E0F2FE');
-const _keyFace = new THREE.Color('#EDE9FE');
-const _keyPortal = new THREE.Color('#DCF2FF');
-const _keyCurrent = new THREE.Color('#FFF1DA');
+const _keyHero = new THREE.Color('#FFF2DE');
+const _keyHand = new THREE.Color('#F6E8D1');
+const _keyFace = new THREE.Color('#F3E5D0');
+const _keyPortal = new THREE.Color('#FFECD2');
+const _keyCurrent = new THREE.Color('#FFF2DE');
 
-const _rimHero = new THREE.Color('#9B8EF2');
-const _rimHand = new THREE.Color('#67E8F9');
-const _rimFace = new THREE.Color('#A78BFA');
-const _rimEffects = new THREE.Color('#38BDF8');
-const _rimPortal = new THREE.Color('#7C3AED');
-const _rimCurrent = new THREE.Color('#9B8EF2');
+const _rimHero = new THREE.Color('#D8794D');
+const _rimHand = new THREE.Color('#C6D47B');
+const _rimFace = new THREE.Color('#D8794D');
+const _rimEffects = new THREE.Color('#8B927E');
+const _rimPortal = new THREE.Color('#D8794D');
+const _rimCurrent = new THREE.Color('#D8794D');
 
 const _lookTarget = new THREE.Vector3(0, 0, 0);
-const _heroAccentColor = new THREE.Color('#BAE6FD');
-const _portalAccentColor = new THREE.Color('#A5E3FA');
+const _heroAccentColor = new THREE.Color('#F3D7B6');
+const _portalAccentColor = new THREE.Color('#D8794D');
 
 function StudioEnvironment({ isSoftwareRenderer }: { readonly isSoftwareRenderer: boolean }) {
   const { gl, scene, camera } = useThree();
@@ -108,15 +108,15 @@ function StudioSoftboxes({ active }: { readonly active: boolean }) {
         width={9.5}
         height={2.2}
         intensity={2.6}
-        color="#F0F6FF"
+        color="#FFF5E6"
       />
       <rectAreaLight
         ref={sideBoxRef}
         position={[-6.8, 0.8, 4.4]}
         width={2.6}
         height={8.2}
-        intensity={2.2}
-        color="#A5D8FF"
+        intensity={2.1}
+        color="#E5B692"
       />
     </>
   );
@@ -387,36 +387,36 @@ export function LandingSceneController({
 
   return (
     <>
-      <color attach="background" args={['#06070B']} />
-      <fogExp2 attach="fog" args={['#06070B', 0.044]} />
+      <color attach="background" args={['#171715']} />
+      <fogExp2 attach="fog" args={['#171715', 0.044]} />
       <StudioEnvironment isSoftwareRenderer={isSoftwareRenderer} />
       <StudioSoftboxes active={!isSoftwareRenderer} />
       <SoftwareFramePacer active={isSoftwareRenderer} />
 
-      <hemisphereLight args={['#C9E1F8', '#090C15', 0.65]} />
+      <hemisphereLight args={['#EFE6D8', '#1C1A16', 0.68]} />
       <directionalLight
         ref={keyLightRef}
         position={[5.5, 4.5, 6]}
         intensity={2.15}
-        color="#FFF1DA"
+        color="#FFF2DE"
       />
-      <directionalLight position={[-6.5, 2.5, -4]} intensity={1.2} color="#CBDDF2" />
-      <directionalLight position={[0, -5, 4]} intensity={0.48} color="#8BA6C7" />
+      <directionalLight position={[-6.5, 2.5, -4]} intensity={1.15} color="#DED6C6" />
+      <directionalLight position={[0, -5, 4]} intensity={0.45} color="#8B927E" />
       <pointLight
         ref={rimLightRef}
         position={[-3.2, 1.6, 3.2]}
         intensity={2.4}
         distance={16}
         decay={2}
-        color="#9B8EF2"
+        color="#D8794D"
       />
       <pointLight
         ref={chromaLightRef}
         position={[3.8, -1.8, 3.6]}
-        intensity={2.6}
+        intensity={2.4}
         distance={15}
         decay={2}
-        color="#6FD4EC"
+        color="#C6D47B"
       />
       <pointLight
         ref={accentLightRef}
@@ -424,7 +424,7 @@ export function LandingSceneController({
         intensity={1.8}
         distance={8}
         decay={2}
-        color="#BAE6FD"
+        color="#F3D7B6"
       />
 
       <AmbientParticles scrollRef={scrollRef} count={counts.ambient} />

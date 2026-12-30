@@ -43,7 +43,7 @@ const HEAD_HOLO_FRAGMENT = /* glsl */ `
     float scanBand = smoothstep(0.24, 0.0, abs(vLocalPos.y - (fract(uTime * 0.19) * 2.9 - 1.45)));
 
     vec3 col = mix(uBaseColor, uRimColor, fresnel * 0.85 + scanBand * 0.35);
-    col += vec3(0.88, 0.96, 1.0) * (contours * 0.22 + meridians * 0.14 + scanBand * 0.42);
+    col += vec3(0.95, 0.91, 0.84) * (contours * 0.22 + meridians * 0.14 + scanBand * 0.42);
 
     float alpha = (0.08 + fresnel * 0.56 + contours * 0.12 + meridians * 0.06 + scanBand * 0.28) * uOpacity;
     gl_FragColor = vec4(col, alpha);
@@ -71,7 +71,7 @@ const SOFT_DOT_FRAGMENT = /* glsl */ `
     if (d > 1.0) discard;
     float core = exp(-d * d * 7.0);
     float halo = pow(1.0 - d, 2.2) * 0.42;
-    gl_FragColor = vec4(mix(uColor, vec3(1.0), core * 0.65), (core + halo) * uOpacity);
+    gl_FragColor = vec4(mix(uColor, vec3(0.98, 0.95, 0.90), core * 0.65), (core + halo) * uOpacity);
   }
 `;
 
@@ -277,8 +277,8 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
       uniforms: {
         uTime: { value: 0 },
         uOpacity: { value: 0 },
-        uBaseColor: { value: new THREE.Color('#1E3A5F') },
-        uRimColor: { value: new THREE.Color('#8B5CF6') },
+        uBaseColor: { value: new THREE.Color('#473124') },
+        uRimColor: { value: new THREE.Color('#D8794D') },
       },
       vertexShader: HEAD_HOLO_VERTEX,
       fragmentShader: HEAD_HOLO_FRAGMENT,
@@ -288,7 +288,7 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
     });
 
     const faceLinesMat = new THREE.LineBasicMaterial({
-      color: '#7DD3FC',
+      color: '#C6D47B',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -299,7 +299,7 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
       uniforms: {
         uPixelRatio: { value: pixelRatio },
         uOpacity: { value: 0 },
-        uColor: { value: new THREE.Color('#E0F2FE') },
+        uColor: { value: new THREE.Color('#F1EDE4') },
       },
       vertexShader: SOFT_DOT_VERTEX,
       fragmentShader: SOFT_DOT_FRAGMENT,
@@ -309,10 +309,10 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
     });
 
     const outerHaloMat = new THREE.MeshPhysicalMaterial({
-      color: '#CBD5E1',
-      metalness: 0.96,
-      roughness: 0.16,
-      emissive: '#6D28D9',
+      color: '#CFC4B2',
+      metalness: 0.94,
+      roughness: 0.18,
+      emissive: '#8A4628',
       emissiveIntensity: 0.25,
       transparent: true,
       opacity: 0,
@@ -320,7 +320,7 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
     });
 
     const innerHaloMat = new THREE.MeshBasicMaterial({
-      color: '#7DD3FC',
+      color: '#C6D47B',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -328,11 +328,11 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
     });
 
     const limbMat = new THREE.MeshPhysicalMaterial({
-      color: '#384661',
-      metalness: 0.9,
-      roughness: 0.24,
-      emissive: '#22D3EE',
-      emissiveIntensity: 0.26,
+      color: '#4F4538',
+      metalness: 0.88,
+      roughness: 0.26,
+      emissive: '#D8794D',
+      emissiveIntensity: 0.22,
       clearcoat: 0.35,
       transparent: true,
       opacity: 0,
@@ -340,9 +340,9 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
     });
 
     const bodyJointMat = new THREE.MeshStandardMaterial({
-      color: '#E0F2FE',
-      emissive: '#8B5CF6',
-      emissiveIntensity: 1.4,
+      color: '#F1EDE4',
+      emissive: '#D8794D',
+      emissiveIntensity: 1.25,
       metalness: 0.4,
       roughness: 0.18,
       transparent: true,
@@ -351,7 +351,7 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
     });
 
     const jointHaloMat = new THREE.MeshBasicMaterial({
-      color: '#7DD3FC',
+      color: '#C6D47B',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -360,7 +360,7 @@ export function FaceBodyScene({ scrollRef }: FaceBodySceneProps) {
     });
 
     const guideRingMat = new THREE.MeshBasicMaterial({
-      color: '#A78BFA',
+      color: '#8B927E',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,

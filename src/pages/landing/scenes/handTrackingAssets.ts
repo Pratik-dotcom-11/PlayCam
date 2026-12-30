@@ -90,12 +90,12 @@ export function createHologramShellMaterial(): THREE.ShaderMaterial {
         float scanY = mix(-1.8, 2.2, fract(uTime * 0.22 + uScanProgress * 0.35));
         float band = exp(-pow((vWorldPos.y - scanY) * 2.8, 2.0));
 
-        vec3 baseColor = vec3(0.18, 0.62, 0.84);
-        vec3 rimColor = vec3(0.54, 0.86, 1.0);
-        vec3 bandColor = vec3(0.72, 0.64, 0.98);
+        vec3 baseColor = vec3(0.76, 0.42, 0.25);
+        vec3 rimColor = vec3(0.95, 0.90, 0.80);
+        vec3 bandColor = vec3(0.78, 0.83, 0.48);
 
         vec3 col = mix(baseColor, rimColor, fresnel * 0.85);
-        col = mix(col, bandColor, band * 0.38);
+        col = mix(col, bandColor, band * 0.36);
         col *= fineScan;
 
         float alpha = (0.08 + fresnel * 0.36 + band * 0.24) * uOpacity;
@@ -125,14 +125,14 @@ export function createLandmarkReticleTexture(): THREE.CanvasTexture {
 
     // Soft subtle core glow
     const grad = ctx.createRadialGradient(c, c, 0, c, c, c * 0.42);
-    grad.addColorStop(0, 'rgba(224, 246, 255, 0.85)');
-    grad.addColorStop(0.28, 'rgba(103, 232, 249, 0.36)');
-    grad.addColorStop(1, 'rgba(103, 232, 249, 0)');
+    grad.addColorStop(0, 'rgba(241, 237, 228, 0.88)');
+    grad.addColorStop(0.28, 'rgba(198, 212, 123, 0.38)');
+    grad.addColorStop(1, 'rgba(198, 212, 123, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
 
     // Thin outer dashed arc reticle
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.82)';
+    ctx.strokeStyle = 'rgba(198, 212, 123, 0.86)';
     ctx.lineWidth = 2.2;
     for (let i = 0; i < 4; i++) {
       const start = i * (Math.PI / 2) + 0.24;
@@ -143,7 +143,7 @@ export function createLandmarkReticleTexture(): THREE.CanvasTexture {
     }
 
     // Precision crosshair ticks
-    ctx.strokeStyle = 'rgba(224, 246, 255, 0.72)';
+    ctx.strokeStyle = 'rgba(241, 237, 228, 0.72)';
     ctx.lineWidth = 1.6;
     const t0 = 49;
     const t1 = 58;
@@ -178,13 +178,13 @@ export function createWristDialTexture(): THREE.CanvasTexture {
     const c = size / 2;
     ctx.clearRect(0, 0, size, size);
 
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.36)';
+    ctx.strokeStyle = 'rgba(216, 121, 77, 0.42)';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.arc(c, c, 216, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(167, 139, 250, 0.28)';
+    ctx.strokeStyle = 'rgba(139, 146, 126, 0.34)';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.arc(c, c, 178, 0, Math.PI * 2);
@@ -196,7 +196,7 @@ export function createWristDialTexture(): THREE.CanvasTexture {
       const major = i % 9 === 0;
       const r0 = major ? 190 : 204;
       const r1 = 216;
-      ctx.strokeStyle = major ? 'rgba(224, 242, 254, 0.72)' : 'rgba(125, 211, 252, 0.3)';
+      ctx.strokeStyle = major ? 'rgba(241, 237, 228, 0.74)' : 'rgba(168, 163, 152, 0.32)';
       ctx.lineWidth = major ? 2.2 : 1.2;
       ctx.beginPath();
       ctx.moveTo(c + Math.cos(a) * r0, c + Math.sin(a) * r0);
@@ -205,7 +205,7 @@ export function createWristDialTexture(): THREE.CanvasTexture {
     }
 
     // Highlighted arc segments
-    ctx.strokeStyle = 'rgba(103, 232, 249, 0.65)';
+    ctx.strokeStyle = 'rgba(198, 212, 123, 0.7)';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(c, c, 232, -0.45, 0.55);
@@ -250,16 +250,16 @@ export function createCoordLabelResource(code: string, label: string): CoordLabe
     if (!ctx) return;
     ctx.clearRect(0, 0, width, height);
 
-    // Subtle dark translucent backing plate with minimal corner ticks
-    ctx.fillStyle = 'rgba(6, 10, 20, 0.64)';
+    // Subtle dark warm backing plate with minimal corner ticks
+    ctx.fillStyle = 'rgba(23, 23, 21, 0.80)';
     ctx.fillRect(6, 6, width - 12, height - 12);
 
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.28)';
+    ctx.strokeStyle = 'rgba(241, 237, 228, 0.22)';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(6, 6, width - 12, height - 12);
 
     // Corner brackets
-    ctx.strokeStyle = 'rgba(103, 232, 249, 0.85)';
+    ctx.strokeStyle = 'rgba(216, 121, 77, 0.9)';
     ctx.lineWidth = 2.5;
     const b = 12;
     ctx.beginPath();
@@ -273,16 +273,16 @@ export function createCoordLabelResource(code: string, label: string): CoordLabe
 
     // Label line
     ctx.font = '600 19px "JetBrains Mono", monospace';
-    ctx.fillStyle = '#7DD3FC';
+    ctx.fillStyle = '#C6D47B';
     ctx.textBaseline = 'top';
     ctx.fillText(code, 20, 18);
 
-    ctx.fillStyle = 'rgba(241, 245, 249, 0.92)';
+    ctx.fillStyle = 'rgba(241, 237, 228, 0.94)';
     ctx.fillText(label, 56, 18);
 
     // Live coordinates
     ctx.font = '500 17px "JetBrains Mono", monospace';
-    ctx.fillStyle = 'rgba(186, 205, 228, 0.9)';
+    ctx.fillStyle = 'rgba(168, 163, 152, 0.94)';
     const fmt = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}`;
     ctx.fillText(`X ${fmt(x)}  Y ${fmt(y)}  Z ${fmt(z)}`, 20, 48);
 

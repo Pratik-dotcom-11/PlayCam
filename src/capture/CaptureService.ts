@@ -50,7 +50,7 @@ export function drawCompositeFrame(
 ): void {
   const { video, overlayCanvas, mirrored, brightness } = source;
   ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = '#04060B';
+  ctx.fillStyle = '#171715';
   ctx.fillRect(0, 0, width, height);
 
   if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {

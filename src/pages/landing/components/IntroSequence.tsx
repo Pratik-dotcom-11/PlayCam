@@ -17,7 +17,7 @@ interface IntroParticle {
 }
 
 const INTRO_DURATION_MS = 2500;
-const PARTICLE_COLORS = ['#22D3EE', '#67E8F9', '#8B5CF6', '#C4B5FD', '#F4F6FA'] as const;
+const PARTICLE_COLORS = ['#D8794D', '#F1EDE4', '#C6D47B', '#E5C89E', '#8B927E'] as const;
 
 function sampleLogoTargets(
   width: number,
@@ -31,8 +31,8 @@ function sampleLogoTargets(
   if (!ctx) return [];
 
   const fontSize = Math.max(48, Math.min(width * 0.14, 152));
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = `700 ${fontSize}px Outfit, system-ui, sans-serif`;
+  ctx.fillStyle = '#F1EDE4';
+  ctx.font = `600 ${fontSize}px "Space Grotesk", system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(PRODUCT_IDENTITY.name, width / 2, height / 2);
@@ -124,9 +124,9 @@ export function IntroSequence({ onComplete }: IntroSequenceProps) {
         centerY,
         Math.min(width, height) * 0.46,
       );
-      grad.addColorStop(0, 'rgba(34, 211, 238, 0.24)');
-      grad.addColorStop(0.5, 'rgba(139, 92, 246, 0.13)');
-      grad.addColorStop(1, 'rgba(4, 5, 9, 0)');
+      grad.addColorStop(0, 'rgba(216, 121, 77, 0.22)');
+      grad.addColorStop(0.5, 'rgba(139, 146, 126, 0.11)');
+      grad.addColorStop(1, 'rgba(23, 23, 21, 0)');
       bCtx.fillStyle = grad;
       bCtx.fillRect(0, 0, width, height);
     }
@@ -158,13 +158,13 @@ export function IntroSequence({ onComplete }: IntroSequenceProps) {
 
     const startTime = performance.now();
     const fontSize = Math.max(48, Math.min(width * 0.14, 152));
-    const fontStr = `700 ${fontSize}px Outfit, system-ui, sans-serif`;
+    const fontStr = `600 ${fontSize}px "Space Grotesk", system-ui, sans-serif`;
 
     const renderFrame = (now: number) => {
       const elapsed = now - startTime;
       const t = Math.min(elapsed / INTRO_DURATION_MS, 1);
 
-      ctx.fillStyle = '#040509';
+      ctx.fillStyle = '#171715';
       ctx.fillRect(0, 0, width, height);
 
       ctx.globalAlpha = 0.35 + Math.sin(t * Math.PI) * 0.65;
@@ -201,16 +201,16 @@ export function IntroSequence({ onComplete }: IntroSequenceProps) {
 
         for (let l = 4; l >= 1; l--) {
           ctx.globalAlpha = depthAlpha * (0.14 - l * 0.02);
-          ctx.fillStyle = l % 2 === 0 ? '#22D3EE' : '#8B5CF6';
-          ctx.fillText(PRODUCT_IDENTITY.name, centerX + l * 1.6, centerY + l * 1.6);
+          ctx.fillStyle = l % 2 === 0 ? '#D8794D' : '#8B927E';
+          ctx.fillText(PRODUCT_IDENTITY.name, centerX + l * 1.4, centerY + l * 1.4);
         }
 
         ctx.globalAlpha = depthAlpha;
         const sweepX = centerX - fontSize * 3.0 + ((t - 0.46) / 0.54) * fontSize * 6.0;
         const textGrad = ctx.createLinearGradient(sweepX - 110, centerY, sweepX + 110, centerY);
-        textGrad.addColorStop(0, '#D8E3F2');
-        textGrad.addColorStop(0.5, '#FFFFFF');
-        textGrad.addColorStop(1, '#22D3EE');
+        textGrad.addColorStop(0, '#E6DDCF');
+        textGrad.addColorStop(0.5, '#F1EDE4');
+        textGrad.addColorStop(1, '#D8794D');
         ctx.fillStyle = textGrad;
         ctx.fillText(PRODUCT_IDENTITY.name, centerX, centerY);
         ctx.globalAlpha = 1;
@@ -233,7 +233,7 @@ export function IntroSequence({ onComplete }: IntroSequenceProps) {
       role="dialog"
       aria-label="PlayCam opening animation"
       aria-modal="false"
-      className={`fixed inset-0 z-50 bg-[#040509] transition-opacity duration-300 ${
+      className={`fixed inset-0 z-50 bg-[#171715] transition-opacity duration-300 ${
         fading ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
@@ -241,7 +241,7 @@ export function IntroSequence({ onComplete }: IntroSequenceProps) {
       <button
         type="button"
         onClick={finish}
-        className="fixed bottom-8 right-6 sm:right-10 px-4 py-2 min-h-[40px] rounded-lg border border-white/15 bg-[#090B12]/80 text-xs font-medium tracking-wide text-[#F4F6FA] hover:border-[#22D3EE] hover:text-[#22D3EE] transition-colors cursor-pointer whitespace-nowrap"
+        className="fixed bottom-8 right-6 sm:right-10 px-4 py-2 min-h-[40px] border border-[rgba(241,237,228,0.14)] bg-[#24231F]/85 text-xs font-medium tracking-wide text-[#F1EDE4] hover:border-[#D8794D] hover:text-[#D8794D] transition-colors cursor-pointer whitespace-nowrap"
       >
         Skip intro
       </button>

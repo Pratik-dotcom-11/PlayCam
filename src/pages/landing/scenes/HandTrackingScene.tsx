@@ -44,9 +44,9 @@ const _normal = new THREE.Vector3();
 const _edgeA = new THREE.Vector3();
 const _edgeB = new THREE.Vector3();
 const _euler = new THREE.Euler();
-const _cCoreTip = new THREE.Color('#E0F2FE');
-const _cCoreJoint = new THREE.Color('#38BDF8');
-const _cCoreWrist = new THREE.Color('#A78BFA');
+const _cCoreTip = new THREE.Color('#C6D47B');
+const _cCoreJoint = new THREE.Color('#D8794D');
+const _cCoreWrist = new THREE.Color('#F1EDE4');
 const _cScratch = new THREE.Color();
 
 function samplePoseSequence(
@@ -188,9 +188,9 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
     const hologramShell = createHologramShellMaterial();
 
     const boneMat = new THREE.MeshPhysicalMaterial({
-      color: '#BAE6FD',
-      emissive: '#38BDF8',
-      emissiveIntensity: 0.48,
+      color: '#E7D8C5',
+      emissive: '#D8794D',
+      emissiveIntensity: 0.44,
       metalness: 0.72,
       roughness: 0.24,
       transparent: true,
@@ -199,9 +199,9 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
     });
 
     const jointMat = new THREE.MeshStandardMaterial({
-      color: '#FFFFFF',
-      emissive: '#38BDF8',
-      emissiveIntensity: 1.15,
+      color: '#F1EDE4',
+      emissive: '#D8794D',
+      emissiveIntensity: 1.05,
       roughness: 0.16,
       metalness: 0.18,
       transparent: true,
@@ -209,7 +209,7 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
     });
 
     const haloMat = new THREE.MeshBasicMaterial({
-      color: '#7DD3FC',
+      color: '#C6D47B',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -217,7 +217,7 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
     });
 
     const dropDotMat = new THREE.MeshBasicMaterial({
-      color: '#7DD3FC',
+      color: '#C6D47B',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -226,28 +226,28 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
     });
 
     const trackLineMat = new THREE.LineBasicMaterial({
-      color: '#818CF8',
+      color: '#8B927E',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
     });
 
     const pinchLineMat = new THREE.LineBasicMaterial({
-      color: '#67E8F9',
+      color: '#C6D47B',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
     });
 
     const dropLineMat = new THREE.LineBasicMaterial({
-      color: '#38BDF8',
+      color: '#D8794D',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
     });
 
     const leaderLineMat = new THREE.LineBasicMaterial({
-      color: '#7DD3FC',
+      color: '#A8A398',
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -742,7 +742,7 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
       {/* Spatial reference tracking grid beneath hand */}
       <gridHelper
         ref={gridRef}
-        args={[5.6, 14, '#38BDF8', '#1E293B']}
+        args={[5.6, 14, '#D8794D', '#3B3831']}
         position={[0, GRID_Y, 0]}
       />
     </group>

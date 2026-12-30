@@ -9,16 +9,16 @@ interface SectionHeaderProps {
 
 export function SectionHeader({ index, title, description, action }: SectionHeaderProps) {
   return (
-    <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-8 border-b border-white/10">
+    <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-8 border-b border-[rgba(241,237,228,0.10)]">
       <div className="max-w-2xl">
         {index ? (
-          <p className="font-mono text-xs tabular-nums text-[#9BA5B7] mb-2">{index}</p>
+          <p className="font-mono text-xs tabular-nums text-[#8B927E] mb-2">{index}</p>
         ) : null}
-        <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#F4F6FA]">
+        <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#F1EDE4]">
           {title}
         </h2>
         {description ? (
-          <p className="mt-3 text-base leading-relaxed text-[#9BA5B7] max-w-[65ch]">
+          <p className="mt-3 text-base leading-relaxed text-[#A8A398] max-w-[65ch]">
             {description}
           </p>
         ) : null}

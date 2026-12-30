@@ -8,35 +8,35 @@ interface LandingLayoutProps {
 
 export function LandingLayout({ children }: LandingLayoutProps) {
   return (
-    <div className="min-h-screen bg-[#06070B] text-[#F4F6FA] flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#06070B]/90">
+    <div className="min-h-screen bg-[#171715] text-[#F1EDE4] flex flex-col">
+      <header className="sticky top-0 z-30 border-b border-[rgba(241,237,228,0.10)] bg-[#171715]/90 backdrop-blur-md">
         <div className="mx-auto max-w-6xl px-6 h-16 flex items-center justify-between gap-8">
           <Link
             to={ROUTES.landing}
-            className="font-display text-lg font-semibold tracking-tight text-[#F4F6FA] whitespace-nowrap shrink-0"
+            className="font-display text-lg font-semibold tracking-tight text-[#F1EDE4] whitespace-nowrap shrink-0"
           >
             {PRODUCT_IDENTITY.name}
           </Link>
 
           <nav
             aria-label="Primary"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-[#9BA5B7]"
+            className="hidden md:flex items-center gap-7 text-sm font-medium text-[#A8A398]"
           >
             <a
               href="#overview"
-              className="hover:text-[#F4F6FA] transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-[#F1EDE4] transition-colors whitespace-nowrap shrink-0"
             >
               Overview
             </a>
             <a
               href="#architecture"
-              className="hover:text-[#F4F6FA] transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-[#F1EDE4] transition-colors whitespace-nowrap shrink-0"
             >
               Architecture
             </a>
             <a
               href="#roadmap"
-              className="hover:text-[#F4F6FA] transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-[#F1EDE4] transition-colors whitespace-nowrap shrink-0"
             >
               Roadmap
             </a>
@@ -45,7 +45,7 @@ export function LandingLayout({ children }: LandingLayoutProps) {
           <div className="flex items-center shrink-0">
             <Link
               to={ROUTES.studio}
-              className="px-4 py-2 min-h-[40px] inline-flex items-center justify-center rounded-lg bg-[#22D3EE] text-[#06070B] text-sm font-semibold hover:bg-[#67E8F9] transition-colors whitespace-nowrap shrink-0"
+              className="px-4 py-2 min-h-[40px] inline-flex items-center justify-center rounded-[2px] bg-[#D8794D] text-[#171715] text-sm font-semibold hover:bg-[#E38C63] transition-colors whitespace-nowrap shrink-0"
             >
               Open Studio
             </Link>
@@ -55,18 +55,20 @@ export function LandingLayout({ children }: LandingLayoutProps) {
 
       <main className="flex-1">{children}</main>
 
-      <footer className="border-t border-white/[0.08] py-10 px-6">
-        <div className="mx-auto max-w-6xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm text-[#9BA5B7]">
+      <footer className="border-t border-[rgba(241,237,228,0.10)] py-10 px-6">
+        <div className="mx-auto max-w-6xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm text-[#A8A398]">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="font-display font-semibold text-[#F4F6FA]">
+            <span className="font-display font-semibold text-[#F1EDE4]">
               {PRODUCT_IDENTITY.name}
             </span>
-            <span aria-hidden="true">·</span>
-            <span>{PRODUCT_IDENTITY.tagline}</span>
+            <span aria-hidden="true" className="text-[#8B927E]">·</span>
+            <span className="font-editorial italic text-base text-[#A8A398]">
+              {PRODUCT_IDENTITY.tagline}
+            </span>
           </div>
           <Link
             to={ROUTES.studio}
-            className="hover:text-[#F4F6FA] transition-colors underline underline-offset-4 whitespace-nowrap shrink-0"
+            className="hover:text-[#D8794D] transition-colors underline underline-offset-4 whitespace-nowrap shrink-0"
           >
             Go to Studio Shell
           </Link>

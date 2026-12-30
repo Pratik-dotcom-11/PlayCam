@@ -39,7 +39,7 @@ export default function PlayCamCanvas({
     return (
       <div
         aria-hidden="true"
-        className="fixed inset-0 z-0 bg-[#06070B] playcam-ambient-field"
+        className="fixed inset-0 z-0 bg-[#171715] playcam-ambient-field"
       />
     );
   }
