@@ -8,6 +8,9 @@ const LandingPage = lazy(() =>
 const StudioPage = lazy(() =>
   import('../pages/studio/StudioPage').then((mod) => ({ default: mod.StudioPage })),
 );
+const AirSpacePage = lazy(() =>
+  import('../pages/airspace/AirSpacePage').then((mod) => ({ default: mod.AirSpacePage })),
+);
 
 function RouteFallback() {
   return (
@@ -28,6 +31,7 @@ export function AppRouter() {
         <Routes>
           <Route path={ROUTES.landing} element={<LandingPage />} />
           <Route path={ROUTES.studio} element={<StudioPage />} />
+          <Route path={ROUTES.airspace} element={<AirSpacePage />} />
           <Route path="*" element={<Navigate to={ROUTES.landing} replace />} />
         </Routes>
       </Suspense>

@@ -1,0 +1,90 @@
+import { AirSpaceIntro } from './components/AirSpaceIntro';
+import { AirSpaceSetupStage } from './components/AirSpaceSetupStage';
+import { AirSpaceSpatialBackdrop } from './components/AirSpaceSpatialBackdrop';
+import { AirSpaceWorkspace } from './components/AirSpaceWorkspace';
+import { useAirSpace } from './useAirSpace';
+
+export function AirSpacePage() {
+  const {
+    snapshot,
+    videoRef,
+    canvasRef,
+    launch,
+    stopCamera,
+    pause,
+    resume,
+    startCalibration,
+    advanceCalibration,
+    completeCalibration,
+    switchDevice,
+    updatePreferences,
+    focusPanel,
+    toggleMinimizePanel,
+    resetLayout,
+  } = useAirSpace();
+
+  const { lifecycle, camera, preferences, headPose } = snapshot;
+  const showVideoLayer = lifecycle !== 'inactive' && lifecycle !== 'error';
+  const inWorkspace =
+    lifecycle === 'active' || lifecycle === 'paused' || lifecycle === 'tracking_lost';
+
+  return (
+    <div className="relative min-h-[100dvh] w-full bg-[#171715] text-[#F1EDE4] overflow-hidden select-none">
+      {/* Restrained 3D spatial horizon driven subtly by head orientation */}
+      <AirSpaceSpatialBackdrop headPose={headPose} lifecycle={lifecycle} />
+
+      {/* Always-mounted local camera & tracking overlay layer (hidden smoothly until launched) */}
+      <div
+        aria-hidden={!showVideoLayer}
+        className={`fixed inset-0 z-10 transition-opacity duration-300 ${
+          showVideoLayer && camera.ready ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        }`}
+      >
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted
+          className={`absolute inset-0 w-full h-full object-cover opacity-55 ${
+            preferences.mirrored ? '-scale-x-100' : ''
+          }`}
+        />
+        <canvas
+          ref={canvasRef}
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full pointer-events-none z-10"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#171715]/55 via-transparent to-[#171715]/70"
+        />
+      </div>
+
+      {/* Stage-driven AirSpace experience */}
+      {lifecycle === 'inactive' ? (
+        <AirSpaceIntro onLaunch={() => void launch()} />
+      ) : inWorkspace ? (
+        <AirSpaceWorkspace
+          snapshot={snapshot}
+          onStopCamera={stopCamera}
+          onPause={pause}
+          onResume={resume}
+          onRecalibrate={startCalibration}
+          onSwitchDevice={(id) => void switchDevice(id)}
+          onUpdatePreferences={updatePreferences}
+          onFocusPanel={focusPanel}
+          onToggleMinimizePanel={toggleMinimizePanel}
+          onResetLayout={resetLayout}
+        />
+      ) : (
+        <AirSpaceSetupStage
+          snapshot={snapshot}
+          onRetryLaunch={() => void launch()}
+          onStopCamera={stopCamera}
+          onAdvanceCalibration={advanceCalibration}
+          onCompleteCalibration={completeCalibration}
+        />
+      )}
+    </div>
+  );
+}

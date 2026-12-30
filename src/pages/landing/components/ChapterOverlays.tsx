@@ -416,13 +416,21 @@ function ChapterOverlaysInner({
                   <p className="text-[15.5px] sm:text-[17px] leading-[1.66] text-[#A8A398] max-w-[38ch]">
                     {section.body}
                   </p>
-                  <Link
-                    to={ROUTES.studio}
-                    className="px-8 py-4 min-h-[52px] inline-flex items-center gap-3 bg-[#D8794D] text-[#171715] text-sm font-semibold tracking-[0.01em] hover:bg-[#E38C63] transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <span>Launch PlayCam Studio</span>
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Link
+                      to={ROUTES.airspace}
+                      className="px-6 py-4 min-h-[52px] inline-flex items-center gap-2.5 border border-[rgba(241,237,228,0.22)] bg-[#171715]/85 text-[#F1EDE4] text-sm font-medium tracking-[0.01em] hover:border-[#D8794D] hover:text-[#D8794D] transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <span>Enter AirSpace</span>
+                    </Link>
+                    <Link
+                      to={ROUTES.studio}
+                      className="px-8 py-4 min-h-[52px] inline-flex items-center gap-3 bg-[#D8794D] text-[#171715] text-sm font-semibold tracking-[0.01em] hover:bg-[#E38C63] transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <span>Launch PlayCam Studio</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </Link>
+                  </div>
                 </div>
               </div>
             </div>

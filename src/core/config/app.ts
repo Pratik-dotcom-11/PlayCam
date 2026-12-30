@@ -8,6 +8,7 @@ export const PRODUCT_IDENTITY = {
 export const ROUTES = {
   landing: '/',
   studio: '/studio',
+  airspace: '/airspace',
 } as const;
 
 export type AppPhaseStatus = 'complete' | 'scheduled';

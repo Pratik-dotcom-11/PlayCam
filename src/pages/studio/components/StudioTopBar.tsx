@@ -130,6 +130,14 @@ export function StudioTopBar({
           className="mx-1 h-4 w-px bg-[rgba(241,237,228,0.10)] shrink-0"
         />
 
+        <Link
+          to={ROUTES.airspace}
+          title="Switch to AirSpace hands-free workspace (stops Studio camera tracks)"
+          className="hidden sm:inline-flex items-center justify-center px-2.5 h-7 border border-[rgba(241,237,228,0.10)] bg-[#1B1A17] text-[11.5px] font-medium text-[#C6D47B] hover:border-[#C6D47B]/60 transition-colors whitespace-nowrap shrink-0"
+        >
+          AirSpace
+        </Link>
+
         <button
           type="button"
           onClick={onOpenHelp}

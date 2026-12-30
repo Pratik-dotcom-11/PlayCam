@@ -62,7 +62,13 @@ function LandingNavInner({ activeSection, scrolled, onNavigate }: LandingNavProp
           })}
         </nav>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
+          <Link
+            to={ROUTES.airspace}
+            className="hidden sm:inline-flex items-center justify-center px-4 py-2 min-h-[38px] border border-[rgba(241,237,228,0.18)] bg-[#1D1C19]/85 text-[#F1EDE4] text-[13px] font-medium tracking-[0.01em] hover:border-[#D8794D] hover:text-[#D8794D] transition-colors whitespace-nowrap shrink-0"
+          >
+            AirSpace
+          </Link>
           <Link
             to={ROUTES.studio}
             className="hidden sm:inline-flex items-center justify-center px-5 py-2 min-h-[38px] bg-[#D8794D] text-[#171715] text-[13px] font-semibold tracking-[0.01em] hover:bg-[#E38C63] transition-colors whitespace-nowrap shrink-0"
@@ -102,13 +108,22 @@ function LandingNavInner({ activeSection, scrolled, onNavigate }: LandingNavProp
               </button>
             );
           })}
-          <Link
-            to={ROUTES.studio}
-            onClick={() => setMobileOpen(false)}
-            className="mt-4 inline-flex items-center justify-center px-5 py-3 min-h-[46px] bg-[#D8794D] text-[#171715] text-sm font-semibold"
-          >
-            Enter Studio
-          </Link>
+          <div className="mt-4 grid grid-cols-2 gap-2.5">
+            <Link
+              to={ROUTES.airspace}
+              onClick={() => setMobileOpen(false)}
+              className="inline-flex items-center justify-center px-4 py-3 min-h-[46px] border border-[rgba(241,237,228,0.18)] bg-[#24231F] text-[#F1EDE4] text-sm font-medium"
+            >
+              AirSpace
+            </Link>
+            <Link
+              to={ROUTES.studio}
+              onClick={() => setMobileOpen(false)}
+              className="inline-flex items-center justify-center px-4 py-3 min-h-[46px] bg-[#D8794D] text-[#171715] text-sm font-semibold"
+            >
+              Enter Studio
+            </Link>
+          </div>
         </nav>
       ) : null}
     </header>
