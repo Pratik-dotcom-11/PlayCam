@@ -6,6 +6,7 @@ import {
   type AirDeckTab,
   type AirGestureActionId,
   type AirGestureName,
+  type AirOperatingMode,
   type AirSpaceSnapshot,
   type AirSpaceUserPreferences,
   type AirWorkspaceSection,
@@ -29,6 +30,9 @@ export interface UseAirSpaceResult {
   readonly switchDevice: (deviceId: string) => Promise<void>;
   readonly changeResolution: (width: number, height: number) => Promise<void>;
   readonly updatePreferences: (patch: Partial<AirSpaceUserPreferences>) => void;
+  readonly setOperatingMode: (mode: AirOperatingMode) => { readonly ok: boolean; readonly reason?: string };
+  readonly cycleOperatingMode: () => { readonly ok: boolean; readonly reason?: string };
+  readonly resetAllSettings: () => void;
   readonly setActiveSection: (section: AirWorkspaceSection) => void;
   readonly navigateBackSection: () => void;
   readonly setDeckTab: (tab: AirDeckTab) => void;
@@ -128,6 +132,9 @@ export function useAirSpace(): UseAirSpaceResult {
     switchDevice: (id: string) => controller.switchCameraDevice(id),
     changeResolution: (w: number, h: number) => controller.changeResolution(w, h),
     updatePreferences: (patch) => controller.updatePreferences(patch),
+    setOperatingMode: (mode) => controller.setOperatingMode(mode),
+    cycleOperatingMode: () => controller.cycleOperatingMode(),
+    resetAllSettings: () => controller.resetAllSettings(),
     setActiveSection: (section) => controller.setActiveSection(section),
     navigateBackSection: () => controller.navigateBackSection(),
     setDeckTab: (tab) => controller.setDeckTab(tab),

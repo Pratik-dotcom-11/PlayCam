@@ -291,9 +291,30 @@ export type AirGestureActionId =
   | 'adjust_cursor_range_up'
   | 'adjust_cursor_range_down'
   | 'switch_panel_tab'
+  | 'cycle_mode'
   | 'pause_toggle';
 
 export type AirGestureMappings = Readonly<Record<Exclude<AirGestureName, 'none'>, AirGestureActionId>>;
+
+export type AirGestureEnabledMap = Readonly<Record<Exclude<AirGestureName, 'none'>, boolean>>;
+
+export type AirOperatingMode = 'precision' | 'navigation' | 'creative';
+
+export type AirCursorAppearance = 'ring' | 'crosshair' | 'dot';
+
+export type AirCameraResolutionPreset = '640x480' | '1280x720' | '1920x1080';
+
+export type AirTutorialStepId =
+  | 'intro'
+  | 'camera_setup'
+  | 'detect_hand_face'
+  | 'move_cursor'
+  | 'pinch_click'
+  | 'drag_object'
+  | 'two_finger_scroll'
+  | 'navigation'
+  | 'two_hand'
+  | 'complete';
 
 export type AirPointerSource = 'hand' | 'head' | 'gaze' | 'none';
 
@@ -572,6 +593,8 @@ export interface AirMediaState {
 }
 
 export interface AirSpaceUserPreferences {
+  readonly schemaVersion: number;
+  readonly operatingMode: AirOperatingMode;
   readonly inputMode: AirInputMode;
   readonly interactionLocked: boolean;
   readonly enableHeadNavigation: boolean;
@@ -585,11 +608,19 @@ export interface AirSpaceUserPreferences {
   readonly twoHandMode: AirTwoHandMode;
   readonly scrollSensitivity: number;
   readonly gestureSensitivity: number;
+  readonly gestureActivationDelayScale: number;
+  readonly gestureReleaseThreshold: number;
+  readonly gestureCooldownScale: number;
+  readonly enabledGestures: AirGestureEnabledMap;
   readonly pointerMode: 'auto' | 'hand' | 'head' | 'gaze';
   readonly preferredHand: 'auto' | 'Right' | 'Left';
   readonly mirrored: boolean;
+  readonly cameraPreviewEnabled: boolean;
+  readonly cameraResolutionPreset: AirCameraResolutionPreset;
   readonly confidenceThreshold: number;
   readonly cursorSmoothing: number;
+  readonly cursorSpeed: number;
+  readonly cursorAppearance: AirCursorAppearance;
   readonly deadZone: number;
   readonly handSensitivity: number;
   readonly cursorAcceleration: number;
@@ -605,9 +636,14 @@ export interface AirSpaceUserPreferences {
   readonly showTrackingOverlay: boolean;
   readonly showFaceMesh: boolean;
   readonly showHeadAxes: boolean;
+  readonly showTrackingIndicators: boolean;
+  readonly motionIntensity: number;
+  readonly reducedMotion: boolean;
   readonly enableGazeTracking: boolean;
   readonly enableDwellSelect: boolean;
   readonly lowLightCompensation: boolean;
+  readonly tutorialCompleted: boolean;
+  readonly tutorialDismissed: boolean;
   readonly gestureMappings: AirGestureMappings;
 }
 

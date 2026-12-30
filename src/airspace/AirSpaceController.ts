@@ -17,6 +17,7 @@ import { AirSpaceRenderer } from './AirSpaceRenderer';
 import {
   AirSpaceSettings,
   DEFAULT_GESTURE_MAPPINGS,
+  OPERATING_MODE_PROFILES,
   validateGestureMappingChange,
 } from './AirSpaceSettings';
 import { VideoLumaMonitor } from './AirTrackingStability';
@@ -41,6 +42,7 @@ import {
   type AirInteractionEvent,
   type AirInteractionMode,
   type AirInteractionPriority,
+  type AirOperatingMode,
   type AirPendingConfirmation,
   type AirScrollState,
   type AirSpaceLifecycleState,
@@ -567,6 +569,54 @@ export class AirSpaceController {
       void this.faceTracker.setConfidenceThreshold(next.confidenceThreshold);
     }
 
+    this.emitNow();
+  }
+
+  public setOperatingMode(
+    mode: AirOperatingMode,
+  ): { readonly ok: boolean; readonly reason?: string } {
+    // Prevent switching modes during active drag, slider scrub, or two-hand resize/manipulation
+    if (this.draggingPanelId || this.activeSliderId || this.latestTwoHandSession.active) {
+      const reason = 'Finish dragging, adjusting, or resizing before switching interaction modes.';
+      this.feedbackBanner = this.interactionEngine.showFeedback('safety', reason, performance.now());
+      this.emitNow();
+      return { ok: false, reason };
+    }
+
+    const profile = OPERATING_MODE_PROFILES[mode];
+    const next = this.settings.updatePreferences({
+      ...profile.defaults,
+      operatingMode: mode,
+    });
+    this.handTracker.setSmoothing(next.cursorSmoothing);
+    this.faceTracker.setSmoothing(next.cursorSmoothing);
+    this.feedbackBanner = this.interactionEngine.showFeedback(
+      'nav',
+      `${profile.label} — ${profile.purpose}`,
+      performance.now(),
+    );
+    this.emitNow();
+    return { ok: true };
+  }
+
+  public cycleOperatingMode(): { readonly ok: boolean; readonly reason?: string } {
+    const order: readonly AirOperatingMode[] = ['precision', 'navigation', 'creative'];
+    const current = this.settings.getPreferences().operatingMode;
+    const nextMode = order[(order.indexOf(current) + 1) % order.length];
+    return this.setOperatingMode(nextMode);
+  }
+
+  public resetAllSettings(): void {
+    const next = this.settings.resetPreferences();
+    this.handTracker.setSmoothing(next.cursorSmoothing);
+    this.faceTracker.setSmoothing(next.cursorSmoothing);
+    void this.handTracker.setConfidenceThreshold(next.confidenceThreshold);
+    void this.faceTracker.setConfidenceThreshold(next.confidenceThreshold);
+    this.feedbackBanner = this.interactionEngine.showFeedback(
+      'safety',
+      'All AirSpace settings reset to defaults',
+      performance.now(),
+    );
     this.emitNow();
   }
 
@@ -1217,6 +1267,12 @@ export class AirSpaceController {
           prefs.preferredHand,
           prefs.confidenceThreshold,
           prefs.mirrored,
+          {
+            releaseOffset: prefs.gestureReleaseThreshold,
+            activationDelayScale: prefs.gestureActivationDelayScale,
+            cooldownScale: prefs.gestureCooldownScale,
+            enabledGestures: prefs.enabledGestures,
+          },
         );
         const updated = this.calibrationManager.recordSample({
           hands: this.latestHands,
@@ -1303,6 +1359,12 @@ export class AirSpaceController {
       prefs.preferredHand,
       prefs.confidenceThreshold,
       prefs.mirrored,
+      {
+        releaseOffset: prefs.gestureReleaseThreshold,
+        activationDelayScale: prefs.gestureActivationDelayScale,
+        cooldownScale: prefs.gestureCooldownScale,
+        enabledGestures: prefs.enabledGestures,
+      },
     );
 
     const activeAction =
@@ -1572,6 +1634,10 @@ export class AirSpaceController {
       }
       case 'cycle_section': {
         this.cycleSection(cmd.direction);
+        break;
+      }
+      case 'cycle_mode': {
+        this.cycleOperatingMode();
         break;
       }
       case 'head_tilt_action': {

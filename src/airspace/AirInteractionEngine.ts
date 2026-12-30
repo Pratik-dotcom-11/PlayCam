@@ -35,6 +35,7 @@ export type CoordinatorCommand =
   | { readonly type: 'toggle_nav_menu' }
   | { readonly type: 'cycle_tab'; readonly direction: 1 | -1 }
   | { readonly type: 'cycle_section'; readonly direction: 1 | -1 }
+  | { readonly type: 'cycle_mode' }
   | { readonly type: 'head_tilt_action'; readonly action: AirHeadTiltAction }
   | { readonly type: 'navigate_back' }
   | { readonly type: 'adjust_range'; readonly delta: number }
@@ -752,6 +753,21 @@ export class AirInteractionEngine {
           commands.push({ type: 'confirm_target', targetId: this.selectedTargetId });
         }
         return this.buildQuietResult('selecting', INTERACTION_PRIORITY.PINCH_SELECTION, 0, false, commands);
+      }
+
+      if (mappedAction === 'cycle_mode') {
+        this.lastHandledActivationMs = gesture.activationTimeMs!;
+        commands.push({ type: 'cycle_mode' });
+        this.interactionCount += 1;
+        this.recordEvent(
+          'navigation',
+          null,
+          'Cycle Interaction Mode',
+          cursor.screenPoint,
+          'gesture',
+          nowMs,
+        );
+        return this.buildQuietResult('navigating', INTERACTION_PRIORITY.NAVIGATION, 0, false, commands);
       }
 
       if (mappedAction === 'pause_toggle') {

@@ -36,18 +36,25 @@ import {
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  CAMERA_RESOLUTION_PRESETS,
   GESTURE_ACTION_LABELS,
+  GESTURE_INSTRUCTIONS,
   GESTURE_LABELS,
+  OPERATING_MODE_PROFILES,
+  type AirCameraResolutionPreset,
   type AirCanvasObject,
   type AirCanvasObjectKind,
+  type AirCursorAppearance,
   type AirDeckTab,
   type AirGestureActionId,
   type AirGestureName,
   type AirHandLandmarkFrame,
   type AirInteractionRegistry,
+  type AirOperatingMode,
   type AirSpaceController,
   type AirSpaceSnapshot,
   type AirSpaceUserPreferences,
+  type AirTutorialStepId,
   type AirWorkspacePanel,
   type AirWorkspaceSection,
 } from '../../../airspace';
@@ -71,6 +78,10 @@ interface AirSpaceWorkspaceProps {
   readonly onSwitchDevice: (deviceId: string) => void;
   readonly onChangeResolution: (width: number, height: number) => void;
   readonly onUpdatePreferences: (patch: Partial<AirSpaceUserPreferences>) => void;
+  readonly onSetOperatingMode: (mode: AirOperatingMode) => { readonly ok: boolean; readonly reason?: string };
+  readonly onResetAllSettings: () => void;
+  readonly onOpenTutorial: () => void;
+  readonly onRelearnGesture: (stepId: AirTutorialStepId) => void;
   readonly onSetActiveSection: (section: AirWorkspaceSection) => void;
   readonly onNavigateBackSection: () => void;
   readonly onSetDeckTab: (tab: AirDeckTab) => void;
@@ -177,7 +188,20 @@ const ALL_ACTION_OPTIONS: readonly AirGestureActionId[] = [
   'adjust_cursor_range_up',
   'adjust_cursor_range_down',
   'switch_panel_tab',
+  'cycle_mode',
   'pause_toggle',
+];
+
+const OPERATING_MODES: readonly AirOperatingMode[] = ['precision', 'navigation', 'creative'];
+
+type SettingsCategoryTab = 'cursor' | 'gestures' | 'head' | 'camera' | 'visual' | 'help';
+const SETTINGS_TABS: readonly { readonly id: SettingsCategoryTab; readonly label: string }[] = [
+  { id: 'cursor', label: 'Cursor' },
+  { id: 'gestures', label: 'Gestures' },
+  { id: 'head', label: 'Head' },
+  { id: 'camera', label: 'Camera' },
+  { id: 'visual', label: 'Visual' },
+  { id: 'help', label: 'Help' },
 ];
 
 const RESOLUTION_PRESETS = [
@@ -725,6 +749,10 @@ export function AirSpaceWorkspace({
   onToggleMinimizePanel,
   onResetLayout,
   onRecalibrateNeutralHead,
+  onSetOperatingMode,
+  onResetAllSettings,
+  onOpenTutorial,
+  onRelearnGesture,
 }: AirSpaceWorkspaceProps) {
   const navigate = useNavigate();
   const registry = controller.interactionRegistry;
@@ -733,6 +761,7 @@ export function AirSpaceWorkspace({
     useState<(typeof EFFECT_CATEGORIES)[number]>('all');
   const [mappingError, setMappingError] = useState<string | null>(null);
   const [showGestureMap, setShowGestureMap] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsCategoryTab>('cursor');
 
   const {
     lifecycle,
@@ -823,6 +852,39 @@ export function AirSpaceWorkspace({
             {interactionMode.toUpperCase()} · P{activePriority} · {registeredTargetCount} targets
             {scrollState.active ? ` · SCROLL ${scrollState.direction.toUpperCase()}` : ''}
           </span>
+        </div>
+
+        {/* Visible Operating Mode Switcher (Precision / Navigation / Creative) */}
+        <div
+          role="group"
+          aria-label="Interaction Mode"
+          className="hidden md:flex items-center border border-[rgba(241,237,228,0.14)] bg-[#1D1C19] p-0.5 shrink-0"
+        >
+          {OPERATING_MODES.map((mode) => {
+            const profile = OPERATING_MODE_PROFILES[mode];
+            const active = preferences.operatingMode === mode;
+            const id = `hdr-mode-${mode}`;
+            return (
+              <AirButton
+                key={mode}
+                registry={registry}
+                id={id}
+                label={profile.label}
+                type="tab"
+                panelZIndex={45}
+                hovered={isHovered(id)}
+                onActivate={() => onSetOperatingMode(mode)}
+                className={`h-7 px-2.5 text-[10.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'bg-[#D8794D] text-[#171715]'
+                    : 'text-[#A8A398] hover:text-[#F1EDE4]'
+                }`}
+                title={`${profile.label}: ${profile.purpose}`}
+              >
+                {profile.shortLabel}
+              </AirButton>
+            );
+          })}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -1143,6 +1205,67 @@ export function AirSpaceWorkspace({
                 Back
               </AirButton>
             </div>
+          </div>
+
+          <div className="space-y-1 pt-1.5 border-t border-[rgba(241,237,228,0.1)]">
+            <span className="text-[10px] uppercase tracking-[0.14em] text-[#787469]">
+              Interaction Mode
+            </span>
+            <div className="grid grid-cols-3 gap-1">
+              {OPERATING_MODES.map((mode) => {
+                const profile = OPERATING_MODE_PROFILES[mode];
+                const active = preferences.operatingMode === mode;
+                return (
+                  <AirButton
+                    key={mode}
+                    registry={registry}
+                    id={`nav-mode-${mode}`}
+                    label={profile.label}
+                    type="menu_item"
+                    panelZIndex={60}
+                    priority={5}
+                    hovered={isHovered(`nav-mode-${mode}`)}
+                    onActivate={() => {
+                      onSetOperatingMode(mode);
+                      onSetNavMenuOpen(false);
+                    }}
+                    className={`h-7 border text-[10px] font-medium cursor-pointer ${
+                      active
+                        ? 'border-[#D8794D] bg-[#D8794D]/18 text-[#F1EDE4]'
+                        : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                    }`}
+                  >
+                    {profile.shortLabel}
+                  </AirButton>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1 pt-1.5 border-t border-[rgba(241,237,228,0.1)]">
+            <button
+              type="button"
+              onClick={() => {
+                onSetNavMenuOpen(false);
+                onOpenTutorial();
+              }}
+              className="h-7 px-2 border border-[#C6D47B]/45 bg-[#C6D47B]/10 text-[10.5px] text-[#C6D47B] cursor-pointer"
+            >
+              Tutorial (T)
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdatePreferences({ reducedMotion: !preferences.reducedMotion })
+              }
+              className={`h-7 px-2 border text-[10.5px] cursor-pointer ${
+                preferences.reducedMotion
+                  ? 'border-[#D8A256]/60 bg-[#D8A256]/12 text-[#D8A256]'
+                  : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+              }`}
+            >
+              Motion: {preferences.reducedMotion ? 'Reduced' : 'Full'}
+            </button>
           </div>
 
           <div className="space-y-1 pt-1.5 border-t border-[rgba(241,237,228,0.1)]">
@@ -2255,539 +2378,910 @@ export function AirSpaceWorkspace({
                         </div>
                       )}
 
-                      {/* ── SECTION E: AIRSPACE SETTINGS ── */}
+                      {/* ── SECTION E: AIRSPACE SETTINGS (Phase 8 Categorized System) ── */}
                       {activeSection === 'settings' && (
-                        <div className="space-y-3">
-                          <div className="space-y-2 bg-[#171715] border border-[rgba(241,237,228,0.08)] p-2.5">
-                            <AirSliderControl
-                              registry={registry}
-                              id="set-hand-sens"
-                              label="Cursor Sensitivity"
-                              min={0.7}
-                              max={2.0}
-                              step={0.1}
-                              value={preferences.handSensitivity}
-                              unit="×"
-                              panelId={panel.id}
-                              panelZIndex={panel.zIndex}
-                              scrollContainerId={scrollId}
-                              hovered={isHovered('set-hand-sens')}
-                              active={activeSliderId === 'set-hand-sens'}
-                              onChange={(val) => onUpdatePreferences({ handSensitivity: val })}
-                            />
-                            <AirSliderControl
-                              registry={registry}
-                              id="set-gesture-sens"
-                              label="Gesture Sensitivity"
-                              min={0.6}
-                              max={1.8}
-                              step={0.1}
-                              value={preferences.gestureSensitivity}
-                              unit="×"
-                              accentClass="bg-[#C6D47B]"
-                              panelId={panel.id}
-                              panelZIndex={panel.zIndex}
-                              scrollContainerId={scrollId}
-                              hovered={isHovered('set-gesture-sens')}
-                              active={activeSliderId === 'set-gesture-sens'}
-                              onChange={(val) => onUpdatePreferences({ gestureSensitivity: val })}
-                            />
-                            <AirSliderControl
-                              registry={registry}
-                              id="set-smoothing"
-                              label="Cursor Smoothing"
-                              min={0.1}
-                              max={0.85}
-                              step={0.05}
-                              value={preferences.cursorSmoothing}
-                              accentClass="bg-[#8B927E]"
-                              panelId={panel.id}
-                              panelZIndex={panel.zIndex}
-                              scrollContainerId={scrollId}
-                              hovered={isHovered('set-smoothing')}
-                              active={activeSliderId === 'set-smoothing'}
-                              onChange={(val) => onUpdatePreferences({ cursorSmoothing: val })}
-                            />
+                        <div className="space-y-2.5">
+                          {/* Category tabs */}
+                          <div className="grid grid-cols-6 gap-0.5 bg-[#171715] border border-[rgba(241,237,228,0.1)] p-0.5">
+                            {SETTINGS_TABS.map((t) => (
+                              <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => setSettingsTab(t.id)}
+                                className={`h-6 text-[9.5px] font-medium transition-colors cursor-pointer ${
+                                  settingsTab === t.id
+                                    ? 'bg-[#D8794D] text-[#171715]'
+                                    : 'text-[#A8A398] hover:text-[#F1EDE4]'
+                                }`}
+                              >
+                                {t.label}
+                              </button>
+                            ))}
                           </div>
 
-                          <div className="space-y-1.5">
-                            <span className="text-[10px] uppercase tracking-[0.14em] text-[#8B927E]">
-                              Preferred Hand
-                            </span>
-                            <div className="grid grid-cols-3 gap-1">
-                              {(['auto', 'Right', 'Left'] as const).map((hand) => (
-                                <AirButton
-                                  key={hand}
+                          {/* 1. CURSOR */}
+                          {settingsTab === 'cursor' && (
+                            <div className="space-y-2.5">
+                              <div className="space-y-2 bg-[#171715] border border-[rgba(241,237,228,0.08)] p-2.5">
+                                <AirSliderControl
                                   registry={registry}
-                                  id={`set-hand-${hand}`}
-                                  label={`Hand ${hand}`}
+                                  id="set-hand-sens"
+                                  label="Sensitivity"
+                                  min={0.5}
+                                  max={1.8}
+                                  step={0.1}
+                                  value={preferences.handSensitivity}
+                                  unit="×"
                                   panelId={panel.id}
                                   panelZIndex={panel.zIndex}
                                   scrollContainerId={scrollId}
-                                  hovered={isHovered(`set-hand-${hand}`)}
-                                  onActivate={() => onUpdatePreferences({ preferredHand: hand })}
-                                  className={`h-7 border text-[10.5px] capitalize cursor-pointer ${
-                                    preferences.preferredHand === hand
-                                      ? 'border-[#C6D47B] bg-[#C6D47B]/14 text-[#C6D47B]'
-                                      : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7]'
-                                  }`}
-                                >
-                                  {hand}
-                                </AirButton>
-                              ))}
-                            </div>
-                          </div>
+                                  hovered={isHovered('set-hand-sens')}
+                                  active={activeSliderId === 'set-hand-sens'}
+                                  onChange={(val) => onUpdatePreferences({ handSensitivity: val })}
+                                />
+                                <AirSliderControl
+                                  registry={registry}
+                                  id="set-cursor-speed"
+                                  label="Speed"
+                                  min={0.5}
+                                  max={2.0}
+                                  step={0.1}
+                                  value={preferences.cursorSpeed}
+                                  unit="×"
+                                  accentClass="bg-[#C6D47B]"
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('set-cursor-speed')}
+                                  active={activeSliderId === 'set-cursor-speed'}
+                                  onChange={(val) => onUpdatePreferences({ cursorSpeed: val })}
+                                />
+                                <AirSliderControl
+                                  registry={registry}
+                                  id="set-smoothing"
+                                  label="Smoothing"
+                                  min={0.1}
+                                  max={0.85}
+                                  step={0.05}
+                                  value={preferences.cursorSmoothing}
+                                  accentClass="bg-[#8B927E]"
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('set-smoothing')}
+                                  active={activeSliderId === 'set-smoothing'}
+                                  onChange={(val) => onUpdatePreferences({ cursorSmoothing: val })}
+                                />
+                                <AirSliderControl
+                                  registry={registry}
+                                  id="set-deadzone"
+                                  label="Dead Zone"
+                                  min={0}
+                                  max={0.025}
+                                  step={0.001}
+                                  value={preferences.deadZone}
+                                  accentClass="bg-[#D8A256]"
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('set-deadzone')}
+                                  active={activeSliderId === 'set-deadzone'}
+                                  onChange={(val) => onUpdatePreferences({ deadZone: val })}
+                                />
+                                <AirSliderControl
+                                  registry={registry}
+                                  id="set-cursor-size"
+                                  label="Cursor Size"
+                                  min={0.75}
+                                  max={1.6}
+                                  step={0.05}
+                                  value={preferences.cursorSize}
+                                  unit="×"
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('set-cursor-size')}
+                                  active={activeSliderId === 'set-cursor-size'}
+                                  onChange={(val) => onUpdatePreferences({ cursorSize: val })}
+                                />
+                              </div>
 
-                          {camera.availableDevices.length > 0 ? (
-                            <label className="block space-y-1">
-                              <span className="text-[10px] uppercase tracking-[0.14em] text-[#8B927E]">
-                                Camera Device
-                              </span>
-                              <select
-                                aria-label="Select camera"
-                                value={camera.activeDeviceId ?? ''}
-                                onChange={(e) => {
-                                  if (e.target.value) onSwitchDevice(e.target.value);
-                                }}
-                                className="w-full h-8 px-2 bg-[#171715] border border-[rgba(241,237,228,0.12)] text-[11px] text-[#F1EDE4]"
-                              >
-                                {camera.availableDevices.map((dev) => (
-                                  <option key={dev.deviceId} value={dev.deviceId}>
-                                    {dev.label}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          ) : null}
-
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <AirButton
-                              registry={registry}
-                              id="set-head-nav"
-                              label="Head Navigation"
-                              type="toggle"
-                              panelId={panel.id}
-                              panelZIndex={panel.zIndex}
-                              scrollContainerId={scrollId}
-                              hovered={isHovered('set-head-nav')}
-                              onActivate={() =>
-                                onUpdatePreferences({
-                                  enableHeadNavigation: !preferences.enableHeadNavigation,
-                                })
-                              }
-                              className={`h-7 border text-[10.5px] cursor-pointer ${
-                                preferences.enableHeadNavigation
-                                  ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
-                                  : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
-                              }`}
-                            >
-                              Head Nav: {preferences.enableHeadNavigation ? 'On' : 'Off'}
-                            </AirButton>
-                            <AirButton
-                              registry={registry}
-                              id="set-gaze"
-                              label="Gaze Tracking"
-                              type="toggle"
-                              panelId={panel.id}
-                              panelZIndex={panel.zIndex}
-                              scrollContainerId={scrollId}
-                              hovered={isHovered('set-gaze')}
-                              onActivate={() =>
-                                onUpdatePreferences({
-                                  enableGazeTracking: !preferences.enableGazeTracking,
-                                })
-                              }
-                              className={`h-7 border text-[10.5px] cursor-pointer ${
-                                preferences.enableGazeTracking
-                                  ? 'border-[#D8A256]/60 bg-[#D8A256]/12 text-[#D8A256]'
-                                  : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
-                              }`}
-                            >
-                              Gaze: {preferences.enableGazeTracking ? 'On' : 'Off'}
-                            </AirButton>
-                            <AirButton
-                              registry={registry}
-                              id="set-skeleton"
-                              label="Skeleton Overlay"
-                              type="toggle"
-                              panelId={panel.id}
-                              panelZIndex={panel.zIndex}
-                              scrollContainerId={scrollId}
-                              hovered={isHovered('set-skeleton')}
-                              onActivate={() =>
-                                onUpdatePreferences({
-                                  showTrackingOverlay: !preferences.showTrackingOverlay,
-                                })
-                              }
-                              className={`h-7 border text-[10.5px] cursor-pointer ${
-                                preferences.showTrackingOverlay
-                                  ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
-                                  : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
-                              }`}
-                            >
-                              Skeleton: {preferences.showTrackingOverlay ? 'On' : 'Off'}
-                            </AirButton>
-                            <AirButton
-                              registry={registry}
-                              id="set-mesh"
-                              label="Face Mesh"
-                              type="toggle"
-                              panelId={panel.id}
-                              panelZIndex={panel.zIndex}
-                              scrollContainerId={scrollId}
-                              hovered={isHovered('set-mesh')}
-                              onActivate={() =>
-                                onUpdatePreferences({
-                                  showFaceMesh: !preferences.showFaceMesh,
-                                })
-                              }
-                              className={`h-7 border text-[10.5px] cursor-pointer ${
-                                preferences.showFaceMesh
-                                  ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
-                                  : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
-                              }`}
-                            >
-                              Face Mesh: {preferences.showFaceMesh ? 'On' : 'Off'}
-                            </AirButton>
-                            <AirButton
-                              registry={registry}
-                              id="set-axes"
-                              label="Head Axes"
-                              type="toggle"
-                              panelId={panel.id}
-                              panelZIndex={panel.zIndex}
-                              scrollContainerId={scrollId}
-                              hovered={isHovered('set-axes')}
-                              onActivate={() =>
-                                onUpdatePreferences({
-                                  showHeadAxes: !preferences.showHeadAxes,
-                                })
-                              }
-                              className={`h-7 border text-[10.5px] cursor-pointer ${
-                                preferences.showHeadAxes
-                                  ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
-                                  : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
-                              }`}
-                            >
-                              Head Axes: {preferences.showHeadAxes ? 'On' : 'Off'}
-                            </AirButton>
-                            <AirButton
-                              registry={registry}
-                              id="set-lowlight"
-                              label="Low-Light Boost"
-                              type="toggle"
-                              panelId={panel.id}
-                              panelZIndex={panel.zIndex}
-                              scrollContainerId={scrollId}
-                              hovered={isHovered('set-lowlight')}
-                              onActivate={() =>
-                                onUpdatePreferences({
-                                  lowLightCompensation: !preferences.lowLightCompensation,
-                                })
-                              }
-                              className={`h-7 border text-[10.5px] cursor-pointer ${
-                                preferences.lowLightCompensation
-                                  ? 'border-[#D8A256]/60 bg-[#D8A256]/12 text-[#D8A256]'
-                                  : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
-                              }`}
-                            >
-                              Low-Light: {preferences.lowLightCompensation ? 'On' : 'Off'}
-                            </AirButton>
-                          </div>
-
-                          <div className="pt-2 border-t border-[rgba(241,237,228,0.08)] space-y-2">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] uppercase tracking-[0.14em] text-[#8B927E]">
-                                Head Navigation &amp; Neutral Pose
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => onRecalibrateNeutralHead()}
-                                className="px-2 h-6 border border-[#D8794D]/45 bg-[#171715] text-[10px] text-[#F1EDE4] hover:border-[#D8794D] cursor-pointer"
-                              >
-                                Set Neutral
-                              </button>
-                            </div>
-                            <div className="bg-[#171715] border border-[rgba(241,237,228,0.08)] p-2.5 space-y-2">
-                              <AirSliderControl
-                                registry={registry}
-                                id="set-head-sens"
-                                label="Head Sensitivity"
-                                min={0.5}
-                                max={1.8}
-                                step={0.1}
-                                value={preferences.headSensitivity}
-                                unit="×"
-                                panelId={panel.id}
-                                panelZIndex={panel.zIndex}
-                                scrollContainerId={scrollId}
-                                hovered={isHovered('set-head-sens')}
-                                active={activeSliderId === 'set-head-sens'}
-                                onChange={(val) => onUpdatePreferences({ headSensitivity: val })}
-                              />
-                              <AirSliderControl
-                                registry={registry}
-                                id="set-head-thresh"
-                                label="Activation Threshold"
-                                min={10}
-                                max={35}
-                                step={1}
-                                value={preferences.headNavThresholdDeg}
-                                unit="°"
-                                panelId={panel.id}
-                                panelZIndex={panel.zIndex}
-                                scrollContainerId={scrollId}
-                                hovered={isHovered('set-head-thresh')}
-                                active={activeSliderId === 'set-head-thresh'}
-                                onChange={(val) => onUpdatePreferences({ headNavThresholdDeg: val })}
-                              />
-                              <AirSliderControl
-                                registry={registry}
-                                id="set-head-deadzone"
-                                label="Neutral Dead Zone"
-                                min={3}
-                                max={16}
-                                step={1}
-                                value={preferences.headNavDeadZoneDeg}
-                                unit="°"
-                                accentClass="bg-[#8B927E]"
-                                panelId={panel.id}
-                                panelZIndex={panel.zIndex}
-                                scrollContainerId={scrollId}
-                                hovered={isHovered('set-head-deadzone')}
-                                active={activeSliderId === 'set-head-deadzone'}
-                                onChange={(val) => onUpdatePreferences({ headNavDeadZoneDeg: val })}
-                              />
-                              <AirSliderControl
-                                registry={registry}
-                                id="set-head-delay"
-                                label="Activation Delay"
-                                min={100}
-                                max={900}
-                                step={20}
-                                value={preferences.headNavDelayMs}
-                                unit="ms"
-                                accentClass="bg-[#D8A256]"
-                                panelId={panel.id}
-                                panelZIndex={panel.zIndex}
-                                scrollContainerId={scrollId}
-                                hovered={isHovered('set-head-delay')}
-                                active={activeSliderId === 'set-head-delay'}
-                                onChange={(val) => onUpdatePreferences({ headNavDelayMs: val })}
-                              />
-                              <AirSliderControl
-                                registry={registry}
-                                id="set-head-cooldown"
-                                label="Cooldown"
-                                min={350}
-                                max={2000}
-                                step={50}
-                                value={preferences.headNavCooldownMs}
-                                unit="ms"
-                                accentClass="bg-[#C6D47B]"
-                                panelId={panel.id}
-                                panelZIndex={panel.zIndex}
-                                scrollContainerId={scrollId}
-                                hovered={isHovered('set-head-cooldown')}
-                                active={activeSliderId === 'set-head-cooldown'}
-                                onChange={(val) => onUpdatePreferences({ headNavCooldownMs: val })}
-                              />
-                              <label className="block space-y-1">
-                                <span className="font-mono text-[10px] text-[#A8A398]">
-                                  Head Tilt Action
+                              <div className="space-y-1">
+                                <span className="text-[10px] uppercase tracking-[0.14em] text-[#8B927E]">
+                                  Preferred Hand
                                 </span>
-                                <select
-                                  value={preferences.headTiltAction}
-                                  onChange={(e) =>
+                                <div className="grid grid-cols-3 gap-1">
+                                  {(['auto', 'Right', 'Left'] as const).map((hand) => (
+                                    <button
+                                      key={hand}
+                                      type="button"
+                                      onClick={() => onUpdatePreferences({ preferredHand: hand })}
+                                      className={`h-7 border text-[10.5px] capitalize cursor-pointer ${
+                                        preferences.preferredHand === hand
+                                          ? 'border-[#C6D47B] bg-[#C6D47B]/14 text-[#C6D47B]'
+                                          : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#D9D3C7]'
+                                      }`}
+                                    >
+                                      {hand}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+
+                              <div className="space-y-1">
+                                <span className="text-[10px] uppercase tracking-[0.14em] text-[#8B927E]">
+                                  Cursor Appearance
+                                </span>
+                                <div className="grid grid-cols-3 gap-1">
+                                  {(['ring', 'crosshair', 'dot'] as AirCursorAppearance[]).map((style) => (
+                                    <button
+                                      key={style}
+                                      type="button"
+                                      onClick={() => onUpdatePreferences({ cursorAppearance: style })}
+                                      className={`h-7 border text-[10.5px] capitalize cursor-pointer ${
+                                        preferences.cursorAppearance === style
+                                          ? 'border-[#D8794D] bg-[#D8794D]/16 text-[#F1EDE4]'
+                                          : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                                      }`}
+                                    >
+                                      {style}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* 2. GESTURES */}
+                          {settingsTab === 'gestures' && (
+                            <div className="space-y-2.5">
+                              <div className="space-y-2 bg-[#171715] border border-[rgba(241,237,228,0.08)] p-2.5">
+                                <AirSliderControl
+                                  registry={registry}
+                                  id="set-gesture-sens"
+                                  label="Sensitivity"
+                                  min={0.6}
+                                  max={1.8}
+                                  step={0.1}
+                                  value={preferences.gestureSensitivity}
+                                  unit="×"
+                                  accentClass="bg-[#C6D47B]"
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('set-gesture-sens')}
+                                  active={activeSliderId === 'set-gesture-sens'}
+                                  onChange={(val) => onUpdatePreferences({ gestureSensitivity: val })}
+                                />
+                                <AirSliderControl
+                                  registry={registry}
+                                  id="set-pinch-act"
+                                  label="Activation Threshold (Pinch)"
+                                  min={0.2}
+                                  max={0.55}
+                                  step={0.02}
+                                  value={preferences.pinchThreshold}
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('set-pinch-act')}
+                                  active={activeSliderId === 'set-pinch-act'}
+                                  onChange={(val) => onUpdatePreferences({ pinchThreshold: val })}
+                                />
+                                <AirSliderControl
+                                  registry={registry}
+                                  id="set-pinch-rel"
+                                  label="Release Threshold Offset"
+                                  min={0.06}
+                                  max={0.28}
+                                  step={0.02}
+                                  value={preferences.gestureReleaseThreshold}
+                                  accentClass="bg-[#8B927E]"
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('set-pinch-rel')}
+                                  active={activeSliderId === 'set-pinch-rel'}
+                                  onChange={(val) =>
+                                    onUpdatePreferences({ gestureReleaseThreshold: val })
+                                  }
+                                />
+                                <AirSliderControl
+                                  registry={registry}
+                                  id="set-g-delay"
+                                  label="Activation Delay Scale"
+                                  min={0.5}
+                                  max={2.0}
+                                  step={0.1}
+                                  value={preferences.gestureActivationDelayScale}
+                                  unit="×"
+                                  accentClass="bg-[#D8A256]"
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('set-g-delay')}
+                                  active={activeSliderId === 'set-g-delay'}
+                                  onChange={(val) =>
+                                    onUpdatePreferences({ gestureActivationDelayScale: val })
+                                  }
+                                />
+                                <AirSliderControl
+                                  registry={registry}
+                                  id="set-g-cool"
+                                  label="Cooldown Scale"
+                                  min={0.5}
+                                  max={2.0}
+                                  step={0.1}
+                                  value={preferences.gestureCooldownScale}
+                                  unit="×"
+                                  accentClass="bg-[#C6D47B]"
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('set-g-cool')}
+                                  active={activeSliderId === 'set-g-cool'}
+                                  onChange={(val) =>
+                                    onUpdatePreferences({ gestureCooldownScale: val })
+                                  }
+                                />
+                              </div>
+
+                              {/* Individual Gesture Enable / Disable */}
+                              <div className="space-y-1">
+                                <span className="text-[10px] uppercase tracking-[0.14em] text-[#8B927E]">
+                                  Enable / Disable Gestures
+                                </span>
+                                <div className="grid grid-cols-2 gap-1">
+                                  {CUSTOMIZABLE_GESTURES.map((g) => {
+                                    const enabled = preferences.enabledGestures[g] !== false;
+                                    return (
+                                      <button
+                                        key={g}
+                                        type="button"
+                                        onClick={() =>
+                                          onUpdatePreferences({
+                                            enabledGestures: {
+                                              ...preferences.enabledGestures,
+                                              [g]: !enabled,
+                                            },
+                                          })
+                                        }
+                                        className={`h-7 px-2 border text-[10px] flex items-center justify-between cursor-pointer ${
+                                          enabled
+                                            ? 'border-[#C6D47B]/45 bg-[#C6D47B]/10 text-[#F1EDE4]'
+                                            : 'border-[rgba(241,237,228,0.1)] bg-[#171715] text-[#787469]'
+                                        }`}
+                                      >
+                                        <span className="truncate">{GESTURE_LABELS[g]}</span>
+                                        <span className="font-mono text-[9px] ml-1">
+                                          {enabled ? 'ON' : 'OFF'}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              <div className="space-y-1">
+                                <span className="text-[10px] uppercase tracking-[0.14em] text-[#8B927E]">
+                                  Two-Hand Control Mode
+                                </span>
+                                <div className="grid grid-cols-4 gap-1">
+                                  {(['auto', 'scale', 'translate', 'rotate'] as const).map((m) => (
+                                    <button
+                                      key={m}
+                                      type="button"
+                                      onClick={() => onUpdatePreferences({ twoHandMode: m })}
+                                      className={`h-7 border text-[10px] capitalize cursor-pointer ${
+                                        preferences.twoHandMode === m
+                                          ? 'border-[#C6D47B] bg-[#C6D47B]/14 text-[#C6D47B]'
+                                          : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                                      }`}
+                                    >
+                                      {m === 'translate' ? 'Move' : m}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+
+                              {/* Custom Gesture Mappings */}
+                              <div className="pt-1 border-t border-[rgba(241,237,228,0.08)] space-y-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setShowGestureMap((v) => !v)}
+                                  className="w-full h-7 px-2 border border-[rgba(241,237,228,0.12)] bg-[#171715] flex items-center justify-between text-[11px] text-[#D9D3C7] cursor-pointer"
+                                >
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <SlidersHorizontal className="w-3 h-3 text-[#D8794D]" />
+                                    Custom Gesture Mappings
+                                  </span>
+                                  <span className="font-mono text-[10px] text-[#8B927E]">
+                                    {showGestureMap ? 'Hide' : 'Edit'}
+                                  </span>
+                                </button>
+
+                                {showGestureMap ? (
+                                  <div className="space-y-1.5 pt-1">
+                                    {mappingError ? (
+                                      <div className="text-[10px] text-[#F1B4A6] bg-[#D4624C]/15 border border-[#D4624C]/40 px-2 py-1">
+                                        {mappingError}
+                                      </div>
+                                    ) : null}
+                                    {CUSTOMIZABLE_GESTURES.map((g) => (
+                                      <div key={g} className="flex items-center justify-between gap-2">
+                                        <span className="text-[10.5px] text-[#A8A398] truncate">
+                                          {GESTURE_LABELS[g]}
+                                        </span>
+                                        <select
+                                          value={preferences.gestureMappings[g]}
+                                          onChange={(e) => {
+                                            const res = onUpdateGestureMapping(
+                                              g,
+                                              e.target.value as AirGestureActionId,
+                                            );
+                                            setMappingError(res.ok ? null : res.reason ?? 'Conflict');
+                                          }}
+                                          className="w-36 h-6 px-1 bg-[#171715] border border-[rgba(241,237,228,0.12)] text-[10px] text-[#F1EDE4]"
+                                        >
+                                          {ALL_ACTION_OPTIONS.map((act) => (
+                                            <option key={act} value={act}>
+                                              {GESTURE_ACTION_LABELS[act]}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </div>
+                                    ))}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        onResetGestureMappings();
+                                        setMappingError(null);
+                                      }}
+                                      className="w-full h-6 border border-[rgba(241,237,228,0.12)] bg-[#171715] text-[10px] text-[#8B927E] hover:text-[#F1EDE4] cursor-pointer"
+                                    >
+                                      Reset Gesture Mappings
+                                    </button>
+                                  </div>
+                                ) : null}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* 3. HEAD TRACKING */}
+                          {settingsTab === 'head' && (
+                            <div className="space-y-2.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
                                     onUpdatePreferences({
-                                      headTiltAction: e.target
-                                        .value as AirSpaceUserPreferences['headTiltAction'],
+                                      enableHeadNavigation: !preferences.enableHeadNavigation,
                                     })
                                   }
-                                  className="w-full h-7 px-2 bg-[#24231F] border border-[rgba(241,237,228,0.12)] text-[11px] text-[#F1EDE4]"
-                                >
-                                  <option value="toggle_nav_menu">Toggle Menu</option>
-                                  <option value="toggle_particles">Toggle 3D Trails</option>
-                                  <option value="toggle_pause">Toggle Pause</option>
-                                  <option value="scroll_step">Next Section</option>
-                                  <option value="none">Disabled</option>
-                                </select>
-                              </label>
-                            </div>
-                          </div>
-
-                          <div className="space-y-1.5">
-                            <span className="text-[10px] uppercase tracking-[0.14em] text-[#8B927E]">
-                              Two-Hand Control Mode
-                            </span>
-                            <div className="grid grid-cols-4 gap-1">
-                              {(['auto', 'scale', 'translate', 'rotate'] as const).map((m) => (
-                                <button
-                                  key={m}
-                                  type="button"
-                                  onClick={() => onUpdatePreferences({ twoHandMode: m })}
-                                  className={`h-7 border text-[10px] capitalize cursor-pointer ${
-                                    preferences.twoHandMode === m
-                                      ? 'border-[#C6D47B] bg-[#C6D47B]/14 text-[#C6D47B]'
+                                  className={`flex-1 h-8 border text-[11px] font-medium cursor-pointer ${
+                                    preferences.enableHeadNavigation
+                                      ? 'border-[#C6D47B]/65 bg-[#C6D47B]/14 text-[#C6D47B]'
                                       : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
                                   }`}
                                 >
-                                  {m === 'translate' ? 'Move' : m}
+                                  Head Nav: {preferences.enableHeadNavigation ? 'Enabled' : 'Disabled'}
                                 </button>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div className="space-y-1.5 bg-[#171715] border border-[rgba(241,237,228,0.08)] p-2.5">
-                            <span className="block text-[10px] uppercase tracking-[0.14em] text-[#D8A256]">
-                              Optional / Experimental Signals
-                            </span>
-                            <div className="grid grid-cols-2 gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onUpdatePreferences({
-                                    enableFacialSignals: !preferences.enableFacialSignals,
-                                    enableBlinkSelect: preferences.enableFacialSignals
-                                      ? false
-                                      : preferences.enableBlinkSelect,
-                                  })
-                                }
-                                className={`h-7 border text-[10px] cursor-pointer ${
-                                  preferences.enableFacialSignals
-                                    ? 'border-[#D8A256]/65 bg-[#D8A256]/12 text-[#D8A256]'
-                                    : 'border-[rgba(241,237,228,0.12)] bg-[#24231F] text-[#A8A398]'
-                                }`}
-                              >
-                                Blink Detect: {preferences.enableFacialSignals ? 'On' : 'Off'}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={!preferences.enableFacialSignals}
-                                onClick={() =>
-                                  onUpdatePreferences({
-                                    enableBlinkSelect: !preferences.enableBlinkSelect,
-                                  })
-                                }
-                                className={`h-7 border text-[10px] cursor-pointer disabled:opacity-40 ${
-                                  preferences.enableBlinkSelect
-                                    ? 'border-[#D8A256]/65 bg-[#D8A256]/12 text-[#D8A256]'
-                                    : 'border-[rgba(241,237,228,0.12)] bg-[#24231F] text-[#A8A398]'
-                                }`}
-                              >
-                                Blink Click: {preferences.enableBlinkSelect ? 'On' : 'Off'}
-                              </button>
-                            </div>
-                            <AirSliderControl
-                              registry={registry}
-                              id="set-gaze-dwell"
-                              label={`Gaze Dwell (${gaze.available ? `${Math.round(gaze.confidence * 100)}% conf` : 'approx iris'})`}
-                              min={650}
-                              max={2600}
-                              step={50}
-                              value={preferences.gazeDwellDurationMs}
-                              unit="ms"
-                              accentClass="bg-[#D8A256]"
-                              panelId={panel.id}
-                              panelZIndex={panel.zIndex}
-                              scrollContainerId={scrollId}
-                              hovered={isHovered('set-gaze-dwell')}
-                              active={activeSliderId === 'set-gaze-dwell'}
-                              onChange={(val) => onUpdatePreferences({ gazeDwellDurationMs: val })}
-                            />
-                          </div>
-
-                          <div className="pt-1 border-t border-[rgba(241,237,228,0.08)] space-y-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setShowGestureMap((v) => !v)}
-                              className="w-full h-7 px-2 border border-[rgba(241,237,228,0.12)] bg-[#171715] flex items-center justify-between text-[11px] text-[#D9D3C7] cursor-pointer"
-                            >
-                              <span className="inline-flex items-center gap-1.5">
-                                <SlidersHorizontal className="w-3 h-3 text-[#D8794D]" />
-                                Custom Gesture Mappings
-                              </span>
-                              <span className="font-mono text-[10px] text-[#8B927E]">
-                                {showGestureMap ? 'Hide' : 'Edit'}
-                              </span>
-                            </button>
-
-                            {showGestureMap ? (
-                              <div className="space-y-1.5 pt-1">
-                                {mappingError ? (
-                                  <div className="text-[10px] text-[#F1B4A6] bg-[#D4624C]/15 border border-[#D4624C]/40 px-2 py-1">
-                                    {mappingError}
-                                  </div>
-                                ) : null}
-                                {CUSTOMIZABLE_GESTURES.map((g) => (
-                                  <div key={g} className="flex items-center justify-between gap-2">
-                                    <span className="text-[10.5px] text-[#A8A398] truncate">
-                                      {GESTURE_LABELS[g]}
-                                    </span>
-                                    <select
-                                      value={preferences.gestureMappings[g]}
-                                      onChange={(e) => {
-                                        const res = onUpdateGestureMapping(
-                                          g,
-                                          e.target.value as AirGestureActionId,
-                                        );
-                                        setMappingError(res.ok ? null : res.reason ?? 'Conflict');
-                                      }}
-                                      className="w-36 h-6 px-1 bg-[#171715] border border-[rgba(241,237,228,0.12)] text-[10px] text-[#F1EDE4]"
-                                    >
-                                      {ALL_ACTION_OPTIONS.map((act) => (
-                                        <option key={act} value={act}>
-                                          {GESTURE_ACTION_LABELS[act]}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                ))}
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    onResetGestureMappings();
-                                    setMappingError(null);
-                                  }}
-                                  className="w-full h-6 border border-[rgba(241,237,228,0.12)] bg-[#171715] text-[10px] text-[#8B927E] hover:text-[#F1EDE4] cursor-pointer"
+                                  onClick={() => onRecalibrateNeutralHead()}
+                                  className="px-3 h-8 border border-[#D8794D]/55 bg-[#D8794D]/12 text-[11px] text-[#F1EDE4] hover:border-[#D8794D] cursor-pointer"
                                 >
-                                  Reset Gesture Mappings
+                                  Set Neutral
                                 </button>
                               </div>
-                            ) : null}
-                          </div>
 
-                          <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-[rgba(241,237,228,0.08)]">
-                            <AirButton
-                              registry={registry}
-                              id="set-recalibrate"
-                              label="Recalibrate"
-                              panelId={panel.id}
-                              panelZIndex={panel.zIndex}
-                              scrollContainerId={scrollId}
-                              hovered={isHovered('set-recalibrate')}
-                              onActivate={onRecalibrate}
-                              className="h-8 border border-[#D8794D]/55 bg-[#D8794D]/12 text-[#F1EDE4] text-[11px] cursor-pointer"
-                            >
-                              Recalibrate
-                            </AirButton>
-                            <AirButton
-                              registry={registry}
-                              id="set-clear-cal"
-                              label="Clear Calibration"
-                              type="destructive_button"
-                              destructive
-                              destructiveDescription="Clear saved calibration data and restart 5-point calibration?"
-                              panelId={panel.id}
-                              panelZIndex={panel.zIndex}
-                              scrollContainerId={scrollId}
-                              hovered={isHovered('set-clear-cal')}
-                              onActivate={onClearCalibration}
-                              className="h-8 border border-[#D4624C]/45 bg-[#171715] text-[#F1B4A6] text-[11px] cursor-pointer"
-                            >
-                              Clear Cal
-                            </AirButton>
-                          </div>
+                              <div className="bg-[#171715] border border-[rgba(241,237,228,0.08)] p-2.5 space-y-2">
+                                <AirSliderControl
+                                  registry={registry}
+                                  id="set-head-sens"
+                                  label="Sensitivity"
+                                  min={0.5}
+                                  max={1.8}
+                                  step={0.1}
+                                  value={preferences.headSensitivity}
+                                  unit="×"
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('set-head-sens')}
+                                  active={activeSliderId === 'set-head-sens'}
+                                  onChange={(val) => onUpdatePreferences({ headSensitivity: val })}
+                                />
+                                <AirSliderControl
+                                  registry={registry}
+                                  id="set-head-thresh"
+                                  label="Activation Threshold"
+                                  min={10}
+                                  max={35}
+                                  step={1}
+                                  value={preferences.headNavThresholdDeg}
+                                  unit="°"
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('set-head-thresh')}
+                                  active={activeSliderId === 'set-head-thresh'}
+                                  onChange={(val) => onUpdatePreferences({ headNavThresholdDeg: val })}
+                                />
+                                <AirSliderControl
+                                  registry={registry}
+                                  id="set-head-deadzone"
+                                  label="Neutral Dead Zone"
+                                  min={3}
+                                  max={16}
+                                  step={1}
+                                  value={preferences.headNavDeadZoneDeg}
+                                  unit="°"
+                                  accentClass="bg-[#8B927E]"
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('set-head-deadzone')}
+                                  active={activeSliderId === 'set-head-deadzone'}
+                                  onChange={(val) => onUpdatePreferences({ headNavDeadZoneDeg: val })}
+                                />
+                                <AirSliderControl
+                                  registry={registry}
+                                  id="set-head-delay"
+                                  label="Activation Delay"
+                                  min={100}
+                                  max={900}
+                                  step={20}
+                                  value={preferences.headNavDelayMs}
+                                  unit="ms"
+                                  accentClass="bg-[#D8A256]"
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('set-head-delay')}
+                                  active={activeSliderId === 'set-head-delay'}
+                                  onChange={(val) => onUpdatePreferences({ headNavDelayMs: val })}
+                                />
+                                <AirSliderControl
+                                  registry={registry}
+                                  id="set-head-cooldown"
+                                  label="Navigation Cooldown"
+                                  min={350}
+                                  max={2000}
+                                  step={50}
+                                  value={preferences.headNavCooldownMs}
+                                  unit="ms"
+                                  accentClass="bg-[#C6D47B]"
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('set-head-cooldown')}
+                                  active={activeSliderId === 'set-head-cooldown'}
+                                  onChange={(val) => onUpdatePreferences({ headNavCooldownMs: val })}
+                                />
+                                <label className="block space-y-1">
+                                  <span className="font-mono text-[10px] text-[#A8A398]">
+                                    Head Tilt Action
+                                  </span>
+                                  <select
+                                    value={preferences.headTiltAction}
+                                    onChange={(e) =>
+                                      onUpdatePreferences({
+                                        headTiltAction: e.target
+                                          .value as AirSpaceUserPreferences['headTiltAction'],
+                                      })
+                                    }
+                                    className="w-full h-7 px-2 bg-[#24231F] border border-[rgba(241,237,228,0.12)] text-[11px] text-[#F1EDE4]"
+                                  >
+                                    <option value="toggle_nav_menu">Toggle Menu</option>
+                                    <option value="toggle_particles">Toggle 3D Trails</option>
+                                    <option value="toggle_pause">Toggle Pause</option>
+                                    <option value="scroll_step">Next Section</option>
+                                    <option value="none">Disabled</option>
+                                  </select>
+                                </label>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* 4. CAMERA */}
+                          {settingsTab === 'camera' && (
+                            <div className="space-y-2.5">
+                              {camera.availableDevices.length > 0 ? (
+                                <label className="block space-y-1">
+                                  <span className="text-[10px] uppercase tracking-[0.14em] text-[#8B927E]">
+                                    Camera Device
+                                  </span>
+                                  <select
+                                    aria-label="Select camera"
+                                    value={camera.activeDeviceId ?? ''}
+                                    onChange={(e) => {
+                                      if (e.target.value) onSwitchDevice(e.target.value);
+                                    }}
+                                    className="w-full h-8 px-2 bg-[#171715] border border-[rgba(241,237,228,0.12)] text-[11px] text-[#F1EDE4]"
+                                  >
+                                    {camera.availableDevices.map((dev) => (
+                                      <option key={dev.deviceId} value={dev.deviceId}>
+                                        {dev.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                              ) : (
+                                <div className="p-2 bg-[#171715] border border-[rgba(241,237,228,0.08)] text-[11px] text-[#8B927E]">
+                                  No alternate camera devices detected.
+                                </div>
+                              )}
+
+                              <div className="space-y-1">
+                                <span className="text-[10px] uppercase tracking-[0.14em] text-[#8B927E]">
+                                  Resolution ({currentRes})
+                                </span>
+                                <div className="grid grid-cols-3 gap-1">
+                                  {(Object.keys(CAMERA_RESOLUTION_PRESETS) as AirCameraResolutionPreset[]).map(
+                                    (presetKey) => {
+                                      const preset = CAMERA_RESOLUTION_PRESETS[presetKey];
+                                      const active = preferences.cameraResolutionPreset === presetKey;
+                                      return (
+                                        <button
+                                          key={presetKey}
+                                          type="button"
+                                          onClick={() => {
+                                            onUpdatePreferences({ cameraResolutionPreset: presetKey });
+                                            onChangeResolution(preset.width, preset.height);
+                                          }}
+                                          className={`h-7 border font-mono text-[10px] cursor-pointer ${
+                                            active
+                                              ? 'border-[#C6D47B] bg-[#C6D47B]/14 text-[#C6D47B]'
+                                              : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                                          }`}
+                                        >
+                                          {presetKey}
+                                        </button>
+                                      );
+                                    },
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdatePreferences({ mirrored: !preferences.mirrored })
+                                  }
+                                  className={`h-8 border text-[11px] cursor-pointer ${
+                                    preferences.mirrored
+                                      ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                                      : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                                  }`}
+                                >
+                                  Mirror: {preferences.mirrored ? 'On' : 'Off'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdatePreferences({
+                                      cameraPreviewEnabled: !preferences.cameraPreviewEnabled,
+                                    })
+                                  }
+                                  className={`h-8 border text-[11px] cursor-pointer ${
+                                    preferences.cameraPreviewEnabled
+                                      ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                                      : 'border-[#D8A256]/60 bg-[#D8A256]/12 text-[#D8A256]'
+                                  }`}
+                                >
+                                  Preview: {preferences.cameraPreviewEnabled ? 'Shown' : 'Hidden'}
+                                </button>
+                              </div>
+
+                              <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-[rgba(241,237,228,0.08)]">
+                                <AirButton
+                                  registry={registry}
+                                  id="set-recalibrate"
+                                  label="Recalibrate"
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('set-recalibrate')}
+                                  onActivate={onRecalibrate}
+                                  className="h-8 border border-[#D8794D]/55 bg-[#D8794D]/12 text-[#F1EDE4] text-[11px] cursor-pointer"
+                                >
+                                  Recalibrate
+                                </AirButton>
+                                <AirButton
+                                  registry={registry}
+                                  id="set-clear-cal"
+                                  label="Clear Calibration"
+                                  type="destructive_button"
+                                  destructive
+                                  destructiveDescription="Clear saved calibration data and restart 5-point calibration?"
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('set-clear-cal')}
+                                  onActivate={onClearCalibration}
+                                  className="h-8 border border-[#D4624C]/45 bg-[#171715] text-[#F1B4A6] text-[11px] cursor-pointer"
+                                >
+                                  Clear Cal
+                                </AirButton>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* 5. VISUAL */}
+                          {settingsTab === 'visual' && (
+                            <div className="space-y-2.5">
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdatePreferences({
+                                      showTrackingOverlay: !preferences.showTrackingOverlay,
+                                    })
+                                  }
+                                  className={`h-7 border text-[10.5px] cursor-pointer ${
+                                    preferences.showTrackingOverlay
+                                      ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                                      : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                                  }`}
+                                >
+                                  Hand Skeleton: {preferences.showTrackingOverlay ? 'On' : 'Off'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdatePreferences({ showFaceMesh: !preferences.showFaceMesh })
+                                  }
+                                  className={`h-7 border text-[10.5px] cursor-pointer ${
+                                    preferences.showFaceMesh
+                                      ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                                      : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                                  }`}
+                                >
+                                  Face Landmarks: {preferences.showFaceMesh ? 'On' : 'Off'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdatePreferences({
+                                      showCursorTrail: !preferences.showCursorTrail,
+                                    })
+                                  }
+                                  className={`h-7 border text-[10.5px] cursor-pointer ${
+                                    preferences.showCursorTrail
+                                      ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                                      : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                                  }`}
+                                >
+                                  Cursor Trail: {preferences.showCursorTrail ? 'On' : 'Off'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdatePreferences({
+                                      showTrackingIndicators: !preferences.showTrackingIndicators,
+                                    })
+                                  }
+                                  className={`h-7 border text-[10.5px] cursor-pointer ${
+                                    preferences.showTrackingIndicators
+                                      ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                                      : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                                  }`}
+                                >
+                                  Indicators: {preferences.showTrackingIndicators ? 'On' : 'Off'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdatePreferences({ showHeadAxes: !preferences.showHeadAxes })
+                                  }
+                                  className={`h-7 border text-[10.5px] cursor-pointer ${
+                                    preferences.showHeadAxes
+                                      ? 'border-[#C6D47B]/60 bg-[#C6D47B]/12 text-[#C6D47B]'
+                                      : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                                  }`}
+                                >
+                                  Head Axes: {preferences.showHeadAxes ? 'On' : 'Off'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdatePreferences({
+                                      lowLightCompensation: !preferences.lowLightCompensation,
+                                    })
+                                  }
+                                  className={`h-7 border text-[10.5px] cursor-pointer ${
+                                    preferences.lowLightCompensation
+                                      ? 'border-[#D8A256]/60 bg-[#D8A256]/12 text-[#D8A256]'
+                                      : 'border-[rgba(241,237,228,0.12)] bg-[#171715] text-[#A8A398]'
+                                  }`}
+                                >
+                                  Low-Light: {preferences.lowLightCompensation ? 'On' : 'Off'}
+                                </button>
+                              </div>
+
+                              <div className="bg-[#171715] border border-[rgba(241,237,228,0.08)] p-2.5 space-y-2">
+                                <AirSliderControl
+                                  registry={registry}
+                                  id="set-motion-intensity"
+                                  label="Motion Intensity"
+                                  min={0}
+                                  max={1}
+                                  step={0.1}
+                                  value={preferences.motionIntensity}
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('set-motion-intensity')}
+                                  active={activeSliderId === 'set-motion-intensity'}
+                                  onChange={(val) => onUpdatePreferences({ motionIntensity: val })}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdatePreferences({
+                                      reducedMotion: !preferences.reducedMotion,
+                                    })
+                                  }
+                                  className={`w-full h-7 border text-[10.5px] cursor-pointer ${
+                                    preferences.reducedMotion
+                                      ? 'border-[#D8A256]/65 bg-[#D8A256]/14 text-[#D8A256]'
+                                      : 'border-[rgba(241,237,228,0.12)] bg-[#24231F] text-[#D9D3C7]'
+                                  }`}
+                                >
+                                  Reduced Motion: {preferences.reducedMotion ? 'ON (Minimal)' : 'Off'}
+                                </button>
+                              </div>
+
+                              <div className="space-y-1.5 bg-[#171715] border border-[rgba(241,237,228,0.08)] p-2.5">
+                                <span className="block text-[10px] uppercase tracking-[0.14em] text-[#D8A256]">
+                                  Optional / Experimental Signals
+                                </span>
+                                <div className="grid grid-cols-2 gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onUpdatePreferences({
+                                        enableGazeTracking: !preferences.enableGazeTracking,
+                                      })
+                                    }
+                                    className={`h-7 border text-[10px] cursor-pointer ${
+                                      preferences.enableGazeTracking
+                                        ? 'border-[#D8A256]/60 bg-[#D8A256]/12 text-[#D8A256]'
+                                        : 'border-[rgba(241,237,228,0.12)] bg-[#24231F] text-[#A8A398]'
+                                    }`}
+                                  >
+                                    Gaze: {preferences.enableGazeTracking ? 'On' : 'Off'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onUpdatePreferences({
+                                        enableFacialSignals: !preferences.enableFacialSignals,
+                                        enableBlinkSelect: preferences.enableFacialSignals
+                                          ? false
+                                          : preferences.enableBlinkSelect,
+                                      })
+                                    }
+                                    className={`h-7 border text-[10px] cursor-pointer ${
+                                      preferences.enableFacialSignals
+                                        ? 'border-[#D8A256]/65 bg-[#D8A256]/12 text-[#D8A256]'
+                                        : 'border-[rgba(241,237,228,0.12)] bg-[#24231F] text-[#A8A398]'
+                                    }`}
+                                  >
+                                    Blink: {preferences.enableFacialSignals ? 'On' : 'Off'}
+                                  </button>
+                                </div>
+                                <AirSliderControl
+                                  registry={registry}
+                                  id="set-gaze-dwell"
+                                  label={`Gaze Dwell (${gaze.available ? `${Math.round(gaze.confidence * 100)}%` : 'approx'})`}
+                                  min={650}
+                                  max={2600}
+                                  step={50}
+                                  value={preferences.gazeDwellDurationMs}
+                                  unit="ms"
+                                  accentClass="bg-[#D8A256]"
+                                  panelId={panel.id}
+                                  panelZIndex={panel.zIndex}
+                                  scrollContainerId={scrollId}
+                                  hovered={isHovered('set-gaze-dwell')}
+                                  active={activeSliderId === 'set-gaze-dwell'}
+                                  onChange={(val) => onUpdatePreferences({ gazeDwellDurationMs: val })}
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {/* 6. HELP / TUTORIAL / ACCESSIBILITY / RESET */}
+                          {settingsTab === 'help' && (
+                            <div className="space-y-2.5">
+                              <button
+                                type="button"
+                                onClick={onOpenTutorial}
+                                className="w-full h-9 bg-[#D8794D] text-[#171715] text-[11.5px] font-semibold cursor-pointer hover:bg-[#E38C63]"
+                              >
+                                {preferences.tutorialCompleted
+                                  ? 'Restart 10-Step Tutorial'
+                                  : 'Launch 10-Step Tutorial'}
+                              </button>
+
+                              <div className="space-y-1">
+                                <span className="text-[10px] uppercase tracking-[0.14em] text-[#8B927E]">
+                                  Relearn Individual Gesture
+                                </span>
+                                <div className="grid grid-cols-2 gap-1">
+                                  {(
+                                    [
+                                      ['move_cursor', 'Move Cursor'],
+                                      ['pinch_click', 'Pinch Click'],
+                                      ['drag_object', 'Pinch Drag'],
+                                      ['two_finger_scroll', '2-Finger Scroll'],
+                                      ['navigation', 'Navigation'],
+                                      ['two_hand', 'Two-Hand'],
+                                    ] as const
+                                  ).map(([id, label]) => (
+                                    <button
+                                      key={id}
+                                      type="button"
+                                      onClick={() => onRelearnGesture(id)}
+                                      className="h-7 border border-[rgba(241,237,228,0.12)] bg-[#171715] text-[10.5px] text-[#D9D3C7] hover:border-[#C6D47B] cursor-pointer"
+                                    >
+                                      {label}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+
+                              <div className="space-y-1.5 bg-[#171715] border border-[rgba(241,237,228,0.08)] p-2.5 max-h-44 overflow-y-auto">
+                                <span className="block text-[10px] uppercase tracking-[0.14em] text-[#8B927E]">
+                                  Gesture Instructions
+                                </span>
+                                {GESTURE_INSTRUCTIONS.map((item) => (
+                                  <div
+                                    key={item.gesture}
+                                    className="pt-1.5 border-t border-[rgba(241,237,228,0.06)] first:border-t-0 first:pt-0 text-[10.5px]"
+                                  >
+                                    <div className="flex items-center justify-between">
+                                      <span className="font-medium text-[#F1EDE4]">
+                                        {GESTURE_LABELS[item.gesture]}
+                                      </span>
+                                      <span className="font-mono text-[9px] uppercase text-[#C6D47B]">
+                                        {item.recommendedMode}
+                                      </span>
+                                    </div>
+                                    <p className="text-[#A8A398] leading-snug">{item.howTo}</p>
+                                    <p className="text-[#787469] leading-snug">{item.defaultUse}</p>
+                                  </div>
+                                ))}
+                              </div>
+
+                              <div className="bg-[#171715] border border-[rgba(241,237,228,0.08)] p-2.5 text-[10px] font-mono text-[#8B927E] space-y-0.5">
+                                <div>1 / 2 / 3 — Switch Precision / Nav / Creative</div>
+                                <div>Alt + ← / → — Previous / Next Section</div>
+                                <div>M — Command Menu · T — Tutorial</div>
+                                <div>Space — Pause/Resume · Esc — Emergency Pause</div>
+                              </div>
+
+                              <AirButton
+                                registry={registry}
+                                id="set-reset-all"
+                                label="Reset All Settings"
+                                type="destructive_button"
+                                destructive
+                                destructiveDescription="Reset all cursor, gesture, head, visual, and mode settings to defaults? (No video or image data is stored.)"
+                                panelId={panel.id}
+                                panelZIndex={panel.zIndex}
+                                scrollContainerId={scrollId}
+                                hovered={isHovered('set-reset-all')}
+                                onActivate={onResetAllSettings}
+                                className="w-full h-8 border border-[#D4624C]/55 bg-[#D4624C]/12 text-[#F1B4A6] text-[11px] font-medium cursor-pointer"
+                              >
+                                Reset All Settings
+                              </AirButton>
+                            </div>
+                          )}
                         </div>
                       )}
                     </>

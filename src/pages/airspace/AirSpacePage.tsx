@@ -1,8 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import type { AirTutorialStepId } from '../../airspace';
 import { AirSpaceIntro } from './components/AirSpaceIntro';
 import { AirSpaceSetupStage } from './components/AirSpaceSetupStage';
 import { AirSpaceSpatialBackdrop } from './components/AirSpaceSpatialBackdrop';
 import { AirSpaceWorkspace } from './components/AirSpaceWorkspace';
+import { AirTutorialOverlay } from './components/AirTutorialOverlay';
 import { useAirSpace } from './useAirSpace';
 
 export function AirSpacePage() {
@@ -15,35 +17,116 @@ export function AirSpacePage() {
     lifecycle === 'active' || lifecycle === 'paused' || lifecycle === 'tracking_lost';
   const lowLightBoostActive = tracking.lowLightWarning && preferences.lowLightCompensation;
 
-  // Global keyboard safety & conventional input preservation (Escape = emergency pause / cancel modal)
+  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [tutorialStepId, setTutorialStepId] = useState<AirTutorialStepId | null>(null);
+  const [tutorialSingleMode, setTutorialSingleMode] = useState(false);
+
+  // Auto-present interactive tutorial once for brand-new users entering workspace
+  useEffect(() => {
+    if (
+      lifecycle === 'active' &&
+      !preferences.tutorialCompleted &&
+      !preferences.tutorialDismissed
+    ) {
+      setTutorialStepId(null);
+      setTutorialSingleMode(false);
+      setTutorialOpen(true);
+    }
+  }, [lifecycle, preferences.tutorialCompleted, preferences.tutorialDismissed]);
+
+  const openFullTutorial = () => {
+    setTutorialStepId(null);
+    setTutorialSingleMode(false);
+    setTutorialOpen(true);
+  };
+
+  const openRelearnGesture = (stepId: AirTutorialStepId) => {
+    setTutorialStepId(stepId);
+    setTutorialSingleMode(true);
+    setTutorialOpen(true);
+  };
+
+  // Global keyboard fallback & accessibility shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLSelectElement ||
+        e.target instanceof HTMLTextAreaElement
+      ) {
         return;
       }
+
       if (e.key === 'Escape') {
-        if (snapshot.pendingConfirmation) {
+        if (tutorialOpen) {
+          setTutorialOpen(false);
+          if (!tutorialSingleMode && !preferences.tutorialCompleted) {
+            air.updatePreferences({ tutorialDismissed: true });
+          }
+        } else if (snapshot.pendingConfirmation) {
           air.cancelPendingConfirmation();
         } else if (snapshot.navMenuOpen) {
           air.setNavMenuOpen(false);
         } else if (inWorkspace && lifecycle === 'active') {
           air.emergencyPause();
         }
+        return;
+      }
+
+      if (!inWorkspace || tutorialOpen) return;
+
+      if (e.key === '1') {
+        air.setOperatingMode('precision');
+      } else if (e.key === '2') {
+        air.setOperatingMode('navigation');
+      } else if (e.key === '3') {
+        air.setOperatingMode('creative');
+      } else if (e.key === 'm' || e.key === 'M') {
+        air.toggleNavMenu();
+      } else if (e.key === 't' || e.key === 'T') {
+        openFullTutorial();
+      } else if (e.code === 'Space' && e.target === document.body) {
+        e.preventDefault();
+        if (lifecycle === 'paused') air.resume();
+        else air.pause();
+      } else if (e.altKey && e.key === 'ArrowRight') {
+        air.controller.cycleSection(1);
+      } else if (e.altKey && e.key === 'ArrowLeft') {
+        air.controller.cycleSection(-1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [air, inWorkspace, lifecycle, snapshot.navMenuOpen, snapshot.pendingConfirmation]);
+  }, [
+    air,
+    inWorkspace,
+    lifecycle,
+    preferences.tutorialCompleted,
+    snapshot.navMenuOpen,
+    snapshot.pendingConfirmation,
+    tutorialOpen,
+    tutorialSingleMode,
+  ]);
+
+  const videoOpacityClass = !preferences.cameraPreviewEnabled
+    ? 'opacity-0'
+    : snapshot.activeSection === 'canvas'
+      ? 'opacity-28'
+      : 'opacity-58';
 
   return (
-    <div className="relative min-h-[100dvh] w-full bg-[#171715] text-[#F1EDE4] overflow-hidden select-none">
+    <div
+      className={`relative min-h-[100dvh] w-full bg-[#171715] text-[#F1EDE4] overflow-hidden select-none ${
+        preferences.reducedMotion ? 'motion-reduce' : ''
+      }`}
+    >
       {/* Restrained 3D spatial horizon driven subtly by head orientation */}
       <AirSpaceSpatialBackdrop headPose={headPose} lifecycle={lifecycle} />
 
       {/* Always-mounted local camera, PlayCam effects engine & tracking overlay layer */}
       <div
         aria-hidden={!showVideoLayer}
-        className={`fixed inset-0 z-10 transition-opacity duration-300 ${
+        className={`fixed inset-0 z-10 ${preferences.reducedMotion ? '' : 'transition-opacity duration-300'} ${
           showVideoLayer && camera.ready ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
@@ -52,9 +135,9 @@ export function AirSpacePage() {
           autoPlay
           playsInline
           muted
-          className={`absolute inset-0 w-full h-full object-cover transition-[filter,opacity] duration-300 ${
-            snapshot.activeSection === 'canvas' ? 'opacity-28' : 'opacity-58'
-          } ${preferences.mirrored ? '-scale-x-100' : ''} ${
+          className={`absolute inset-0 w-full h-full object-cover ${
+            preferences.reducedMotion ? '' : 'transition-[filter,opacity] duration-300'
+          } ${videoOpacityClass} ${preferences.mirrored ? '-scale-x-100' : ''} ${
             lowLightBoostActive ? 'brightness-125 contrast-105' : ''
           }`}
         />
@@ -93,6 +176,10 @@ export function AirSpacePage() {
           onSwitchDevice={(id) => void air.switchDevice(id)}
           onChangeResolution={(w, h) => void air.changeResolution(w, h)}
           onUpdatePreferences={air.updatePreferences}
+          onSetOperatingMode={air.setOperatingMode}
+          onResetAllSettings={air.resetAllSettings}
+          onOpenTutorial={openFullTutorial}
+          onRelearnGesture={openRelearnGesture}
           onSetActiveSection={air.setActiveSection}
           onNavigateBackSection={air.navigateBackSection}
           onSetDeckTab={air.setDeckTab}
@@ -141,6 +228,31 @@ export function AirSpacePage() {
           onUpdatePreferences={air.updatePreferences}
         />
       )}
+
+      {/* 10-Step Interactive Onboarding & Gesture Practice Overlay */}
+      <AirTutorialOverlay
+        open={tutorialOpen && inWorkspace}
+        snapshot={snapshot}
+        initialStepId={tutorialStepId}
+        singleLessonMode={tutorialSingleMode}
+        onSelectMode={(mode) => {
+          air.setOperatingMode(mode);
+        }}
+        onComplete={(completedAll) => {
+          setTutorialOpen(false);
+          if (completedAll) {
+            air.updatePreferences({ tutorialCompleted: true, tutorialDismissed: true });
+          } else {
+            air.updatePreferences({ tutorialDismissed: true });
+          }
+        }}
+        onDismiss={() => {
+          setTutorialOpen(false);
+          if (!tutorialSingleMode && !preferences.tutorialCompleted) {
+            air.updatePreferences({ tutorialDismissed: true });
+          }
+        }}
+      />
     </div>
   );
 }

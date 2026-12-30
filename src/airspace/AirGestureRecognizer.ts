@@ -2,6 +2,7 @@ import { computeFingerExtensions } from '../gestures/classifiers';
 import { selectPreferredHand } from './AirCalibrationManager';
 import { GESTURE_LABELS } from './AirSpaceSettings';
 import type {
+  AirGestureEnabledMap,
   AirGestureEvent,
   AirGestureKind,
   AirGestureMovementInfo,
@@ -9,6 +10,13 @@ import type {
   AirGestureState,
   AirHandLandmarkFrame,
 } from './types';
+
+export interface AirGestureRecognizerOptions {
+  readonly releaseOffset?: number;
+  readonly activationDelayScale?: number;
+  readonly cooldownScale?: number;
+  readonly enabledGestures?: AirGestureEnabledMap;
+}
 
 interface CandidatePose {
   readonly name: AirGestureName;
@@ -108,8 +116,13 @@ export class AirGestureRecognizer {
     preferredHand: 'auto' | 'Right' | 'Left' = 'auto',
     minConfidenceThreshold = 0.52,
     mirrored = true,
+    options: AirGestureRecognizerOptions = {},
   ): AirGestureEvent {
     const primaryHand = selectPreferredHand(hands, preferredHand);
+    const releaseOffset = Math.max(0.06, Math.min(0.28, options.releaseOffset ?? 0.14));
+    const activationDelayScale = Math.max(0.5, Math.min(2.0, options.activationDelayScale ?? 1.0));
+    const cooldownScale = Math.max(0.5, Math.min(2.0, options.cooldownScale ?? 1.0));
+    const enabledGestures = options.enabledGestures;
 
     // Clear expired release feedback banner (~1.2s visibility)
     if (this.lastReleaseSummary && nowMs > this.lastReleaseShowUntilMs) {
@@ -178,7 +191,7 @@ export class AirGestureRecognizer {
     // Smooth thumb-index pinch ratio for hysteresis evaluation
     this.smoothedPinch += (primaryHand.pinchRatio - this.smoothedPinch) * 0.42;
     const pinchEnter = Math.max(0.18, Math.min(0.55, pinchThreshold));
-    const pinchExit = Math.min(0.85, pinchEnter + 0.14);
+    const pinchExit = Math.min(0.88, pinchEnter + releaseOffset);
 
     if (this.isPinching) {
       if (this.smoothedPinch > pinchExit) {
@@ -261,7 +274,7 @@ export class AirGestureRecognizer {
     }
 
     // Classify highest-priority unambiguous candidate gesture from real landmark geometry
-    const candidate = this.classifyCandidate({
+    const rawCandidate = this.classifyCandidate({
       hands,
       primaryHand,
       twoHandsValid,
@@ -271,6 +284,20 @@ export class AirGestureRecognizer {
       velocityNormPerSec,
       pinchExit,
     });
+
+    // Enforce individual gesture enable/disable toggles from Settings
+    const candidate: CandidatePose =
+      rawCandidate.name !== 'none' && enabledGestures && enabledGestures[rawCandidate.name] === false
+        ? {
+            name: 'none',
+            confidence: 0,
+            activeHand: 'None',
+            activationDelayMs: 0,
+            releaseGraceMs: 0,
+            cooldownMs: 0,
+            isTwoHand: false,
+          }
+        : rawCandidate;
 
     // Respect post-release cooldown window before accepting any new gesture activation
     if (this.state === 'COOLDOWN') {
@@ -388,7 +415,8 @@ export class AirGestureRecognizer {
       this.lastReleaseShowUntilMs = nowMs + 1200;
 
       this.state = 'COOLDOWN';
-      this.cooldownUntilMs = nowMs + (releasedName === 'pinch' ? 140 : 240);
+      this.cooldownUntilMs =
+        nowMs + Math.round((releasedName === 'pinch' ? 140 : 240) * cooldownScale);
       this.currentGesture = 'none';
       this.activeHand = 'None';
       this.candidateGesture = 'none';
@@ -452,10 +480,11 @@ export class AirGestureRecognizer {
       );
     }
 
+    const scaledActivationDelay = Math.max(25, Math.round(candidate.activationDelayMs * activationDelayScale));
     const elapsedCand = nowMs - this.candidateStartMs;
-    const progress = clamp01(elapsedCand / Math.max(1, candidate.activationDelayMs));
+    const progress = clamp01(elapsedCand / Math.max(1, scaledActivationDelay));
 
-    if (elapsedCand < candidate.activationDelayMs) {
+    if (elapsedCand < scaledActivationDelay) {
       this.state = 'CANDIDATE';
       return this.buildEvent(
         candidate.name,

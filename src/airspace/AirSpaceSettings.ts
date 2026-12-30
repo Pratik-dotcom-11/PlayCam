@@ -2,13 +2,22 @@ import type {
   AirCalibrationData,
   AirCalibrationTargetId,
   AirCalibrationTargetSample,
+  AirCameraResolutionPreset,
+  AirCursorAppearance,
   AirGestureActionId,
+  AirGestureEnabledMap,
   AirGestureMappings,
   AirGestureName,
+  AirHeadTiltAction,
+  AirInputMode,
+  AirOperatingMode,
   AirSpaceUserPreferences,
+  AirTwoHandMode,
 } from './types';
 
-const PREFS_STORAGE_KEY = 'playcam_airspace_prefs_v4';
+export const AIRSPACE_PREFS_SCHEMA_VERSION = 8;
+const PREFS_STORAGE_KEY = 'playcam_airspace_prefs_v8';
+const LEGACY_PREFS_STORAGE_KEY = 'playcam_airspace_prefs_v4';
 const CALIBRATION_STORAGE_KEY = 'playcam_airspace_calibration_v3';
 
 export const CALIBRATION_TARGET_ORDER: readonly AirCalibrationTargetId[] = [
@@ -18,6 +27,103 @@ export const CALIBRATION_TARGET_ORDER: readonly AirCalibrationTargetId[] = [
   'bottom_right',
   'bottom_left',
 ];
+
+export const CAMERA_RESOLUTION_PRESETS: Readonly<
+  Record<AirCameraResolutionPreset, { readonly width: number; readonly height: number; readonly label: string }>
+> = {
+  '640x480': { width: 640, height: 480, label: '640 × 480 (Fast)' },
+  '1280x720': { width: 1280, height: 720, label: '1280 × 720 (HD)' },
+  '1920x1080': { width: 1920, height: 1080, label: '1920 × 1080 (Full HD)' },
+};
+
+export interface AirOperatingModeProfile {
+  readonly id: AirOperatingMode;
+  readonly label: string;
+  readonly shortLabel: string;
+  readonly purpose: string;
+  readonly interactions: readonly string[];
+  readonly defaults: Partial<AirSpaceUserPreferences>;
+}
+
+export const OPERATING_MODE_PROFILES: Readonly<Record<AirOperatingMode, AirOperatingModeProfile>> = {
+  precision: {
+    id: 'precision',
+    label: 'Precision Mode',
+    shortLabel: 'Precision',
+    purpose: 'Accurate cursor control',
+    interactions: [
+      'Index finger controls cursor',
+      'Pinch performs click',
+      'Pinch and hold drags panels & sliders',
+      'Finger movement adjusts active sliders',
+    ],
+    defaults: {
+      cursorSmoothing: 0.42,
+      handSensitivity: 0.92,
+      cursorSpeed: 0.92,
+      deadZone: 0.006,
+      enableHeadNavigation: false,
+      twoHandMode: 'auto',
+      precisionMode: false,
+    },
+  },
+  navigation: {
+    id: 'navigation',
+    label: 'Navigation Mode',
+    shortLabel: 'Navigation',
+    purpose: 'Hands-free browsing',
+    interactions: [
+      'Open palm reveals navigation menu',
+      'Two fingers control vertical scrolling',
+      'Head turn left/right switches sections',
+      'Pinch confirms highlighted selection',
+    ],
+    defaults: {
+      cursorSmoothing: 0.38,
+      handSensitivity: 1.0,
+      cursorSpeed: 1.0,
+      deadZone: 0.004,
+      enableHeadNavigation: true,
+      scrollSensitivity: 1.15,
+      twoHandMode: 'auto',
+      precisionMode: false,
+    },
+  },
+  creative: {
+    id: 'creative',
+    label: 'Creative Mode',
+    shortLabel: 'Creative',
+    purpose: 'Spatial object manipulation',
+    interactions: [
+      'Pinch selects 3D objects & controls',
+      'Pinch and hold moves objects & panels',
+      'Two-hand distance scales selected object',
+      'Two-hand tilt rotates 3D objects',
+    ],
+    defaults: {
+      cursorSmoothing: 0.34,
+      handSensitivity: 1.15,
+      cursorSpeed: 1.15,
+      deadZone: 0.003,
+      enableHeadNavigation: false,
+      twoHandMode: 'auto',
+      precisionMode: false,
+    },
+  },
+};
+
+export const DEFAULT_ENABLED_GESTURES: AirGestureEnabledMap = {
+  pinch: true,
+  open_palm: true,
+  closed_fist: true,
+  pointing: true,
+  two_finger: true,
+  thumb_up: true,
+  two_hand_spread: true,
+  two_hand_pinch_zoom: true,
+  two_hand_swipe: true,
+  two_hand_rotate: true,
+};
 
 export const DEFAULT_GESTURE_MAPPINGS: AirGestureMappings = {
   pinch: 'click_or_drag',
@@ -32,17 +138,97 @@ export const DEFAULT_GESTURE_MAPPINGS: AirGestureMappings = {
   two_hand_rotate: 'none',
 };
 
+export interface AirGestureInstructionItem {
+  readonly gesture: Exclude<AirGestureName, 'none'>;
+  readonly howTo: string;
+  readonly defaultUse: string;
+  readonly recommendedMode: AirOperatingMode | 'all';
+  readonly tutorialStepId?: 'pinch_click' | 'drag_object' | 'two_finger_scroll' | 'navigation' | 'two_hand';
+}
+
+export const GESTURE_INSTRUCTIONS: readonly AirGestureInstructionItem[] = [
+  {
+    gesture: 'pinch',
+    howTo: 'Touch thumb tip and index fingertip gently together.',
+    defaultUse: 'Short pinch clicks. Hold ≥ 260 ms to drag panels, sliders, or objects.',
+    recommendedMode: 'all',
+    tutorialStepId: 'pinch_click',
+  },
+  {
+    gesture: 'open_palm',
+    howTo: 'Face your open hand toward the camera with all five fingers relaxed and visible.',
+    defaultUse: 'Hold briefly to open or close the AirSpace navigation menu.',
+    recommendedMode: 'navigation',
+    tutorialStepId: 'navigation',
+  },
+  {
+    gesture: 'two_finger',
+    howTo: 'Extend index and middle fingers together (peace sign) and move up or down.',
+    defaultUse: 'Smooth scrolling inside panels; swipe sideways to cycle deck tabs.',
+    recommendedMode: 'navigation',
+    tutorialStepId: 'two_finger_scroll',
+  },
+  {
+    gesture: 'pointing',
+    howTo: 'Extend only your index finger while keeping other fingers curled.',
+    defaultUse: 'Hold for slower, tremor-damped precision cursor movement.',
+    recommendedMode: 'precision',
+  },
+  {
+    gesture: 'closed_fist',
+    howTo: 'Curl all four fingers into a relaxed fist (keep thumb tucked to the side).',
+    defaultUse: 'Grab and drag the active unlocked workspace panel.',
+    recommendedMode: 'creative',
+    tutorialStepId: 'drag_object',
+  },
+  {
+    gesture: 'thumb_up',
+    howTo: 'Curl fingers and point your thumb straight upward above your knuckles.',
+    defaultUse: 'Confirm the active selection or trigger a mapped shortcut (e.g. Cycle Mode).',
+    recommendedMode: 'all',
+  },
+  {
+    gesture: 'two_hand_spread',
+    howTo: 'Hold both open hands in view and slowly move them farther apart.',
+    defaultUse: 'Scale up the selected 3D object or expand the focused panel.',
+    recommendedMode: 'creative',
+    tutorialStepId: 'two_hand',
+  },
+  {
+    gesture: 'two_hand_pinch_zoom',
+    howTo: 'Hold both open hands in view and move them closer together.',
+    defaultUse: 'Shrink the selected 3D object or tighten the focused panel.',
+    recommendedMode: 'creative',
+    tutorialStepId: 'two_hand',
+  },
+  {
+    gesture: 'two_hand_swipe',
+    howTo: 'Keep both hands spaced evenly and glide them left, right, up, or down.',
+    defaultUse: 'Translate the selected 3D object across the Creative Canvas.',
+    recommendedMode: 'creative',
+    tutorialStepId: 'two_hand',
+  },
+  {
+    gesture: 'two_hand_rotate',
+    howTo: 'Tilt the line between your two hands like turning a steering wheel.',
+    defaultUse: 'Rotate supported 3D objects in Creative Canvas.',
+    recommendedMode: 'creative',
+    tutorialStepId: 'two_hand',
+  },
+];
+
 export const GESTURE_ACTION_LABELS: Readonly<Record<AirGestureActionId, string>> = {
   none: 'Unassigned',
   click_or_drag: 'Click / Drag Target',
   precision_mode_hold: 'Hold Precision Mode',
   scroll_or_navigate: 'Scroll / Navigate',
-  toggle_controls: 'Toggle Controls Panel',
+  toggle_controls: 'Toggle Navigation Menu',
   confirm_target: 'Confirm Action',
   grab_workspace_drag: 'Grab & Drag Panel',
-  adjust_cursor_range_up: 'Expand Reach Range',
-  adjust_cursor_range_down: 'Tighten Reach Range',
-  switch_panel_tab: 'Switch Deck Tab',
+  adjust_cursor_range_up: 'Expand / Scale Up',
+  adjust_cursor_range_down: 'Tighten / Scale Down',
+  switch_panel_tab: 'Switch Tab / Move',
+  cycle_mode: 'Cycle Interaction Mode',
   pause_toggle: 'Pause / Resume',
 };
 
@@ -56,7 +242,7 @@ export const GESTURE_LABELS: Readonly<Record<AirGestureName, string>> = {
   thumb_up: 'Thumb-Up',
   two_hand_spread: 'Two-Hand Spread',
   two_hand_pinch_zoom: 'Two-Hand Closer',
-  two_hand_swipe: 'Two-Hand Swipe',
+  two_hand_swipe: 'Two-Hand Move',
   two_hand_rotate: 'Two-Hand Rotate',
 };
 
@@ -83,10 +269,23 @@ const INSTANT_ONLY_GESTURES = new Set<Exclude<AirGestureName, 'none'>>([
   'two_hand_swipe',
 ]);
 
-/**
- * Validates compatibility and uniqueness when customizing gesture-to-action mappings.
- * Prevents incompatible bindings (e.g., thumb-up mapped to continuous scroll) and singleton collisions.
- */
+const VALID_OPERATING_MODES = new Set<AirOperatingMode>(['precision', 'navigation', 'creative']);
+const VALID_INPUT_MODES = new Set<AirInputMode>(['hands_free', 'conventional']);
+const VALID_POINTER_MODES = new Set<AirSpaceUserPreferences['pointerMode']>(['auto', 'hand', 'head', 'gaze']);
+const VALID_PREFERRED_HANDS = new Set<AirSpaceUserPreferences['preferredHand']>(['auto', 'Right', 'Left']);
+const VALID_CURSOR_APPEARANCES = new Set<AirCursorAppearance>(['ring', 'crosshair', 'dot']);
+const VALID_RESOLUTION_PRESETS = new Set<AirCameraResolutionPreset>(['640x480', '1280x720', '1920x1080']);
+const VALID_HEAD_TILT_ACTIONS = new Set<AirHeadTiltAction>([
+  'none',
+  'toggle_nav_menu',
+  'toggle_pause',
+  'toggle_particles',
+  'scroll_step',
+]);
+const VALID_TWO_HAND_MODES = new Set<AirTwoHandMode>(['auto', 'scale', 'translate', 'rotate']);
+const VALID_ACTION_IDS = new Set<AirGestureActionId>(Object.keys(GESTURE_ACTION_LABELS) as AirGestureActionId[]);
+const ALL_GESTURE_KEYS = Object.keys(DEFAULT_GESTURE_MAPPINGS) as Array<Exclude<AirGestureName, 'none'>>;
+
 export function validateGestureMappingChange(
   current: AirGestureMappings,
   gesture: Exclude<AirGestureName, 'none'>,
@@ -99,7 +298,6 @@ export function validateGestureMappingChange(
     };
   }
 
-  // Compatibility checks
   if (INSTANT_ONLY_GESTURES.has(gesture) && CONTINUOUS_HOLD_ACTIONS.has(action)) {
     return {
       ok: false,
@@ -114,9 +312,8 @@ export function validateGestureMappingChange(
     };
   }
 
-  // Singleton conflict prevention
   if (SINGLETON_ACTIONS.has(action)) {
-    const conflictingGesture = (Object.keys(current) as Array<Exclude<AirGestureName, 'none'>>).find(
+    const conflictingGesture = ALL_GESTURE_KEYS.find(
       (g) => g !== gesture && current[g] === action,
     );
     if (conflictingGesture) {
@@ -200,6 +397,8 @@ export function createDefaultCalibrationTargets(): Record<
 }
 
 export const DEFAULT_AIRSPACE_PREFERENCES: AirSpaceUserPreferences = {
+  schemaVersion: AIRSPACE_PREFS_SCHEMA_VERSION,
+  operatingMode: 'precision',
   inputMode: 'hands_free',
   interactionLocked: false,
   enableHeadNavigation: false,
@@ -213,11 +412,19 @@ export const DEFAULT_AIRSPACE_PREFERENCES: AirSpaceUserPreferences = {
   twoHandMode: 'auto',
   scrollSensitivity: 1.0,
   gestureSensitivity: 1.0,
+  gestureActivationDelayScale: 1.0,
+  gestureReleaseThreshold: 0.14,
+  gestureCooldownScale: 1.0,
+  enabledGestures: DEFAULT_ENABLED_GESTURES,
   pointerMode: 'auto',
   preferredHand: 'auto',
   mirrored: true,
+  cameraPreviewEnabled: true,
+  cameraResolutionPreset: '1280x720',
   confidenceThreshold: 0.52,
   cursorSmoothing: 0.36,
+  cursorSpeed: 1.0,
+  cursorAppearance: 'ring',
   deadZone: 0.004,
   handSensitivity: 1.0,
   cursorAcceleration: 1.25,
@@ -233,9 +440,14 @@ export const DEFAULT_AIRSPACE_PREFERENCES: AirSpaceUserPreferences = {
   showTrackingOverlay: true,
   showFaceMesh: true,
   showHeadAxes: true,
+  showTrackingIndicators: true,
+  motionIntensity: 1.0,
+  reducedMotion: false,
   enableGazeTracking: false,
   enableDwellSelect: true,
   lowLightCompensation: true,
+  tutorialCompleted: false,
+  tutorialDismissed: false,
   gestureMappings: DEFAULT_GESTURE_MAPPINGS,
 };
 
@@ -260,12 +472,156 @@ export const DEFAULT_CALIBRATION_DATA: AirCalibrationData = {
   calibratedAtMs: null,
 };
 
+function numClamp(val: unknown, fallback: number, min: number, max: number, round = false): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+  const clamped = Math.max(min, Math.min(max, val));
+  return round ? Math.round(clamped) : clamped;
+}
+
+function boolOr(val: unknown, fallback: boolean): boolean {
+  return typeof val === 'boolean' ? val : fallback;
+}
+
+/**
+ * Sanitizes any untrusted/corrupted/outdated preference object into a guaranteed-valid
+ * AirSpaceUserPreferences record without ever throwing or persisting media/images.
+ */
+export function sanitizeAirSpacePreferences(
+  raw: unknown,
+  base: AirSpaceUserPreferences = DEFAULT_AIRSPACE_PREFERENCES,
+): AirSpaceUserPreferences {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...base };
+  }
+  const src = raw as Record<string, unknown>;
+
+  const rawMappings =
+    src.gestureMappings && typeof src.gestureMappings === 'object' && !Array.isArray(src.gestureMappings)
+      ? (src.gestureMappings as Record<string, unknown>)
+      : {};
+  const nextMappings: Record<Exclude<AirGestureName, 'none'>, AirGestureActionId> = {
+    ...base.gestureMappings,
+  };
+  for (const key of ALL_GESTURE_KEYS) {
+    const candidate = rawMappings[key];
+    if (typeof candidate === 'string' && VALID_ACTION_IDS.has(candidate as AirGestureActionId)) {
+      nextMappings[key] = candidate as AirGestureActionId;
+    }
+  }
+
+  const rawEnabled =
+    src.enabledGestures && typeof src.enabledGestures === 'object' && !Array.isArray(src.enabledGestures)
+      ? (src.enabledGestures as Record<string, unknown>)
+      : {};
+  const nextEnabled: Record<Exclude<AirGestureName, 'none'>, boolean> = {
+    ...base.enabledGestures,
+  };
+  for (const key of ALL_GESTURE_KEYS) {
+    if (typeof rawEnabled[key] === 'boolean') {
+      nextEnabled[key] = rawEnabled[key] as boolean;
+    }
+  }
+
+  const operatingMode = VALID_OPERATING_MODES.has(src.operatingMode as AirOperatingMode)
+    ? (src.operatingMode as AirOperatingMode)
+    : base.operatingMode;
+  const inputMode = VALID_INPUT_MODES.has(src.inputMode as AirInputMode)
+    ? (src.inputMode as AirInputMode)
+    : base.inputMode;
+  const pointerMode = VALID_POINTER_MODES.has(src.pointerMode as AirSpaceUserPreferences['pointerMode'])
+    ? (src.pointerMode as AirSpaceUserPreferences['pointerMode'])
+    : base.pointerMode;
+  const preferredHand = VALID_PREFERRED_HANDS.has(src.preferredHand as AirSpaceUserPreferences['preferredHand'])
+    ? (src.preferredHand as AirSpaceUserPreferences['preferredHand'])
+    : base.preferredHand;
+  const cursorAppearance = VALID_CURSOR_APPEARANCES.has(src.cursorAppearance as AirCursorAppearance)
+    ? (src.cursorAppearance as AirCursorAppearance)
+    : base.cursorAppearance;
+  const cameraResolutionPreset = VALID_RESOLUTION_PRESETS.has(
+    src.cameraResolutionPreset as AirCameraResolutionPreset,
+  )
+    ? (src.cameraResolutionPreset as AirCameraResolutionPreset)
+    : base.cameraResolutionPreset;
+  const headTiltAction = VALID_HEAD_TILT_ACTIONS.has(src.headTiltAction as AirHeadTiltAction)
+    ? (src.headTiltAction as AirHeadTiltAction)
+    : base.headTiltAction;
+  const twoHandMode = VALID_TWO_HAND_MODES.has(src.twoHandMode as AirTwoHandMode)
+    ? (src.twoHandMode as AirTwoHandMode)
+    : base.twoHandMode;
+
+  return {
+    schemaVersion: AIRSPACE_PREFS_SCHEMA_VERSION,
+    operatingMode,
+    inputMode,
+    interactionLocked: boolOr(src.interactionLocked, base.interactionLocked),
+    enableHeadNavigation: boolOr(src.enableHeadNavigation, base.enableHeadNavigation),
+    headNavThresholdDeg: numClamp(src.headNavThresholdDeg, base.headNavThresholdDeg, 10, 35, true),
+    headNavDeadZoneDeg: numClamp(src.headNavDeadZoneDeg, base.headNavDeadZoneDeg, 3, 16, true),
+    headNavDelayMs: numClamp(src.headNavDelayMs, base.headNavDelayMs, 100, 900, true),
+    headNavCooldownMs: numClamp(src.headNavCooldownMs, base.headNavCooldownMs, 350, 2000, true),
+    headTiltAction,
+    enableFacialSignals: boolOr(src.enableFacialSignals, base.enableFacialSignals),
+    enableBlinkSelect: boolOr(src.enableBlinkSelect, base.enableBlinkSelect),
+    twoHandMode,
+    scrollSensitivity: numClamp(src.scrollSensitivity, base.scrollSensitivity, 0.4, 2.2),
+    gestureSensitivity: numClamp(src.gestureSensitivity, base.gestureSensitivity, 0.6, 1.8),
+    gestureActivationDelayScale: numClamp(
+      src.gestureActivationDelayScale,
+      base.gestureActivationDelayScale,
+      0.5,
+      2.0,
+    ),
+    gestureReleaseThreshold: numClamp(
+      src.gestureReleaseThreshold,
+      base.gestureReleaseThreshold,
+      0.06,
+      0.28,
+    ),
+    gestureCooldownScale: numClamp(src.gestureCooldownScale, base.gestureCooldownScale, 0.5, 2.0),
+    enabledGestures: nextEnabled,
+    pointerMode,
+    preferredHand,
+    mirrored: boolOr(src.mirrored, base.mirrored),
+    cameraPreviewEnabled: boolOr(src.cameraPreviewEnabled, base.cameraPreviewEnabled),
+    cameraResolutionPreset,
+    confidenceThreshold: numClamp(src.confidenceThreshold, base.confidenceThreshold, 0.25, 0.85),
+    cursorSmoothing: numClamp(src.cursorSmoothing, base.cursorSmoothing, 0.1, 0.85),
+    cursorSpeed: numClamp(src.cursorSpeed, base.cursorSpeed, 0.5, 2.0),
+    cursorAppearance,
+    deadZone: numClamp(src.deadZone, base.deadZone, 0, 0.025),
+    handSensitivity: numClamp(src.handSensitivity, base.handSensitivity, 0.5, 1.8),
+    cursorAcceleration: numClamp(src.cursorAcceleration, base.cursorAcceleration, 1.0, 2.2),
+    movementRange: numClamp(src.movementRange, base.movementRange, 0.65, 1.35),
+    precisionMode: boolOr(src.precisionMode, base.precisionMode),
+    cursorSize: numClamp(src.cursorSize, base.cursorSize, 0.75, 1.6),
+    showCursorTrail: boolOr(src.showCursorTrail, base.showCursorTrail),
+    headSensitivity: numClamp(src.headSensitivity, base.headSensitivity, 0.5, 1.8),
+    gazeSensitivity: numClamp(src.gazeSensitivity, base.gazeSensitivity, 0.6, 2.0),
+    gazeDwellDurationMs: numClamp(src.gazeDwellDurationMs, base.gazeDwellDurationMs, 650, 2600, true),
+    dwellDurationMs: numClamp(src.dwellDurationMs, base.dwellDurationMs, 600, 2200, true),
+    pinchThreshold: numClamp(src.pinchThreshold, base.pinchThreshold, 0.2, 0.55),
+    showTrackingOverlay: boolOr(src.showTrackingOverlay, base.showTrackingOverlay),
+    showFaceMesh: boolOr(src.showFaceMesh, base.showFaceMesh),
+    showHeadAxes: boolOr(src.showHeadAxes, base.showHeadAxes),
+    showTrackingIndicators: boolOr(src.showTrackingIndicators, base.showTrackingIndicators),
+    motionIntensity: numClamp(src.motionIntensity, base.motionIntensity, 0, 1),
+    reducedMotion: boolOr(src.reducedMotion, base.reducedMotion),
+    enableGazeTracking: boolOr(src.enableGazeTracking, base.enableGazeTracking),
+    enableDwellSelect: boolOr(src.enableDwellSelect, base.enableDwellSelect),
+    lowLightCompensation: boolOr(src.lowLightCompensation, base.lowLightCompensation),
+    tutorialCompleted: boolOr(src.tutorialCompleted, base.tutorialCompleted),
+    tutorialDismissed: boolOr(src.tutorialDismissed, base.tutorialDismissed),
+    gestureMappings: nextMappings,
+  };
+}
+
 export class AirSpaceSettings {
   private preferences: AirSpaceUserPreferences;
+  private recoveredFromCorruption = false;
 
   constructor(initial?: Partial<AirSpaceUserPreferences>) {
     const stored = this.loadStoredPreferences();
-    this.preferences = {
+    this.preferences = sanitizeAirSpacePreferences({
       ...DEFAULT_AIRSPACE_PREFERENCES,
       ...stored,
       ...initial,
@@ -274,7 +630,16 @@ export class AirSpaceSettings {
         ...(stored.gestureMappings ?? {}),
         ...(initial?.gestureMappings ?? {}),
       },
-    };
+      enabledGestures: {
+        ...DEFAULT_ENABLED_GESTURES,
+        ...(stored.enabledGestures ?? {}),
+        ...(initial?.enabledGestures ?? {}),
+      },
+    });
+  }
+
+  public didRecoverFromCorruption(): boolean {
+    return this.recoveredFromCorruption;
   }
 
   public getPreferences(): AirSpaceUserPreferences {
@@ -282,85 +647,19 @@ export class AirSpaceSettings {
   }
 
   public updatePreferences(patch: Partial<AirSpaceUserPreferences>): AirSpaceUserPreferences {
-    const next: AirSpaceUserPreferences = {
-      ...this.preferences,
-      ...patch,
-      headNavThresholdDeg:
-        typeof patch.headNavThresholdDeg === 'number'
-          ? Math.max(10, Math.min(35, Math.round(patch.headNavThresholdDeg)))
-          : this.preferences.headNavThresholdDeg,
-      headNavDeadZoneDeg:
-        typeof patch.headNavDeadZoneDeg === 'number'
-          ? Math.max(3, Math.min(16, Math.round(patch.headNavDeadZoneDeg)))
-          : this.preferences.headNavDeadZoneDeg,
-      headNavDelayMs:
-        typeof patch.headNavDelayMs === 'number'
-          ? Math.max(100, Math.min(900, Math.round(patch.headNavDelayMs)))
-          : this.preferences.headNavDelayMs,
-      headNavCooldownMs:
-        typeof patch.headNavCooldownMs === 'number'
-          ? Math.max(350, Math.min(2000, Math.round(patch.headNavCooldownMs)))
-          : this.preferences.headNavCooldownMs,
-      scrollSensitivity:
-        typeof patch.scrollSensitivity === 'number'
-          ? Math.max(0.4, Math.min(2.2, patch.scrollSensitivity))
-          : this.preferences.scrollSensitivity,
-      gestureSensitivity:
-        typeof patch.gestureSensitivity === 'number'
-          ? Math.max(0.6, Math.min(1.8, patch.gestureSensitivity))
-          : this.preferences.gestureSensitivity,
-      confidenceThreshold:
-        typeof patch.confidenceThreshold === 'number'
-          ? Math.max(0.25, Math.min(0.85, patch.confidenceThreshold))
-          : this.preferences.confidenceThreshold,
-      cursorSmoothing:
-        typeof patch.cursorSmoothing === 'number'
-          ? Math.max(0.1, Math.min(0.85, patch.cursorSmoothing))
-          : this.preferences.cursorSmoothing,
-      deadZone:
-        typeof patch.deadZone === 'number'
-          ? Math.max(0, Math.min(0.025, patch.deadZone))
-          : this.preferences.deadZone,
-      handSensitivity:
-        typeof patch.handSensitivity === 'number'
-          ? Math.max(0.5, Math.min(1.8, patch.handSensitivity))
-          : this.preferences.handSensitivity,
-      cursorAcceleration:
-        typeof patch.cursorAcceleration === 'number'
-          ? Math.max(1.0, Math.min(2.2, patch.cursorAcceleration))
-          : this.preferences.cursorAcceleration,
-      movementRange:
-        typeof patch.movementRange === 'number'
-          ? Math.max(0.65, Math.min(1.35, patch.movementRange))
-          : this.preferences.movementRange,
-      cursorSize:
-        typeof patch.cursorSize === 'number'
-          ? Math.max(0.75, Math.min(1.6, patch.cursorSize))
-          : this.preferences.cursorSize,
-      headSensitivity:
-        typeof patch.headSensitivity === 'number'
-          ? Math.max(0.5, Math.min(1.8, patch.headSensitivity))
-          : this.preferences.headSensitivity,
-      gazeSensitivity:
-        typeof patch.gazeSensitivity === 'number'
-          ? Math.max(0.6, Math.min(2.0, patch.gazeSensitivity))
-          : this.preferences.gazeSensitivity,
-      gazeDwellDurationMs:
-        typeof patch.gazeDwellDurationMs === 'number'
-          ? Math.max(650, Math.min(2600, Math.round(patch.gazeDwellDurationMs)))
-          : this.preferences.gazeDwellDurationMs,
-      dwellDurationMs:
-        typeof patch.dwellDurationMs === 'number'
-          ? Math.max(600, Math.min(2200, Math.round(patch.dwellDurationMs)))
-          : this.preferences.dwellDurationMs,
-      pinchThreshold:
-        typeof patch.pinchThreshold === 'number'
-          ? Math.max(0.2, Math.min(0.55, patch.pinchThreshold))
-          : this.preferences.pinchThreshold,
-      gestureMappings: patch.gestureMappings
-        ? { ...this.preferences.gestureMappings, ...patch.gestureMappings }
-        : this.preferences.gestureMappings,
-    };
+    const next = sanitizeAirSpacePreferences(
+      {
+        ...this.preferences,
+        ...patch,
+        gestureMappings: patch.gestureMappings
+          ? { ...this.preferences.gestureMappings, ...patch.gestureMappings }
+          : this.preferences.gestureMappings,
+        enabledGestures: patch.enabledGestures
+          ? { ...this.preferences.enabledGestures, ...patch.enabledGestures }
+          : this.preferences.enabledGestures,
+      },
+      this.preferences,
+    );
     this.preferences = next;
     this.saveStoredPreferences(next);
     return next;
@@ -378,7 +677,7 @@ export class AirSpaceSettings {
       const raw = window.localStorage.getItem(CALIBRATION_STORAGE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw) as Partial<AirCalibrationData>;
-      if (!parsed.reachBounds || !parsed.neutralHeadPose || !parsed.targets) {
+      if (!parsed || typeof parsed !== 'object' || !parsed.reachBounds || !parsed.neutralHeadPose || !parsed.targets) {
         return null;
       }
       return {
@@ -415,10 +714,32 @@ export class AirSpaceSettings {
   private loadStoredPreferences(): Partial<AirSpaceUserPreferences> {
     if (typeof window === 'undefined') return {};
     try {
-      const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
-      if (!raw) return {};
-      return JSON.parse(raw) as Partial<AirSpaceUserPreferences>;
+      const currentRaw = window.localStorage.getItem(PREFS_STORAGE_KEY);
+      if (currentRaw !== null) {
+        const parsed = JSON.parse(currentRaw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          this.recoveredFromCorruption = true;
+          return {};
+        }
+        return parsed as Partial<AirSpaceUserPreferences>;
+      }
+      // Graceful migration from Phase 4–7 v4 key
+      const legacyRaw = window.localStorage.getItem(LEGACY_PREFS_STORAGE_KEY);
+      if (legacyRaw !== null) {
+        const parsed = JSON.parse(legacyRaw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return parsed as Partial<AirSpaceUserPreferences>;
+        }
+        this.recoveredFromCorruption = true;
+      }
+      return {};
     } catch {
+      this.recoveredFromCorruption = true;
+      try {
+        window.localStorage.removeItem(PREFS_STORAGE_KEY);
+      } catch {
+        // Ignore cleanup failure
+      }
       return {};
     }
   }

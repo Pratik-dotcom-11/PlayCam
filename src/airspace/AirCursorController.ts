@@ -147,7 +147,7 @@ export class AirCursorController {
         preferences.movementRange,
       );
       targetNorm = calibratedToNormalizedViewport(calibratedPoint, {
-        sensitivity: preferences.handSensitivity,
+        sensitivity: preferences.handSensitivity * (preferences.cursorSpeed ?? 1.0),
         acceleration: preferences.cursorAcceleration,
         precisionMode: preferences.precisionMode,
       });
@@ -158,7 +158,11 @@ export class AirCursorController {
     } else if (wantHead && headPose.available) {
       source = 'head';
       cameraPoint = null;
-      const gain = 0.48 * preferences.headSensitivity * (preferences.precisionMode ? 0.55 : 1);
+      const gain =
+        0.48 *
+        preferences.headSensitivity *
+        (preferences.cursorSpeed ?? 1.0) *
+        (preferences.precisionMode ? 0.55 : 1);
       const dirX = preferences.mirrored ? -headPose.normalizedX : headPose.normalizedX;
       targetNorm = {
         space: 'normalized',
@@ -204,6 +208,7 @@ export class AirCursorController {
         : preferences.deadZone;
 
       if (dist > effectiveDeadZone) {
+        const speedFactor = Math.max(0.5, Math.min(2.0, preferences.cursorSpeed ?? 1.0));
         const baseAlpha = Math.max(0.1, Math.min(0.85, preferences.cursorSmoothing));
 
         let alpha: number;
@@ -213,13 +218,13 @@ export class AirCursorController {
           alpha = 0.24;
         } else if (preferences.precisionMode || dist < 0.015) {
           // Slow / precision regime: tighter tremor damping
-          alpha = Math.max(0.1, baseAlpha * 0.72);
+          alpha = Math.max(0.1, Math.min(0.92, baseAlpha * 0.72 * speedFactor));
         } else if (dist > 0.045) {
           // Rapid sweep regime: near-zero lag
-          alpha = Math.min(0.94, baseAlpha + Math.min(0.48, dist * 2.4));
+          alpha = Math.min(0.96, baseAlpha * speedFactor + Math.min(0.48, dist * 2.4));
         } else {
           // Normal movement regime
-          alpha = Math.min(0.88, baseAlpha + dist * 1.4);
+          alpha = Math.min(0.92, baseAlpha * speedFactor + dist * 1.4);
         }
 
         // Remove dead-zone step bias proportionally so movement past deadZone starts silky-smooth
@@ -245,7 +250,7 @@ export class AirCursorController {
     const stepPx = Math.hypot(screenPoint.x - this.lastScreen.x, screenPoint.y - this.lastScreen.y);
     const velocityPxPerSec = this.lastTimestampMs > 0 ? Math.round(stepPx / dt) : 0;
 
-    if (preferences.showCursorTrail) {
+    if (preferences.showCursorTrail && !preferences.reducedMotion) {
       if (stepPx >= 2) {
         this.trail = [...this.trail, screenPoint].slice(-MAX_TRAIL_LENGTH);
       } else if (this.trail.length > 0) {

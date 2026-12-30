@@ -154,7 +154,10 @@ export class AirSpaceRenderer {
     }
 
     // 6. Live Gesture State Machine, Interaction Mode & Action Feedback HUD
-    if (lifecycle === 'active' || lifecycle === 'tracking_lost') {
+    if (
+      (lifecycle === 'active' || lifecycle === 'tracking_lost') &&
+      preferences.showTrackingIndicators
+    ) {
       this.drawGestureHud(
         ctx,
         w,
@@ -627,12 +630,21 @@ export class AirSpaceRenderer {
 
     ctx.save();
 
-    // Movement Trail (only visible during moving/hovering/dragging when cursor is active)
-    if (preferences.showCursorTrail && cursor.active && cursor.trail.length > 1) {
+    const motionScale = preferences.reducedMotion
+      ? 0
+      : Math.max(0, Math.min(1, preferences.motionIntensity ?? 1));
+
+    // Movement Trail (scaled by motionIntensity and disabled when reducedMotion is ON)
+    if (
+      preferences.showCursorTrail &&
+      motionScale > 0.02 &&
+      cursor.active &&
+      cursor.trail.length > 1
+    ) {
       for (let i = 0; i < cursor.trail.length - 1; i++) {
         const pt = cursor.trail[i];
         const ratio = (i + 1) / cursor.trail.length;
-        ctx.fillStyle = `rgba(216, 121, 77, ${ratio * 0.28})`;
+        ctx.fillStyle = `rgba(216, 121, 77, ${ratio * 0.28 * motionScale})`;
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, Math.max(1.2, ratio * 3.4 * scale), 0, Math.PI * 2);
         ctx.fill();
@@ -664,13 +676,15 @@ export class AirSpaceRenderer {
     const baseRadius = (state === 'selecting' ? 14 : state === 'dragging' ? 17 : state === 'hovering' ? 23 : 19) * scale;
 
     if (state === 'selecting') {
-      // Terracotta selection pulse wave
-      const wave = (Math.sin(performance.now() * 0.015) + 1) * 0.5;
-      ctx.strokeStyle = `rgba(216, 121, 77, ${0.25 + (1 - wave) * 0.55})`;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(x, y, baseRadius + 6 + wave * 10 * scale, 0, Math.PI * 2);
-      ctx.stroke();
+      // Terracotta selection pulse wave (suppressed cleanly in reduced motion mode)
+      if (motionScale > 0.05) {
+        const wave = (Math.sin(performance.now() * 0.015) + 1) * 0.5;
+        ctx.strokeStyle = `rgba(216, 121, 77, ${(0.25 + (1 - wave) * 0.55) * motionScale})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, y, baseRadius + 6 + wave * 10 * scale * motionScale, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       ctx.fillStyle = 'rgba(216, 121, 77, 0.22)';
       ctx.beginPath();
@@ -714,8 +728,8 @@ export class AirSpaceRenderer {
       ctx.stroke();
     }
 
-    // Main circular ring
-    ctx.strokeStyle =
+    // Main pointer geometry honors user cursorAppearance (ring | crosshair | dot)
+    const strokeColor =
       state === 'selecting'
         ? '#D8794D'
         : state === 'dragging' || state === 'hovering'
@@ -723,10 +737,35 @@ export class AirSpaceRenderer {
           : state === 'moving'
             ? 'rgba(241, 237, 228, 0.88)'
             : 'rgba(241, 237, 228, 0.68)';
+    ctx.strokeStyle = strokeColor;
     ctx.lineWidth = state === 'selecting' || state === 'dragging' ? 2.4 : 1.6;
-    ctx.beginPath();
-    ctx.arc(x, y, baseRadius, 0, Math.PI * 2);
-    ctx.stroke();
+    const appearance = preferences.cursorAppearance ?? 'ring';
+
+    if (appearance === 'crosshair') {
+      const arm = baseRadius * 0.85;
+      const gap = 5 * scale;
+      ctx.beginPath();
+      ctx.moveTo(x - arm, y);
+      ctx.lineTo(x - gap, y);
+      ctx.moveTo(x + gap, y);
+      ctx.lineTo(x + arm, y);
+      ctx.moveTo(x, y - arm);
+      ctx.lineTo(x, y - gap);
+      ctx.moveTo(x, y + gap);
+      ctx.lineTo(x, y + arm);
+      ctx.stroke();
+    } else if (appearance === 'dot') {
+      ctx.fillStyle = strokeColor;
+      ctx.globalAlpha = 0.24;
+      ctx.beginPath();
+      ctx.arc(x, y, baseRadius * 0.58, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.beginPath();
+      ctx.arc(x, y, baseRadius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // Dwell confirmation arc
     if (cursor.dwellProgress > 0.02) {

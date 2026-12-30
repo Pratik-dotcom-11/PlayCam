@@ -2,7 +2,10 @@ export { AirCalibrationManager, selectPreferredHand } from './AirCalibrationMana
 export { AirCameraManager } from './AirCameraManager';
 export { AirCursorController } from './AirCursorController';
 export { AirFaceTracker } from './AirFaceTracker';
-export { AirGestureRecognizer } from './AirGestureRecognizer';
+export {
+  AirGestureRecognizer,
+  type AirGestureRecognizerOptions,
+} from './AirGestureRecognizer';
 export { AirHandTracker } from './AirHandTracker';
 export {
   AirInteractionEngine,
@@ -16,17 +19,33 @@ export {
 export { AirSpaceController } from './AirSpaceController';
 export { AirSpaceRenderer } from './AirSpaceRenderer';
 export {
+  AIRSPACE_PREFS_SCHEMA_VERSION,
   AirSpaceSettings,
   CALIBRATION_TARGET_ORDER,
+  CAMERA_RESOLUTION_PRESETS,
   DEFAULT_AIRSPACE_PREFERENCES,
   DEFAULT_CALIBRATION_DATA,
+  DEFAULT_ENABLED_GESTURES,
   DEFAULT_GESTURE_MAPPINGS,
   GESTURE_ACTION_LABELS,
+  GESTURE_INSTRUCTIONS,
   GESTURE_LABELS,
+  OPERATING_MODE_PROFILES,
   createDefaultCalibrationTargets,
+  sanitizeAirSpacePreferences,
   validateGestureMappingChange,
+  type AirGestureInstructionItem,
+  type AirOperatingModeProfile,
 } from './AirSpaceSettings';
 export { AirHandStabilityFilter, VideoLumaMonitor } from './AirTrackingStability';
+export {
+  AIR_TUTORIAL_STEPS,
+  INITIAL_TUTORIAL_PROGRESS,
+  evaluateTutorialStepProgress,
+  type AirTutorialLiveProgress,
+  type AirTutorialSignalInput,
+  type AirTutorialStepMeta,
+} from './AirTutorialLogic';
 export { AirWindowManager } from './AirWindowManager';
 export { PLAYCAM_AMBIENT_TRACKS, PlayCamMediaPlayer } from './PlayCamMediaPlayer';
 export {
@@ -48,10 +67,12 @@ export type {
   AirCalibrationStep,
   AirCalibrationTargetId,
   AirCalibrationTargetSample,
+  AirCameraResolutionPreset,
   AirCameraSnapshot,
   AirCanvasObject,
   AirCanvasObjectKind,
   AirCreativeCanvasState,
+  AirCursorAppearance,
   AirCursorCoordinates,
   AirCursorVisualState,
   AirDeckTab,
@@ -62,6 +83,7 @@ export type {
   AirFeedbackKind,
   AirGazeEstimate,
   AirGestureActionId,
+  AirGestureEnabledMap,
   AirGestureEvent,
   AirGestureKind,
   AirGestureMappings,
@@ -83,6 +105,7 @@ export type {
   AirInteractionTarget,
   AirMediaState,
   AirMediaTrackInfo,
+  AirOperatingMode,
   AirPalmFacing,
   AirPalmOrientation,
   AirPanelBounds,
@@ -98,6 +121,7 @@ export type {
   AirTargetRect,
   AirTrackingAvailability,
   AirTrackingConfidence,
+  AirTutorialStepId,
   AirTwoHandMode,
   AirTwoHandSessionState,
   AirWorkspacePanel,
