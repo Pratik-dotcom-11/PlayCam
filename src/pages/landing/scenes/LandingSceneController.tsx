@@ -331,18 +331,24 @@ export function LandingSceneController({
       rimLightRef.current.intensity = 2.4 + Math.sin(p * Math.PI * 5.0) * 0.55;
     }
     if (accentLightRef.current) {
-      if (p < 0.22) {
-        const openP = Math.max(0, Math.min(1, (p - 0.015) / 0.13));
-        const fadeOut = 1 - Math.max(0, Math.min(1, (p - 0.155) / 0.06));
+      if (p < 0.26) {
+        const openRaw = Math.max(0, Math.min(1, (p - 0.015) / 0.13));
+        const openP = openRaw * openRaw * (3 - 2 * openRaw);
+        const fadeRaw = Math.max(0, Math.min(1, (p - 0.14) / 0.115));
+        const fadeOut = 1 - fadeRaw * fadeRaw * (3 - 2 * fadeRaw);
         const isNarrow = state.viewport.width < 6.8;
+        const shiftToHand = Math.max(0, Math.min(1, (p - 0.125) / 0.11));
+        const handSmooth = shiftToHand * shiftToHand * (3 - 2 * shiftToHand);
         accentLightRef.current.color.copy(_heroAccentColor);
         accentLightRef.current.position.set(
-          isNarrow ? 0 : THREE.MathUtils.lerp(1.58, 0.0, openP),
+          isNarrow
+            ? 0
+            : THREE.MathUtils.lerp(THREE.MathUtils.lerp(1.58, 0.0, openP), 1.45, handSmooth),
           isNarrow ? 0.85 : 0.0,
-          THREE.MathUtils.lerp(isNarrow ? -1.5 : -0.9, 2.0, Math.max(0, Math.min(1, p / 0.165))),
+          THREE.MathUtils.lerp(isNarrow ? -1.5 : -0.9, 1.85, openP) - handSmooth * 1.4,
         );
-        accentLightRef.current.distance = 8;
-        accentLightRef.current.intensity = (2.0 + openP * 8.2) * fadeOut;
+        accentLightRef.current.distance = 9.5;
+        accentLightRef.current.intensity = (2.0 + openP * 7.8) * fadeOut;
       } else if (p > 0.81) {
         const enter = Math.max(0, Math.min(1, (p - 0.82) / 0.085));
         const openP = Math.max(0, Math.min(1, (p - 0.885) / 0.11));

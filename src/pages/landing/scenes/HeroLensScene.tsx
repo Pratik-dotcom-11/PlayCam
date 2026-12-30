@@ -76,6 +76,8 @@ export function HeroLensScene({
       bumpScale: 0.007,
       roughnessMap: textures.brushed.roughnessMap,
       envMapIntensity: 1.75,
+      transparent: true,
+      opacity: 1,
     });
 
     // Satin brushed warm bronze-pewter alloy for mid-rings & stepped bezels
@@ -87,6 +89,8 @@ export function HeroLensScene({
       bumpScale: 0.01,
       roughnessMap: textures.brushed.roughnessMap,
       envMapIntensity: 2.25,
+      transparent: true,
+      opacity: 1,
     });
 
     // High-contrast machined champagne-ivory chamfer accents
@@ -95,6 +99,8 @@ export function HeroLensScene({
       metalness: 0.96,
       roughness: 0.15,
       envMapIntensity: 2.55,
+      transparent: true,
+      opacity: 1,
     });
 
     // Genuine burnished machined copper detail ring & trim material
@@ -103,6 +109,8 @@ export function HeroLensScene({
       metalness: 0.96,
       roughness: 0.21,
       envMapIntensity: 2.45,
+      transparent: true,
+      opacity: 1,
     });
 
     // Tactile diamond-knurled matte espresso titanium focus ring
@@ -113,6 +121,8 @@ export function HeroLensScene({
       bumpMap: textures.knurlBump,
       bumpScale: 0.032,
       envMapIntensity: 1.5,
+      transparent: true,
+      opacity: 1,
     });
 
     // Printed aperture & distance engraving barrel sleeve
@@ -121,6 +131,8 @@ export function HeroLensScene({
       metalness: 0.68,
       roughness: 0.28,
       envMapIntensity: 1.55,
+      transparent: true,
+      opacity: 1,
     });
 
     // Front face etched optics nameplate ring
@@ -142,6 +154,8 @@ export function HeroLensScene({
       metalness: 0.86,
       roughness: 0.30,
       envMapIntensity: 1.65,
+      transparent: true,
+      opacity: 1,
     });
 
     // Matte light-trap baffle interior
@@ -150,6 +164,8 @@ export function HeroLensScene({
       metalness: 0.28,
       roughness: 0.88,
       envMapIntensity: 0.35,
+      transparent: true,
+      opacity: 1,
     });
 
     // Multi-coated warm reflective optical glass (single-pass PBR; thin-film sheen via chromaticCoat)
@@ -192,6 +208,8 @@ export function HeroLensScene({
       roughness: 0.20,
       metalness: 0.88,
       envMapIntensity: 2.35,
+      transparent: true,
+      opacity: 1,
     });
 
     // Illuminated silicon image sensor wafer at the heart of the lens
@@ -203,6 +221,8 @@ export function HeroLensScene({
       metalness: 0.82,
       roughness: 0.14,
       envMapIntensity: 2.25,
+      transparent: true,
+      opacity: 1,
     });
 
     // Warm sunlit dust motes outside the lens
@@ -451,19 +471,24 @@ export function HeroLensScene({
     const p = scrollRef.current.progress;
     const t = state.clock.elapsedTime;
 
-    // Choreographed scroll timeline matching hero chapter range [0.0 .. 0.21]
+    // Choreographed scroll timeline matching hero chapter [0.0 .. 0.17] dissolving smoothly into Hand X-Ray
     const approach = smoothRange(p, 0.0, 0.165);
     const openProgress = smoothRange(p, 0.015, 0.145);
-    const fadeOut = 1 - smoothRange(p, 0.155, 0.215);
+    const dissolve = smoothRange(p, 0.105, 0.198);
+    const fadeOut = 1 - dissolve;
+    // Smooth eased alpha so dark metal softens into warm translucent copper before clearing
+    const housingAlpha = fadeOut * fadeOut * (3 - 2 * fadeOut);
+    const writeDepth = housingAlpha > 0.72;
+    const envFade = 0.2 + 0.8 * housingAlpha;
 
-    root.visible = fadeOut > 0.008;
+    root.visible = fadeOut > 0.004;
     if (!root.visible) return;
 
     const isNarrow = state.viewport.width < 6.8;
     const targetX = isNarrow ? 0 : THREE.MathUtils.lerp(1.58, 0.0, openProgress);
     const targetY = isNarrow ? 0.85 : THREE.MathUtils.lerp(0.02, 0.0, openProgress);
-    // Gradual cinematic push straight toward the viewer
-    const targetZ = THREE.MathUtils.lerp(isNarrow ? -0.9 : -0.35, 3.05, approach);
+    // Gradual cinematic push straight toward & past the viewer as the aperture opens wide
+    const targetZ = THREE.MathUtils.lerp(isNarrow ? -0.9 : -0.35, 2.55, approach) + dissolve * 1.85;
 
     root.position.x = THREE.MathUtils.damp(root.position.x, targetX, 3.8, delta);
     root.position.y = THREE.MathUtils.damp(
@@ -475,7 +500,8 @@ export function HeroLensScene({
     root.position.z = THREE.MathUtils.damp(root.position.z, targetZ, 3.6, delta);
 
     const baseScale = isNarrow ? 0.66 : 0.96;
-    const targetScale = baseScale * (1 + approach * 0.34) * (0.78 + fadeOut * 0.22);
+    // Subtle radial expansion during dissolve so the lens ring parts gracefully around the viewport edges
+    const targetScale = baseScale * (1 + approach * 0.26 + dissolve * 0.28);
     root.scale.setScalar(THREE.MathUtils.damp(root.scale.x, targetScale, 3.8, delta));
 
     // Slow cinematic 3/4 rotation turning head-on as the lens opens toward the viewer
@@ -614,10 +640,27 @@ export function HeroLensScene({
       );
     }
 
-    // Illuminated inner chamber ramps alive as the iris opens (warm controlled luminance)
+    // Smoothly dissolve all solid lens housing & optical metals so the Hand X-Ray reveals seamlessly through it
+    const applyFade = (mat: THREE.MeshStandardMaterial, baseEnv: number) => {
+      mat.opacity = housingAlpha;
+      mat.depthWrite = writeDepth;
+      mat.envMapIntensity = baseEnv * envFade;
+    };
+    applyFade(materials.anodizedDark, 1.75);
+    applyFade(materials.brushedGunmetal, 2.25);
+    applyFade(materials.satinPlatinum, 2.55);
+    applyFade(materials.burnishedCopper, 2.45);
+    applyFade(materials.knurledMetal, 1.5);
+    applyFade(materials.dialSleeve, 1.55);
+    applyFade(materials.irisBlade, 1.65);
+    applyFade(materials.baffleMatte, 0.35);
+    applyFade(materials.opticalAccent, 2.35);
+    applyFade(materials.sensorCore, 2.25);
+
+    // Illuminated inner chamber ramps alive as the iris opens, then dissolves warmly into the hand x-ray
     const innerReveal = (0.28 + openProgress * 0.95) * fadeOut;
-    materials.sensorCore.emissiveIntensity = (0.44 + openProgress * 0.92) * fadeOut;
-    materials.opticalAccent.emissiveIntensity = (0.14 + openProgress * 0.44) * fadeOut;
+    materials.sensorCore.emissiveIntensity = (0.44 + openProgress * 0.92) * housingAlpha;
+    materials.opticalAccent.emissiveIntensity = (0.14 + openProgress * 0.44) * housingAlpha;
 
     materials.chromaticCoat.uniforms.uTime.value = t;
     materials.chromaticCoat.uniforms.uOpen.value = openProgress;
@@ -627,9 +670,11 @@ export function HeroLensScene({
     materials.volumetricBeam.uniforms.uIntensity.value =
       smoothRange(openProgress, 0.12, 0.9) * fadeOut;
 
-    materials.frontOpticalGlass.opacity = (transmissionEnabled ? 0.36 : 0.3) * fadeOut;
-    materials.innerOpticalGlass.opacity = (transmissionEnabled ? 0.26 : 0.22) * fadeOut;
-    materials.frontEngraving.opacity = 0.9 * fadeOut;
+    materials.frontOpticalGlass.opacity = (transmissionEnabled ? 0.36 : 0.3) * housingAlpha;
+    materials.frontOpticalGlass.envMapIntensity = 2.65 * envFade;
+    materials.innerOpticalGlass.opacity = (transmissionEnabled ? 0.26 : 0.22) * housingAlpha;
+    materials.innerOpticalGlass.envMapIntensity = 2.15 * envFade;
+    materials.frontEngraving.opacity = 0.9 * housingAlpha;
 
     if (outerParticlesRef.current) {
       outerParticlesRef.current.rotation.z = t * 0.045 + openProgress * 0.28;

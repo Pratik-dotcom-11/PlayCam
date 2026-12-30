@@ -103,6 +103,7 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
   const coordSpriteRefs = useRef<Array<THREE.Sprite | null>>([]);
   const lastReadoutUpdateRef = useRef(0);
   const readoutCursorRef = useRef(0);
+  const wasVisibleRef = useRef(false);
 
   // Per-joint working buffers (zero per-frame allocations)
   const workingJoints = useMemo(
@@ -390,44 +391,67 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
     const p = scrollRef.current.progress;
     const t = state.clock.elapsedTime;
 
-    const enter = smoothRange(p, 0.145, 0.21);
+    const enter = smoothRange(p, 0.12, 0.225);
     const exit = 1 - smoothRange(p, 0.34, 0.405);
     const visibility = enter * exit;
-    root.visible = visibility > 0.01;
-    if (!root.visible) return;
+    const isNowVisible = visibility > 0.004;
+    root.visible = isNowVisible;
+    if (!isNowVisible) {
+      wasVisibleRef.current = false;
+      return;
+    }
 
-    const assemble = smoothRange(p, 0.15, 0.225);
+    const assemble = smoothRange(p, 0.135, 0.26);
+    const settleIn = smoothRange(p, 0.125, 0.25);
     // Smoothly articulate through Open -> Relaxed -> Pinch -> Point -> Peace as user scrolls
-    const poseProgress = smoothRange(p, 0.195, 0.345);
+    const poseProgress = smoothRange(p, 0.205, 0.345);
     const unfoldExit = smoothRange(p, 0.34, 0.4);
 
     const isNarrow = state.viewport.width < 6.8;
-    const targetX = isNarrow ? 0 : THREE.MathUtils.lerp(1.62, 1.15, poseProgress);
-    const targetY = isNarrow ? 0.52 : 0.12;
-    const targetZ = THREE.MathUtils.lerp(-0.25, 0.65, smoothRange(p, 0.18, 0.34));
+    const editorialX = THREE.MathUtils.lerp(1.62, 1.15, poseProgress);
+    const targetX = isNarrow ? 0 : THREE.MathUtils.lerp(0.0, editorialX, settleIn);
+    const targetY = isNarrow ? 0.52 : THREE.MathUtils.lerp(-0.18, 0.12, settleIn);
+    const baseDepth = THREE.MathUtils.lerp(-2.15, -0.15, settleIn);
+    const targetZ = baseDepth + THREE.MathUtils.lerp(0, 0.72, smoothRange(p, 0.21, 0.34));
 
-    root.position.x = THREE.MathUtils.damp(root.position.x, targetX, 3.2, delta);
-    root.position.y = THREE.MathUtils.damp(
-      root.position.y,
-      targetY + Math.sin(t * 0.85) * 0.055,
-      3.2,
-      delta,
-    );
-    root.position.z = THREE.MathUtils.damp(root.position.z, targetZ, 3.0, delta);
+    const baseScale = isNarrow ? 0.72 : 1.08;
+    const targetScale = baseScale * THREE.MathUtils.lerp(0.5, 1.0, settleIn) * (1 - unfoldExit * 0.1);
 
-    // Subtle heroic turntable orbit synchronized to scroll + gentle pointer tilt
+    // Subtle heroic turntable orbit sweeping gracefully out of profile into 3/4 view as it emerges
     const yawTarget =
-      -0.36 + Math.sin(poseProgress * Math.PI * 1.45) * 0.68 + scrollRef.current.pointerX * 0.22;
-    const pitchTarget = 0.08 + Math.cos(t * 0.42) * 0.05 + scrollRef.current.pointerY * 0.14;
-    root.rotation.y = THREE.MathUtils.damp(root.rotation.y, yawTarget, 2.8, delta);
-    root.rotation.x = THREE.MathUtils.damp(root.rotation.x, pitchTarget, 2.8, delta);
-    root.rotation.z = THREE.MathUtils.damp(
-      root.rotation.z,
-      Math.sin(t * 0.34) * 0.04,
-      2.6,
-      delta,
-    );
-    root.scale.setScalar(isNarrow ? 0.72 : 1.08);
+      THREE.MathUtils.lerp(-0.88, -0.36, settleIn) +
+      Math.sin(poseProgress * Math.PI * 1.45) * 0.68 +
+      scrollRef.current.pointerX * 0.22;
+    const pitchTarget =
+      THREE.MathUtils.lerp(0.22, 0.08, settleIn) +
+      Math.cos(t * 0.42) * 0.05 +
+      scrollRef.current.pointerY * 0.14;
+
+    if (!wasVisibleRef.current) {
+      // Seed transforms immediately on visibility entry so fast scrolls or nav jumps never snap awkwardly
+      root.position.set(targetX, targetY, targetZ);
+      root.rotation.set(pitchTarget, yawTarget, 0);
+      root.scale.setScalar(targetScale);
+      wasVisibleRef.current = true;
+    } else {
+      root.position.x = THREE.MathUtils.damp(root.position.x, targetX, 3.6, delta);
+      root.position.y = THREE.MathUtils.damp(
+        root.position.y,
+        targetY + Math.sin(t * 0.85) * 0.055 * settleIn,
+        3.6,
+        delta,
+      );
+      root.position.z = THREE.MathUtils.damp(root.position.z, targetZ, 3.2, delta);
+      root.rotation.y = THREE.MathUtils.damp(root.rotation.y, yawTarget, 3.0, delta);
+      root.rotation.x = THREE.MathUtils.damp(root.rotation.x, pitchTarget, 3.0, delta);
+      root.rotation.z = THREE.MathUtils.damp(
+        root.rotation.z,
+        Math.sin(t * 0.34) * 0.04 * settleIn,
+        2.8,
+        delta,
+      );
+      root.scale.setScalar(THREE.MathUtils.damp(root.scale.x, targetScale, 3.6, delta));
+    }
 
     // 1) Compute all 21 interpolated + breathing landmarks
     for (let i = 0; i < OPEN_HAND_LANDMARKS.length; i++) {
@@ -638,7 +662,7 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
       const sp = coordSpriteRefs.current[i];
       if (sp) {
         sp.position.set(lx, ly, lz);
-        sp.material.opacity = isNarrow ? 0 : visibility * smoothRange(assemble, 0.55, 0.98) * (1 - unfoldExit * 0.7) * 0.92;
+        sp.material.opacity = isNarrow ? 0 : visibility * smoothRange(assemble, 0.58, 1.0) * (1 - unfoldExit * 0.7) * 0.92;
       }
 
       if (i === refreshIdx) {
@@ -652,38 +676,51 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
     if (wristDialRef.current) {
       wristDialRef.current.position.set(wrist.x, wrist.y - 0.14, wrist.z);
       wristDialRef.current.rotation.z = t * 0.24 + poseProgress * 2.2;
-      wristDialRef.current.scale.setScalar(0.86 + assemble * 0.16);
+      wristDialRef.current.scale.setScalar(0.55 + settleIn * 0.47);
     }
     if (wristCuffRef.current) {
       wristCuffRef.current.position.set(wrist.x, wrist.y - 0.28, wrist.z);
     }
 
-    // Material opacity choreography
-    const meshReveal = visibility * smoothRange(assemble, 0.18, 0.9);
-    materials.hologramShell.uniforms.uTime.value = t;
-    materials.hologramShell.uniforms.uOpacity.value = meshReveal * 0.78;
-    materials.hologramShell.uniforms.uScanProgress.value = poseProgress;
+    // Staggered material opacity choreography: hologram shell -> copper joints -> bones -> calibration stage
+    const holoReveal = visibility * smoothRange(assemble, 0.0, 0.72);
+    const coreReveal = visibility * smoothRange(assemble, 0.14, 0.84);
+    const boneReveal = visibility * smoothRange(assemble, 0.22, 0.95);
+    const stageReveal = visibility * smoothRange(assemble, 0.36, 1.0);
 
-    materials.boneMat.opacity = meshReveal * 0.92;
-    materials.boneMat.emissiveIntensity = (0.14 + Math.sin(t * 2.0) * 0.04) * visibility;
-    materials.jointMat.opacity = visibility * 0.98;
-    materials.jointMat.emissiveIntensity = (0.24 + Math.sin(t * 2.4) * 0.08) * visibility;
-    materials.wristRimMat.opacity = meshReveal * 0.9;
-    materials.baseDiscMat.opacity = visibility * 0.42;
-    materials.haloMat.opacity = meshReveal * 0.44;
-    materials.dropDotMat.opacity = meshReveal * 0.56;
-    materials.trackLineMat.opacity = meshReveal * 0.36;
-    materials.dropLineMat.opacity = meshReveal * 0.24;
-    materials.leaderLineMat.opacity = isNarrow ? 0 : meshReveal * (1 - unfoldExit * 0.7) * 0.4;
-    materials.wristDialMat.opacity = meshReveal * 0.68;
-    materials.reticleMat.opacity = meshReveal * 0.78;
+    materials.hologramShell.uniforms.uTime.value = t;
+    materials.hologramShell.uniforms.uOpacity.value = holoReveal * 0.82;
+    materials.hologramShell.uniforms.uScanProgress.value = poseProgress + (1 - settleIn) * 0.4;
+
+    const boneOpacity = boneReveal * 0.92;
+    materials.boneMat.opacity = boneOpacity;
+    materials.boneMat.depthWrite = boneOpacity > 0.65;
+    materials.boneMat.emissiveIntensity = (0.14 + Math.sin(t * 2.0) * 0.04) * boneReveal;
+
+    const jointOpacity = coreReveal * 0.98;
+    materials.jointMat.opacity = jointOpacity;
+    materials.jointMat.depthWrite = jointOpacity > 0.65;
+    materials.jointMat.emissiveIntensity = (0.24 + Math.sin(t * 2.4) * 0.08) * coreReveal;
+
+    const wristOpacity = boneReveal * 0.9;
+    materials.wristRimMat.opacity = wristOpacity;
+    materials.wristRimMat.depthWrite = wristOpacity > 0.65;
+
+    materials.baseDiscMat.opacity = stageReveal * 0.42;
+    materials.haloMat.opacity = coreReveal * 0.44;
+    materials.dropDotMat.opacity = stageReveal * 0.56;
+    materials.trackLineMat.opacity = coreReveal * 0.36;
+    materials.dropLineMat.opacity = stageReveal * 0.24;
+    materials.leaderLineMat.opacity = isNarrow ? 0 : stageReveal * (1 - unfoldExit * 0.7) * 0.4;
+    materials.wristDialMat.opacity = holoReveal * 0.68;
+    materials.reticleMat.opacity = coreReveal * 0.78;
 
     // Pinch measurement vector brightens strongly when thumb & index converge
     const pinchStrength = 1 - smoothRange(pinchDist, 0.18, 1.35);
-    materials.pinchLineMat.opacity = meshReveal * (0.12 + pinchStrength * 0.78);
+    materials.pinchLineMat.opacity = boneReveal * (0.12 + pinchStrength * 0.78);
 
     if (gridRef.current) {
-      const targetOpacity = visibility * 0.28;
+      const targetOpacity = stageReveal * 0.28;
       const gMat = gridRef.current.material;
       if (Array.isArray(gMat)) {
         for (let i = 0; i < gMat.length; i++) {
