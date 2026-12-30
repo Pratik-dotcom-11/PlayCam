@@ -30,7 +30,7 @@ export function StudioHelpModal({ open, onClose }: StudioHelpModalProps) {
       <div
         onClick={onClose}
         aria-hidden="true"
-        className="absolute inset-0 bg-black/75 backdrop-blur-sm"
+        className="absolute inset-0 bg-[#121210]/82"
       />
 
       <div className="relative z-10 w-full max-w-lg rounded-[2px] border border-[rgba(241,237,228,0.16)] bg-[#24231F] p-5 sm:p-6 text-[#D9D3C7] shadow-2xl max-h-[88vh] overflow-y-auto">

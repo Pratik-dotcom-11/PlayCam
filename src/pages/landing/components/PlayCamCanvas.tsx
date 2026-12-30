@@ -44,13 +44,11 @@ export default function PlayCamCanvas({
     );
   }
 
-  const maxDpr = capabilities.isSoftwareRenderer
+  const maxDpr = capabilities.isSoftwareRenderer || deviceTier === 'mobile'
     ? 1
-    : deviceTier === 'mobile'
-      ? 1.15
-      : deviceTier === 'tablet'
-        ? 1.25
-        : Math.min(capabilities.recommendedPixelRatio, 1.5);
+    : deviceTier === 'tablet'
+      ? 1.25
+      : Math.min(capabilities.recommendedPixelRatio, 1.5);
 
   const frameloop = !isVisible || capabilities.isSoftwareRenderer ? 'demand' : 'always';
 

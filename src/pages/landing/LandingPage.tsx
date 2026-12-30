@@ -46,18 +46,12 @@ export function LandingPage() {
       return false;
     }
   });
-  // Defer WebGL mount briefly while the opening intro plays so both run at 60fps
+  // Mount WebGL cleanly after the intro completes so both run smoothly with zero mid-intro stutter
   const [mountCanvas, setMountCanvas] = useState<boolean>(() => !showIntro);
   const [activeSection, setActiveSection] = useState<LandingSectionId>('hero');
   const [scrolled, setScrolled] = useState(false);
   const [activeFormationIndex, setActiveFormationIndex] = useState(0);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (mountCanvas) return;
-    const timer = window.setTimeout(() => setMountCanvas(true), 1250);
-    return () => window.clearTimeout(timer);
-  }, [mountCanvas]);
 
   const handleIntroComplete = useCallback(() => {
     try {

@@ -150,18 +150,15 @@ export function HeroLensScene({
       envMapIntensity: 0.45,
     });
 
-    // Multi-coated warm optical glass (single-pass PBR with iridescence)
+    // Multi-coated warm optical glass (single-pass PBR; thin-film sheen handled by chromaticCoat)
     const frontOpticalGlass = new THREE.MeshPhysicalMaterial({
       color: '#F2EAE0',
       metalness: 0.05,
       roughness: 0.035,
       transparent: true,
-      opacity: transmissionEnabled ? 0.32 : 0.26,
+      opacity: transmissionEnabled ? 0.34 : 0.28,
       ior: 1.72,
       reflectivity: 1.0,
-      iridescence: 0.82,
-      iridescenceIOR: 1.44,
-      iridescenceThicknessRange: [180, 480],
       clearcoat: 1.0,
       clearcoatRoughness: 0.03,
       envMapIntensity: 2.5,
@@ -169,21 +166,14 @@ export function HeroLensScene({
       side: THREE.DoubleSide,
     });
 
-    const innerOpticalGlass = new THREE.MeshPhysicalMaterial({
+    const innerOpticalGlass = new THREE.MeshStandardMaterial({
       color: '#ECE1D2',
-      metalness: 0.06,
-      roughness: 0.05,
+      metalness: 0.1,
+      roughness: 0.06,
       transparent: true,
-      opacity: transmissionEnabled ? 0.26 : 0.22,
-      ior: 1.64,
-      iridescence: 0.72,
-      iridescenceIOR: 1.38,
-      iridescenceThicknessRange: [220, 440],
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      envMapIntensity: 2.15,
+      opacity: transmissionEnabled ? 0.24 : 0.2,
+      envMapIntensity: 2.0,
       depthWrite: false,
-      side: THREE.DoubleSide,
     });
 
     // Subtle thin-film Fresnel chromatic coating shell
@@ -637,8 +627,8 @@ export function HeroLensScene({
     materials.volumetricBeam.uniforms.uIntensity.value =
       smoothRange(openProgress, 0.12, 0.9) * fadeOut;
 
-    materials.frontOpticalGlass.opacity = (transmissionEnabled ? 0.32 : 0.26) * fadeOut;
-    materials.innerOpticalGlass.opacity = (transmissionEnabled ? 0.26 : 0.22) * fadeOut;
+    materials.frontOpticalGlass.opacity = (transmissionEnabled ? 0.34 : 0.28) * fadeOut;
+    materials.innerOpticalGlass.opacity = (transmissionEnabled ? 0.24 : 0.2) * fadeOut;
     materials.frontEngraving.opacity = 0.88 * fadeOut;
 
     if (outerParticlesRef.current) {

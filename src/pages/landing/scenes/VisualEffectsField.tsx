@@ -130,7 +130,7 @@ const VERTEX_SHADER = /* glsl */ `
       wDissolve * (22.0 + aSeed * 14.0);
 
     float baseSize = max(11.0, sizeFactor) * pulse;
-    float maxPt = wSmoke > 0.35 ? 28.0 : 15.0;
+    float maxPt = wSmoke > 0.35 ? 20.0 : 14.0;
     gl_PointSize = clamp((baseSize * uPixelRatio) / max(-mvPosition.z, 1.25), 1.6, maxPt);
 
     // Stage-aware warm color choreography + faux directional rim lighting on silhouette
@@ -171,17 +171,17 @@ const VERTEX_SHADER = /* glsl */ `
     // Lower alpha during billowing smoke so additive overlaps stay refined & milky, never harsh white
     float cloneFade = mix(1.0, 1.0 - absClone * 0.24, cloneSep * (1.0 - dissolveMask * 0.5));
     float stageAlpha =
-      wSphere * 0.82 +
-      wSmoke * 0.24 +
-      wTrails * 0.88 +
-      wSilhouette * 0.94 +
-      wClones * 0.84 +
-      wDissolve * (0.68 - 0.16 * localDissolve);
+      wSphere * 0.86 +
+      wSmoke * 0.30 +
+      wTrails * 0.90 +
+      wSilhouette * 0.96 +
+      wClones * 0.86 +
+      wDissolve * (0.72 - 0.16 * localDissolve);
     stageAlpha /= wSum;
 
     float twinkle = 0.72 + 0.28 * sin(aSeed * 29.0 + uTime * 2.0);
     vAlpha = uOpacity * stageAlpha * cloneFade * twinkle;
-    vSoftness = mix(1.85, 1.05, wSmoke);
+    vSoftness = mix(1.0, 0.0, wSmoke);
   }
 `;
 
@@ -196,7 +196,7 @@ const FRAGMENT_SHADER = /* glsl */ `
     if (dist > 0.5) discard;
 
     float radial = clamp(1.0 - dist * 2.0, 0.0, 1.0);
-    float falloff = pow(radial, vSoftness);
+    float falloff = mix(radial, radial * radial, vSoftness);
     vec3 col = mix(vColor, vec3(0.96, 0.93, 0.88), smoothstep(0.72, 1.0, radial) * 0.42);
     gl_FragColor = vec4(col, falloff * vAlpha);
   }

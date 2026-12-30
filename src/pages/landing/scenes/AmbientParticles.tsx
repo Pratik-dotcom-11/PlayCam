@@ -36,15 +36,15 @@ const AMBIENT_VERTEX = /* glsl */ `
     float dist = max(-mvPos.z, 0.8);
 
     // Subtle twinkle avoiding harsh strobing
-    float twinkle = 0.68 + 0.32 * sin(uTime * (0.75 + aDepthLayer * 1.1) + aPhase * 18.0);
-    vAlpha = twinkle * (0.22 + 0.38 * (1.0 - aDepthLayer * 0.35));
+    float twinkle = 0.72 + 0.28 * sin(uTime * (0.75 + aDepthLayer * 1.1) + aPhase * 18.0);
+    vAlpha = twinkle * (0.28 + 0.42 * (1.0 - aDepthLayer * 0.35));
 
     // Optical depth-of-field bokeh softening away from focal plane (~z = -8)
     float focalDelta = abs(dist - 8.5);
     vBlur = clamp(focalDelta / 16.0, 0.12, 0.92);
 
-    float pointSize = (22.0 * aScale * (1.0 + vBlur * 1.35)) * uPixelRatio / dist;
-    gl_PointSize = clamp(pointSize, 1.5, 42.0);
+    float pointSize = (18.0 * aScale * (1.0 + vBlur * 0.95)) * uPixelRatio / dist;
+    gl_PointSize = clamp(pointSize, 1.5, 24.0);
     gl_Position = projectionMatrix * mvPos;
   }
 `;

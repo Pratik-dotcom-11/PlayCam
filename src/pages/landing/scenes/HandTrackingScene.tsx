@@ -102,6 +102,7 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
   const reticleRefs = useRef<Array<THREE.Sprite | null>>([]);
   const coordSpriteRefs = useRef<Array<THREE.Sprite | null>>([]);
   const lastReadoutUpdateRef = useRef(0);
+  const readoutCursorRef = useRef(0);
 
   // Per-joint working buffers (zero per-frame allocations)
   const workingJoints = useMemo(
@@ -134,11 +135,12 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
 
     const wristCuff = new THREE.CylinderGeometry(0.5, 0.42, 0.42, 32, 1, true);
 
-    // Dynamic sculpted translucent palm plate (front + back faces)
+    // Dynamic sculpted translucent palm plate (front + back faces) with pre-allocated normals
     const palmGeo = new THREE.BufferGeometry();
     const palmVerts = new Float32Array(HAND_PALM_TRIANGLES.length * 2 * 3 * 3);
+    const palmNorms = new Float32Array(HAND_PALM_TRIANGLES.length * 2 * 3 * 3);
     palmGeo.setAttribute('position', new THREE.BufferAttribute(palmVerts, 3));
-    palmGeo.computeVertexNormals();
+    palmGeo.setAttribute('normal', new THREE.BufferAttribute(palmNorms, 3));
 
     // Fine internal skeletal + auxiliary palmar tracking lines
     const allLines = [...HAND_BONE_CONNECTIONS, ...HAND_AUX_TRACKING_LINES];
@@ -460,9 +462,11 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
     bonesMesh.instanceMatrix.needsUpdate = true;
     envMesh.instanceMatrix.needsUpdate = true;
 
-    // 3) Update dynamic sculpted double-sided palm plate
+    // 3) Update dynamic sculpted double-sided palm plate + normals inline (zero extra pass)
     const palmAttr = geometries.palmGeo.getAttribute('position') as THREE.BufferAttribute;
+    const normAttr = geometries.palmGeo.getAttribute('normal') as THREE.BufferAttribute;
     const palmArr = palmAttr.array as Float32Array;
+    const normArr = normAttr.array as Float32Array;
     const thickness = 0.085;
     let pOff = 0;
     for (let ti = 0; ti < HAND_PALM_TRIANGLES.length; ti++) {
@@ -474,31 +478,42 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
       _edgeA.subVectors(v1, v0);
       _edgeB.subVectors(v2, v0);
       _normal.crossVectors(_edgeA, _edgeB).normalize();
+      const nx = _normal.x;
+      const ny = _normal.y;
+      const nz = _normal.z;
 
       // Front palmar face
-      palmArr[pOff++] = v0.x + _normal.x * thickness;
-      palmArr[pOff++] = v0.y + _normal.y * thickness;
-      palmArr[pOff++] = v0.z + _normal.z * thickness;
-      palmArr[pOff++] = v1.x + _normal.x * thickness;
-      palmArr[pOff++] = v1.y + _normal.y * thickness;
-      palmArr[pOff++] = v1.z + _normal.z * thickness;
-      palmArr[pOff++] = v2.x + _normal.x * thickness;
-      palmArr[pOff++] = v2.y + _normal.y * thickness;
-      palmArr[pOff++] = v2.z + _normal.z * thickness;
+      palmArr[pOff] = v0.x + nx * thickness;
+      palmArr[pOff + 1] = v0.y + ny * thickness;
+      palmArr[pOff + 2] = v0.z + nz * thickness;
+      palmArr[pOff + 3] = v1.x + nx * thickness;
+      palmArr[pOff + 4] = v1.y + ny * thickness;
+      palmArr[pOff + 5] = v1.z + nz * thickness;
+      palmArr[pOff + 6] = v2.x + nx * thickness;
+      palmArr[pOff + 7] = v2.y + ny * thickness;
+      palmArr[pOff + 8] = v2.z + nz * thickness;
+      normArr[pOff] = nx; normArr[pOff + 1] = ny; normArr[pOff + 2] = nz;
+      normArr[pOff + 3] = nx; normArr[pOff + 4] = ny; normArr[pOff + 5] = nz;
+      normArr[pOff + 6] = nx; normArr[pOff + 7] = ny; normArr[pOff + 8] = nz;
+      pOff += 9;
 
       // Dorsal back face
-      palmArr[pOff++] = v0.x - _normal.x * thickness;
-      palmArr[pOff++] = v0.y - _normal.y * thickness;
-      palmArr[pOff++] = v0.z - _normal.z * thickness;
-      palmArr[pOff++] = v2.x - _normal.x * thickness;
-      palmArr[pOff++] = v2.y - _normal.y * thickness;
-      palmArr[pOff++] = v2.z - _normal.z * thickness;
-      palmArr[pOff++] = v1.x - _normal.x * thickness;
-      palmArr[pOff++] = v1.y - _normal.y * thickness;
-      palmArr[pOff++] = v1.z - _normal.z * thickness;
+      palmArr[pOff] = v0.x - nx * thickness;
+      palmArr[pOff + 1] = v0.y - ny * thickness;
+      palmArr[pOff + 2] = v0.z - nz * thickness;
+      palmArr[pOff + 3] = v2.x - nx * thickness;
+      palmArr[pOff + 4] = v2.y - ny * thickness;
+      palmArr[pOff + 5] = v2.z - nz * thickness;
+      palmArr[pOff + 6] = v1.x - nx * thickness;
+      palmArr[pOff + 7] = v1.y - ny * thickness;
+      palmArr[pOff + 8] = v1.z - nz * thickness;
+      normArr[pOff] = -nx; normArr[pOff + 1] = -ny; normArr[pOff + 2] = -nz;
+      normArr[pOff + 3] = -nx; normArr[pOff + 4] = -ny; normArr[pOff + 5] = -nz;
+      normArr[pOff + 6] = -nx; normArr[pOff + 7] = -ny; normArr[pOff + 8] = -nz;
+      pOff += 9;
     }
     palmAttr.needsUpdate = true;
-    geometries.palmGeo.computeVertexNormals();
+    normAttr.needsUpdate = true;
 
     // 4) Fine skeletal + auxiliary tracking lines
     const lineAttr = geometries.trackLinesGeo.getAttribute('position') as THREE.BufferAttribute;
@@ -562,11 +577,15 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
     dropAttr.needsUpdate = true;
     dropDotsMesh.instanceMatrix.needsUpdate = true;
 
-    // 7) Floating coordinate readouts + angled leader lines (canvas updates throttled to ~9 Hz)
+    // 7) Floating coordinate readouts + angled leader lines (staggered 1 upload per tick so GPU never spikes)
     const leaderAttr = geometries.leaderLinesGeo.getAttribute('position') as THREE.BufferAttribute;
     const lArr = leaderAttr.array as Float32Array;
-    const shouldRefreshLabels = t - lastReadoutUpdateRef.current > 0.11;
-    if (shouldRefreshLabels) lastReadoutUpdateRef.current = t;
+    let refreshIdx = -1;
+    if (!isNarrow && t - lastReadoutUpdateRef.current > 0.065) {
+      lastReadoutUpdateRef.current = t;
+      refreshIdx = readoutCursorRef.current % HAND_READOUT_SPECS.length;
+      readoutCursorRef.current = (refreshIdx + 1) % HAND_READOUT_SPECS.length;
+    }
 
     for (let i = 0; i < HAND_READOUT_SPECS.length; i++) {
       const spec = HAND_READOUT_SPECS[i];
@@ -589,7 +608,7 @@ export function HandTrackingScene({ scrollRef }: HandTrackingSceneProps) {
         sp.material.opacity = isNarrow ? 0 : visibility * smoothRange(assemble, 0.55, 0.98) * (1 - unfoldExit * 0.7) * 0.92;
       }
 
-      if (shouldRefreshLabels && !isNarrow) {
+      if (i === refreshIdx) {
         textures.readouts[i].update(joint.x, joint.y, joint.z);
       }
     }

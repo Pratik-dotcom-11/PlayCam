@@ -2,7 +2,6 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import type { RenderQualityTier } from '../../../core/types';
 import type { DeviceTier, ScrollState } from '../types';
 import { AmbientParticles } from './AmbientParticles';
@@ -47,84 +46,50 @@ const _lookTarget = new THREE.Vector3(0, 0, 0);
 const _heroAccentColor = new THREE.Color('#F3D7B6');
 const _portalAccentColor = new THREE.Color('#D8794D');
 
-function StudioEnvironment({ isSoftwareRenderer }: { readonly isSoftwareRenderer: boolean }) {
-  const { gl, scene, camera } = useThree();
+function StudioEnvironment() {
+  const { gl, scene } = useThree();
 
   useEffect(() => {
-    if (!isSoftwareRenderer) {
-      RectAreaLightUniformsLib.init();
-    }
-
     const pmrem = new THREE.PMREMGenerator(gl);
     const envScene = new RoomEnvironment();
-    const renderTarget = pmrem.fromScene(envScene, 0.035);
-    scene.environment = renderTarget.texture;
-    envScene.dispose();
 
-    // Pre-warm shaders once on hardware GPUs to prevent first-scroll compilation hitches
-    if (!isSoftwareRenderer) {
-      try {
-        gl.compile(scene, camera);
-      } catch {
-        // Ignore non-fatal compile pre-warm warnings
-      }
-    }
+    // Bake elongated warm & terracotta studio softboxes into the PMREM cubemap once
+    // for zero-cost per-frame metallic & glass specular ribbons (no RectAreaLight shader cost).
+    const topGeo = new THREE.PlaneGeometry(14, 3.2);
+    const topMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.25, 1.98), side: THREE.DoubleSide });
+    const topBox = new THREE.Mesh(topGeo, topMat);
+    topBox.position.set(0.5, 9.5, 5.5);
+    topBox.lookAt(0, 0, 0);
+    envScene.add(topBox);
+
+    const sideGeo = new THREE.PlaneGeometry(3.6, 11);
+    const sideMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.0, 1.25, 0.85), side: THREE.DoubleSide });
+    const sideBox = new THREE.Mesh(sideGeo, sideMat);
+    sideBox.position.set(-9.5, 1.2, 5.8);
+    sideBox.lookAt(0, 0, 0);
+    envScene.add(sideBox);
+
+    const renderTarget = pmrem.fromScene(envScene, 0.04);
+    scene.environment = renderTarget.texture;
+    topGeo.dispose();
+    topMat.dispose();
+    sideGeo.dispose();
+    sideMat.dispose();
+    envScene.dispose();
 
     return () => {
       scene.environment = null;
       renderTarget.dispose();
       pmrem.dispose();
     };
-  }, [gl, scene, camera, isSoftwareRenderer]);
+  }, [gl, scene]);
 
   return null;
 }
 
 /**
- * Studio softbox area lights for realistic elongated metallic & glass specular ribbons.
- * Mounted only on hardware GPUs to keep software WebGL responsive.
- */
-function StudioSoftboxes({ active }: { readonly active: boolean }) {
-  const topBoxRef = useRef<THREE.RectAreaLight>(null);
-  const sideBoxRef = useRef<THREE.RectAreaLight>(null);
-
-  useEffect(() => {
-    if (!active) return;
-    if (topBoxRef.current) {
-      topBoxRef.current.lookAt(0, 0, 0);
-    }
-    if (sideBoxRef.current) {
-      sideBoxRef.current.lookAt(0, 0, 0);
-    }
-  }, [active]);
-
-  if (!active) return null;
-
-  return (
-    <>
-      <rectAreaLight
-        ref={topBoxRef}
-        position={[0.5, 6.4, 3.8]}
-        width={9.5}
-        height={2.2}
-        intensity={2.6}
-        color="#FFF5E6"
-      />
-      <rectAreaLight
-        ref={sideBoxRef}
-        position={[-6.8, 0.8, 4.4]}
-        width={2.6}
-        height={8.2}
-        intensity={2.1}
-        color="#E5B692"
-      />
-    </>
-  );
-}
-
-/**
- * Paces software WebGL (SwiftShader/llvmpipe) via GPU fenceSync so the main thread
- * stays completely responsive to scroll and input events without hangs.
+ * Paces software WebGL (SwiftShader/llvmpipe) via GPU fenceSync after each frame
+ * draws so the main thread stays completely responsive to scroll and input events.
  */
 function SoftwareFramePacer({ active }: { readonly active: boolean }) {
   const { gl, invalidate } = useThree();
@@ -132,9 +97,10 @@ function SoftwareFramePacer({ active }: { readonly active: boolean }) {
   useEffect(() => {
     if (!active) return;
     let timerId = 0;
+    let rafId = 0;
     let cancelled = false;
 
-    const scheduleNext = () => {
+    const scheduleAfterDraw = () => {
       if (cancelled) return;
       const ctx = gl.getContext() as WebGL2RenderingContext;
       if (ctx && typeof ctx.fenceSync === 'function') {
@@ -153,9 +119,9 @@ function SoftwareFramePacer({ active }: { readonly active: boolean }) {
             timerId = window.setTimeout(() => {
               if (!cancelled) {
                 invalidate();
-                scheduleNext();
+                rafId = window.requestAnimationFrame(scheduleAfterDraw);
               }
-            }, 50);
+            }, 80);
           }
         };
         timerId = window.setTimeout(poll, 8);
@@ -163,18 +129,19 @@ function SoftwareFramePacer({ active }: { readonly active: boolean }) {
         timerId = window.setTimeout(() => {
           if (!cancelled) {
             invalidate();
-            scheduleNext();
+            rafId = window.requestAnimationFrame(scheduleAfterDraw);
           }
-        }, 65);
+        }, 80);
       }
     };
 
     invalidate();
-    scheduleNext();
+    rafId = window.requestAnimationFrame(scheduleAfterDraw);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timerId);
+      window.cancelAnimationFrame(rafId);
     };
   }, [active, gl, invalidate]);
 
@@ -189,58 +156,41 @@ export function LandingSceneController({
   transmissionEnabled,
   isSoftwareRenderer,
 }: LandingSceneControllerProps) {
-  const { camera, scene, gl } = useThree();
+  const { camera, scene, setDpr } = useThree();
   const keyLightRef = useRef<THREE.DirectionalLight>(null);
   const rimLightRef = useRef<THREE.PointLight>(null);
-  const chromaLightRef = useRef<THREE.PointLight>(null);
   const accentLightRef = useRef<THREE.PointLight>(null);
   const prevProgressRef = useRef(0);
   const camRollRef = useRef(0);
   const frameEmaRef = useRef(16.6);
   const slowStreakRef = useRef(0);
-  const fastStreakRef = useRef(0);
-  const activeDprRef = useRef(maxDpr);
-
-  useEffect(() => {
-    activeDprRef.current = maxDpr;
-  }, [maxDpr]);
+  const steppedDownRef = useRef(false);
 
   const counts = useMemo(() => {
     if (deviceTier === 'mobile' || qualityTier === 'compatible') {
-      return { ambient: 340, lensOrbit: 85, fxParticles: 1300 };
+      return { ambient: 220, lensOrbit: 68, fxParticles: 950 };
     }
     if (deviceTier === 'tablet' || qualityTier === 'balanced') {
-      return { ambient: 600, lensOrbit: 135, fxParticles: 2400 };
+      return { ambient: 400, lensOrbit: 110, fxParticles: 1600 };
     }
-    return { ambient: 980, lensOrbit: 190, fxParticles: 4000 };
+    return { ambient: 650, lensOrbit: 160, fxParticles: 2600 };
   }, [deviceTier, qualityTier]);
 
   useFrame((state, rawDelta) => {
     if (!scrollRef.current.isActive) return;
 
-    // Adaptive dynamic DPR scaler for real hardware GPUs (zero React re-renders)
-    if (!isSoftwareRenderer && rawDelta > 0 && rawDelta < 0.25) {
-      const ms = rawDelta * 1000;
-      frameEmaRef.current = frameEmaRef.current * 0.92 + ms * 0.08;
-      if (frameEmaRef.current > 42) {
+    // One-way safety DPR step-down if real hardware GPU sustains >46ms/frame
+    // (avoids framebuffer thrashing / upward oscillation hitches).
+    if (!isSoftwareRenderer && !steppedDownRef.current && maxDpr > 1 && rawDelta > 0 && rawDelta < 0.25) {
+      frameEmaRef.current = frameEmaRef.current * 0.94 + rawDelta * 1000 * 0.06;
+      if (frameEmaRef.current > 46) {
         slowStreakRef.current += rawDelta;
-        fastStreakRef.current = 0;
-        if (slowStreakRef.current > 1.5 && activeDprRef.current > 0.85) {
-          activeDprRef.current = Math.max(0.85, Number((activeDprRef.current - 0.15).toFixed(2)));
-          gl.setPixelRatio(activeDprRef.current);
-          slowStreakRef.current = 0;
-        }
-      } else if (frameEmaRef.current < 20) {
-        fastStreakRef.current += rawDelta;
-        slowStreakRef.current = 0;
-        if (fastStreakRef.current > 2.8 && activeDprRef.current < maxDpr) {
-          activeDprRef.current = Math.min(maxDpr, Number((activeDprRef.current + 0.1).toFixed(2)));
-          gl.setPixelRatio(activeDprRef.current);
-          fastStreakRef.current = 0;
+        if (slowStreakRef.current > 2.5) {
+          steppedDownRef.current = true;
+          setDpr(1);
         }
       } else {
         slowStreakRef.current = 0;
-        fastStreakRef.current = 0;
       }
     }
 
@@ -354,11 +304,6 @@ export function LandingSceneController({
       rimLightRef.current.color.copy(_rimCurrent);
       rimLightRef.current.intensity = 2.4 + Math.sin(p * Math.PI * 5.0) * 0.55;
     }
-    if (chromaLightRef.current) {
-      chromaLightRef.current.position.x = 3.8 + Math.cos(t * 0.34) * 1.5;
-      chromaLightRef.current.position.y = -1.8 + Math.sin(t * 0.27) * 1.1;
-      chromaLightRef.current.intensity = p < 0.2 ? 2.6 : 1.75;
-    }
     if (accentLightRef.current) {
       if (p < 0.22) {
         const openP = Math.max(0, Math.min(1, (p - 0.015) / 0.13));
@@ -371,14 +316,14 @@ export function LandingSceneController({
           THREE.MathUtils.lerp(isNarrow ? -1.5 : -0.9, 2.0, Math.max(0, Math.min(1, p / 0.165))),
         );
         accentLightRef.current.distance = 8;
-        accentLightRef.current.intensity = (1.8 + openP * 8.0) * fadeOut;
+        accentLightRef.current.intensity = (2.0 + openP * 8.2) * fadeOut;
       } else if (p > 0.81) {
         const enter = Math.max(0, Math.min(1, (p - 0.82) / 0.085));
         const openP = Math.max(0, Math.min(1, (p - 0.885) / 0.11));
         accentLightRef.current.color.copy(_portalAccentColor);
         accentLightRef.current.position.set(0, 0, -2.0 + openP * 1.45);
         accentLightRef.current.distance = 14;
-        accentLightRef.current.intensity = (3.0 + openP * 9.0) * enter;
+        accentLightRef.current.intensity = (3.2 + openP * 9.0) * enter;
       } else {
         accentLightRef.current.intensity = 0;
       }
@@ -389,39 +334,29 @@ export function LandingSceneController({
     <>
       <color attach="background" args={['#171715']} />
       <fogExp2 attach="fog" args={['#171715', 0.044]} />
-      <StudioEnvironment isSoftwareRenderer={isSoftwareRenderer} />
-      <StudioSoftboxes active={!isSoftwareRenderer} />
+      <StudioEnvironment />
       <SoftwareFramePacer active={isSoftwareRenderer} />
 
-      <hemisphereLight args={['#EFE6D8', '#1C1A16', 0.68]} />
+      <hemisphereLight args={['#EFE6D8', '#22201B', 0.82]} />
       <directionalLight
         ref={keyLightRef}
         position={[5.5, 4.5, 6]}
-        intensity={2.15}
+        intensity={2.4}
         color="#FFF2DE"
       />
-      <directionalLight position={[-6.5, 2.5, -4]} intensity={1.15} color="#DED6C6" />
-      <directionalLight position={[0, -5, 4]} intensity={0.45} color="#8B927E" />
+      <directionalLight position={[-6.5, 2.0, -4]} intensity={1.35} color="#DED6C6" />
       <pointLight
         ref={rimLightRef}
         position={[-3.2, 1.6, 3.2]}
-        intensity={2.4}
+        intensity={2.8}
         distance={16}
         decay={2}
         color="#D8794D"
       />
       <pointLight
-        ref={chromaLightRef}
-        position={[3.8, -1.8, 3.6]}
-        intensity={2.4}
-        distance={15}
-        decay={2}
-        color="#C6D47B"
-      />
-      <pointLight
         ref={accentLightRef}
         position={[1.58, 0, -0.5]}
-        intensity={1.8}
+        intensity={2.0}
         distance={8}
         decay={2}
         color="#F3D7B6"

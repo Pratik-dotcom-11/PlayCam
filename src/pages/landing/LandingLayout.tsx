@@ -9,7 +9,7 @@ interface LandingLayoutProps {
 export function LandingLayout({ children }: LandingLayoutProps) {
   return (
     <div className="min-h-screen bg-[#171715] text-[#F1EDE4] flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-[rgba(241,237,228,0.10)] bg-[#171715]/90 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[rgba(241,237,228,0.10)] bg-[#171715]/96">
         <div className="mx-auto max-w-6xl px-6 h-16 flex items-center justify-between gap-8">
           <Link
             to={ROUTES.landing}

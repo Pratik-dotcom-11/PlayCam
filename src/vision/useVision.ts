@@ -187,21 +187,38 @@ export function useVision({
     let vfcId = 0;
     let lastStatusPush = 0;
 
-    const syncCanvasSize = () => {
-      const rect = canvas.getBoundingClientRect();
-      const targetW = Math.max(1, Math.round(rect.width));
-      const targetH = Math.max(1, Math.round(rect.height));
+    let cachedWidth = Math.max(1, canvas.width || Math.round(canvas.clientWidth) || 1);
+    let cachedHeight = Math.max(1, canvas.height || Math.round(canvas.clientHeight) || 1);
+
+    const applyCanvasSize = (w: number, h: number) => {
+      const targetW = Math.max(1, Math.round(w));
+      const targetH = Math.max(1, Math.round(h));
+      cachedWidth = targetW;
+      cachedHeight = targetH;
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
         canvas.height = targetH;
         optionsRef.current.effectManager?.resize(targetW, targetH);
       }
-      return { width: targetW, height: targetH };
     };
+
+    const initialRect = canvas.getBoundingClientRect();
+    applyCanvasSize(initialRect.width, initialRect.height);
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver((entries) => {
+            const entry = entries[0];
+            if (!entry) return;
+            applyCanvasSize(entry.contentRect.width, entry.contentRect.height);
+          })
+        : null;
+    resizeObserver?.observe(canvas);
 
     const runStep = () => {
       if (cancelled) return;
-      const { width, height } = syncCanvasSize();
+      const width = cachedWidth;
+      const height = cachedHeight;
       const opts = optionsRef.current;
       const nowMs = performance.now();
 
@@ -305,6 +322,7 @@ export function useVision({
       vfcId = video.requestVideoFrameCallback(onVideoFrame);
       return () => {
         cancelled = true;
+        resizeObserver?.disconnect();
         video.cancelVideoFrameCallback?.(vfcId);
       };
     }
@@ -319,6 +337,7 @@ export function useVision({
     rafId = requestAnimationFrame(onRaf);
     return () => {
       cancelled = true;
+      resizeObserver?.disconnect();
       cancelAnimationFrame(rafId);
     };
   }, [cameraActive, videoRef, overlayCanvasRef]);

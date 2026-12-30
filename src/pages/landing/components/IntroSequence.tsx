@@ -199,10 +199,10 @@ export function IntroSequence({ onComplete }: IntroSequenceProps) {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
 
-        for (let l = 4; l >= 1; l--) {
-          ctx.globalAlpha = depthAlpha * (0.14 - l * 0.02);
+        for (let l = 2; l >= 1; l--) {
+          ctx.globalAlpha = depthAlpha * (0.14 - l * 0.03);
           ctx.fillStyle = l % 2 === 0 ? '#D8794D' : '#8B927E';
-          ctx.fillText(PRODUCT_IDENTITY.name, centerX + l * 1.4, centerY + l * 1.4);
+          ctx.fillText(PRODUCT_IDENTITY.name, centerX + l * 1.8, centerY + l * 1.8);
         }
 
         ctx.globalAlpha = depthAlpha;

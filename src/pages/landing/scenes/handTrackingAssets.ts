@@ -246,8 +246,14 @@ export function createCoordLabelResource(code: string, label: string): CoordLabe
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
 
+  let lastText = '';
+
   const draw = (x: number, y: number, z: number) => {
     if (!ctx) return;
+    const fmt = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}`;
+    const nextText = `X ${fmt(x)}  Y ${fmt(y)}  Z ${fmt(z)}`;
+    if (nextText === lastText) return;
+    lastText = nextText;
     ctx.clearRect(0, 0, width, height);
 
     // Subtle dark warm backing plate with minimal corner ticks
@@ -283,8 +289,7 @@ export function createCoordLabelResource(code: string, label: string): CoordLabe
     // Live coordinates
     ctx.font = '500 17px "JetBrains Mono", monospace';
     ctx.fillStyle = 'rgba(168, 163, 152, 0.94)';
-    const fmt = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}`;
-    ctx.fillText(`X ${fmt(x)}  Y ${fmt(y)}  Z ${fmt(z)}`, 20, 48);
+    ctx.fillText(nextText, 20, 48);
 
     texture.needsUpdate = true;
   };
