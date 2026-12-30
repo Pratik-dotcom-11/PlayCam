@@ -2,6 +2,7 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ChapterOverlays } from './components/ChapterOverlays';
+import { CinematicScrollControl } from './components/CinematicScrollControl';
 import { IntroSequence } from './components/IntroSequence';
 import { LandingFooter } from './components/LandingFooter';
 import { LandingNav } from './components/LandingNav';
@@ -51,7 +52,39 @@ export function LandingPage() {
   const [activeSection, setActiveSection] = useState<LandingSectionId>('hero');
   const [scrolled, setScrolled] = useState(false);
   const [activeFormationIndex, setActiveFormationIndex] = useState(0);
+  const [isAutoScrolling, setIsAutoScrolling] = useState(false);
+  const [reelEnded, setReelEnded] = useState(false);
+  const [reelSpeed, setReelSpeed] = useState<1 | 1.5 | 2>(1);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const autoScrollProgressRef = useRef(0);
+  const reelSpeedRef = useRef<1 | 1.5 | 2>(1);
+  reelSpeedRef.current = reelSpeed;
+
+  const stopAutoScroll = useCallback(() => {
+    setIsAutoScrolling(false);
+  }, []);
+
+  const handleTogglePlay = useCallback(() => {
+    if (isAutoScrolling) {
+      setIsAutoScrolling(false);
+      return;
+    }
+
+    const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    if (maxScroll <= 1) return;
+
+    // If at or near the bottom, smoothly return to the top and replay from frame 1
+    if (reelEnded || window.scrollY >= maxScroll - 8) {
+      setReelEnded(false);
+      autoScrollProgressRef.current = 0;
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    }
+    setIsAutoScrolling(true);
+  }, [isAutoScrolling, reelEnded]);
+
+  const handleCycleSpeed = useCallback(() => {
+    setReelSpeed((prev) => (prev === 1 ? 1.5 : prev === 1.5 ? 2 : 1));
+  }, []);
 
   const handleIntroComplete = useCallback(() => {
     try {
@@ -64,6 +97,8 @@ export function LandingPage() {
   }, []);
 
   const handleNavigate = useCallback((id: LandingSectionId) => {
+    setIsAutoScrolling(false);
+    setReelEnded(false);
     const target = document.getElementById(id);
     if (!target) return;
     target.scrollIntoView({
@@ -111,9 +146,14 @@ export function LandingPage() {
         onUpdate: (self) => {
           const p = self.progress;
           scrollRef.current.progress = p;
+          autoScrollProgressRef.current = p;
 
           if (progressBarRef.current) {
             progressBarRef.current.style.transform = `scaleX(${p})`;
+          }
+
+          if (p < 0.985) {
+            setReelEnded((prev) => (prev ? false : prev));
           }
 
           const isScrolled = p > 0.015;
@@ -160,6 +200,125 @@ export function LandingPage() {
       ctx.revert();
     };
   }, [reducedMotion]);
+
+  // Cinematic auto-scroll dolly loop with chapter breathing rhythm and instant user-interrupt pause
+  useEffect(() => {
+    if (!isAutoScrolling) return;
+
+    const getMaxScroll = () =>
+      Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+
+    let rafId = 0;
+    let lastTime = performance.now();
+    let elapsed = 0;
+    let subPixelY = window.scrollY;
+
+    // Gentle slowdown near key narrative focal beats (mirrors a camera director's dolly shot)
+    const focalBeats = [0.02, 0.2, 0.39, 0.62, 0.8, 0.96];
+    const baseDurationSec = 38;
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+      elapsed += dt;
+
+      const maxScroll = getMaxScroll();
+      if (maxScroll <= 1) {
+        setIsAutoScrolling(false);
+        return;
+      }
+
+      const norm = Math.max(0, Math.min(1, subPixelY / maxScroll));
+
+      // Smooth ramp-in when Play begins (0 -> 1 over 0.75s)
+      const rampIn = Math.min(1, elapsed / 0.75);
+      const easedRamp = rampIn * rampIn * (3 - 2 * rampIn);
+
+      // Gentle deceleration near the end portal arrival
+      const tailEase = norm > 0.92 ? Math.max(0.32, 1 - ((norm - 0.92) / 0.08) * 0.68) : 1;
+
+      // Subtle breathing cadence dipping speed slightly through each chapter reveal
+      let beatDip = 0;
+      for (let i = 0; i < focalBeats.length; i++) {
+        const dist = Math.abs(norm - focalBeats[i]);
+        if (dist < 0.075) {
+          beatDip = Math.max(beatDip, Math.cos((dist / 0.075) * (Math.PI / 2)) * 0.32);
+        }
+      }
+      const cadence = 1 - beatDip;
+
+      const velocityPx = (maxScroll / baseDurationSec) * reelSpeedRef.current * easedRamp * cadence * tailEase;
+      subPixelY = Math.min(maxScroll, subPixelY + velocityPx * dt);
+      autoScrollProgressRef.current = subPixelY / maxScroll;
+
+      window.scrollTo({ top: subPixelY, behavior: 'instant' as ScrollBehavior });
+
+      if (subPixelY >= maxScroll - 0.5) {
+        setIsAutoScrolling(false);
+        setReelEnded(true);
+        return;
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const handleUserInterrupt = () => stopAutoScroll();
+    const handleKeyInterrupt = (event: KeyboardEvent) => {
+      if (
+        event.key === 'ArrowDown' ||
+        event.key === 'ArrowUp' ||
+        event.key === 'PageDown' ||
+        event.key === 'PageUp' ||
+        event.key === 'Home' ||
+        event.key === 'End' ||
+        event.key === ' '
+      ) {
+        stopAutoScroll();
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState !== 'visible') stopAutoScroll();
+    };
+
+    window.addEventListener('wheel', handleUserInterrupt, { passive: true });
+    window.addEventListener('touchmove', handleUserInterrupt, { passive: true });
+    window.addEventListener('keydown', handleKeyInterrupt);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('wheel', handleUserInterrupt);
+      window.removeEventListener('touchmove', handleUserInterrupt);
+      window.removeEventListener('keydown', handleKeyInterrupt);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [isAutoScrolling, stopAutoScroll]);
+
+  // Press "P" anywhere on the landing page to toggle cinematic auto-scroll
+  useEffect(() => {
+    if (showIntro) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.key.toLowerCase() === 'p') {
+        event.preventDefault();
+        handleTogglePlay();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showIntro, handleTogglePlay]);
 
   return (
     <div className="relative min-h-screen bg-[#171715] text-[#F1EDE4] overflow-x-clip">
@@ -212,6 +371,17 @@ export function LandingPage() {
       </main>
 
       <LandingFooter />
+
+      {!showIntro ? (
+        <CinematicScrollControl
+          isPlaying={isAutoScrolling}
+          isEnded={reelEnded}
+          speed={reelSpeed}
+          progressRef={autoScrollProgressRef}
+          onTogglePlay={handleTogglePlay}
+          onCycleSpeed={handleCycleSpeed}
+        />
+      ) : null}
     </div>
   );
 }

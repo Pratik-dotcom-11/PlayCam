@@ -5,7 +5,7 @@ import { PRODUCT_IDENTITY, ROUTES } from '../../../core/config/app';
 export function LandingFooter() {
   return (
     <footer className="relative z-20 border-t border-[rgba(241,237,228,0.12)] bg-transparent">
-      <div className="mx-auto max-w-[1440px] px-6 sm:px-10 lg:px-14 py-12 sm:py-16 grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-10 items-end">
+      <div className="mx-auto max-w-[1440px] px-6 sm:px-10 lg:px-14 pt-12 pb-24 sm:pt-16 sm:pb-24 grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-10 items-end">
         <div className="md:col-span-7 flex flex-col gap-2">
           <span className="font-display text-[15px] font-semibold tracking-[-0.02em] text-[#F1EDE4]">
             {PRODUCT_IDENTITY.name}

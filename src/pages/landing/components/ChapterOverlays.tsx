@@ -37,7 +37,7 @@ function ChapterOverlaysInner({
               id={section.id}
               data-section-id={section.id}
               aria-labelledby={`heading-${section.id}`}
-              className="relative w-full min-h-[108vh] flex flex-col justify-between px-6 sm:px-10 lg:px-14 pt-24 sm:pt-28 pb-10 sm:pb-14"
+              className="relative w-full min-h-[108vh] flex flex-col justify-between px-6 sm:px-10 lg:px-14 pt-24 sm:pt-28 pb-24 sm:pb-24"
             >
               <div className="relative mx-auto w-full max-w-[1440px] flex-1 flex flex-col justify-between gap-12">
                 {/* Top chapter hairline cue */}
