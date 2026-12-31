@@ -117,7 +117,7 @@ export class AirSpaceRenderer {
 
     // 1. 5-Target Interactive Calibration Layer (Centre + 4 Corners)
     if (lifecycle === 'calibrating') {
-      this.drawCalibrationTargets(ctx, w, h, calibration, hands, preferences);
+      this.drawCalibrationTargets(ctx, w, h, safeVW, safeVH, calibration, hands, preferences);
     }
 
     // 2. Refined face mesh, bounding brackets, iris rings, and projected 3D head-orientation triad
@@ -214,6 +214,11 @@ export class AirSpaceRenderer {
     if (preferences.showDeveloperDiagnostics && perfOverlay) {
       this.drawPerfOverlay(ctx, w, h, perfOverlay, landmarkAgeMs);
     }
+
+    // 8. Developer-only Cursor Test Mode (shows L8 -> cursor alignment tether & raw/calibrated coords)
+    if (preferences.cursorTestMode) {
+      this.drawCursorTestOverlay(ctx, w, h, safeVW, safeVH, cursor, preferences.mirrored);
+    }
   }
 
   /**
@@ -241,6 +246,8 @@ export class AirSpaceRenderer {
     ctx: CanvasRenderingContext2D,
     w: number,
     h: number,
+    videoW: number,
+    videoH: number,
     calibration: AirCalibrationData,
     hands: readonly AirHandLandmarkFrame[],
     preferences: AirSpaceUserPreferences,
@@ -339,11 +346,12 @@ export class AirSpaceRenderer {
       }
     }
 
-    const tip = hands[0]?.indexTip;
+    const tip = hands[0]?.rawIndexTip ?? hands[0]?.indexTip;
     if (tip) {
-      const visX = preferences.mirrored ? 1 - tip.x : tip.x;
-      const px = visX * w;
-      const py = tip.y * h;
+      // Exact object-cover projection matching the <video> preview regardless of aspect ratio
+      const tipPx = cameraPointToOverlayPixel(tip, w, h, videoW, videoH, preferences.mirrored);
+      const px = tipPx.x;
+      const py = tipPx.y;
       ctx.strokeStyle = 'rgba(23, 23, 21, 0.72)';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
@@ -1160,6 +1168,109 @@ export class AirSpaceRenderer {
     ctx.fillText(lines[1], x + 10, y + 31);
     ctx.fillStyle = '#8B927E';
     ctx.fillText(lines[2], x + 10, y + 46);
+    ctx.restore();
+  }
+
+  private drawCursorTestOverlay(
+    ctx: CanvasRenderingContext2D,
+    canvasW: number,
+    canvasH: number,
+    videoW: number,
+    videoH: number,
+    cursor: AirCursorCoordinates,
+    mirrored: boolean,
+  ): void {
+    const dbg = cursor.debug;
+    ctx.save();
+
+    // Draw L8 raw fingertip marker + dashed alignment line to displayed cursor dot
+    if (cursor.cameraPoint) {
+      const rawPx = cameraPointToOverlayPixel(
+        cursor.cameraPoint,
+        canvasW,
+        canvasH,
+        videoW,
+        videoH,
+        mirrored,
+      );
+
+      // Dashed tether line showing exact offset between L8 and displayed cursor
+      if (cursor.active) {
+        ctx.strokeStyle = 'rgba(216, 121, 77, 0.85)';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(rawPx.x, rawPx.y);
+        ctx.lineTo(cursor.screenPoint.x, cursor.screenPoint.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Highlighted MediaPipe Landmark 8 ring
+      ctx.strokeStyle = '#171715';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(rawPx.x, rawPx.y, 7, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#C6D47B';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(rawPx.x, rawPx.y, 7, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.font = '600 9.5px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#171715';
+      ctx.fillRect(rawPx.x + 10, rawPx.y - 8, 26, 14);
+      ctx.fillStyle = '#C6D47B';
+      ctx.fillText('L8', rawPx.x + 14, rawPx.y + 2);
+    }
+
+    // Compact Cursor Test Mode readout (top-left corner below workspace bar)
+    const boxW = Math.min(canvasW - 24, 340);
+    const boxH = 82;
+    const x = 14;
+    const y = Math.max(76, canvasH - boxH - 14);
+
+    ctx.fillStyle = 'rgba(23, 23, 21, 0.90)';
+    ctx.strokeStyle = 'rgba(198, 212, 123, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.fillRect(x, y, boxW, boxH);
+    ctx.strokeRect(x, y, boxW, boxH);
+
+    ctx.font = '600 9.5px "JetBrains Mono", monospace';
+    ctx.fillStyle = '#C6D47B';
+    ctx.fillText(
+      `CURSOR TEST MODE · ${dbg?.trackingStatus ?? 'idle'} · ${dbg?.updateHz ?? 0} Hz`,
+      x + 10,
+      y + 16,
+    );
+
+    ctx.font = '400 9.5px "JetBrains Mono", monospace';
+    ctx.fillStyle = '#F1EDE4';
+    const rawStr =
+      dbg && dbg.rawCameraX !== null && dbg.rawCameraY !== null
+        ? `${dbg.rawCameraX.toFixed(3)}, ${dbg.rawCameraY.toFixed(3)}`
+        : '—';
+    ctx.fillText(`RAW L8   : ${rawStr} (${mirrored ? 'mirrored' : 'raw'})`, x + 10, y + 32);
+
+    const calStr = cursor.calibratedPoint
+      ? `${cursor.calibratedPoint.x.toFixed(3)}, ${cursor.calibratedPoint.y.toFixed(3)}`
+      : '—';
+    ctx.fillText(`CAL      : ${calStr} [${dbg?.mappingMode ?? 'none'}]`, x + 10, y + 48);
+
+    ctx.fillText(
+      `DISPLAY  : ${cursor.screenPoint.x}px, ${cursor.screenPoint.y}px`,
+      x + 10,
+      y + 62,
+    );
+
+    ctx.fillStyle = '#8B927E';
+    ctx.fillText(
+      `HAND LOCK: ${dbg?.lockedHandId ?? 'none'} (${cursor.preferredHandUsed ?? '—'})`,
+      x + 10,
+      y + 75,
+    );
     ctx.restore();
   }
 }

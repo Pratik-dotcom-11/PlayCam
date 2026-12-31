@@ -84,6 +84,8 @@ export interface AirHandLandmarkFrame {
   readonly wrist: CameraNormalizedPoint | null;
   readonly thumbTip: CameraNormalizedPoint | null;
   readonly indexTip: CameraNormalizedPoint | null;
+  /** Unsmoothed raw MediaPipe landmark 8 for single-stage low-latency precision cursor tracking. */
+  readonly rawIndexTip?: CameraNormalizedPoint | null;
   readonly fingerTips: AirHandFingerTips;
   readonly fingerGroups: AirHandFingerGroups;
   readonly palmCenter: CameraNormalizedPoint | null;
@@ -336,6 +338,17 @@ export type AirCursorVisualState =
   | 'dragging'
   | 'tracking_lost';
 
+export interface AirCursorDebugInfo {
+  readonly rawCameraX: number | null;
+  readonly rawCameraY: number | null;
+  readonly coverVisualX: number | null;
+  readonly coverVisualY: number | null;
+  readonly lockedHandId: string | null;
+  readonly trackingStatus: string;
+  readonly updateHz: number;
+  readonly mappingMode: 'affine' | 'bounds' | 'cover_direct' | 'head' | 'gaze' | 'none';
+}
+
 export interface AirCursorCoordinates {
   readonly active: boolean;
   readonly source: AirPointerSource;
@@ -350,6 +363,8 @@ export interface AirCursorCoordinates {
   readonly isSelecting: boolean;
   readonly precisionMode: boolean;
   readonly preferredHandUsed: 'Left' | 'Right' | 'Unknown' | null;
+  readonly validatingReacquire?: boolean;
+  readonly debug?: AirCursorDebugInfo;
 }
 
 export type AirInteractionEventKind =
@@ -513,6 +528,17 @@ export interface AirCalibrationTargetSample {
   readonly completed: boolean;
 }
 
+export interface AirAffineTransform {
+  /** screenNormX = a * visualX + b * visualY + tx */
+  readonly a: number;
+  readonly b: number;
+  readonly tx: number;
+  /** screenNormY = c * visualX + d * visualY + ty */
+  readonly c: number;
+  readonly d: number;
+  readonly ty: number;
+}
+
 export interface AirCalibrationData {
   readonly completed: boolean;
   readonly step: AirCalibrationStep;
@@ -524,6 +550,8 @@ export interface AirCalibrationData {
   readonly neutralHeadPose: HeadOrientation;
   readonly neutralGazeOffset: { readonly horizontal: number; readonly vertical: number };
   readonly reachBounds: AirCalibrationBounds;
+  readonly affineTransform?: AirAffineTransform | null;
+  readonly calibratedWithMirrored?: boolean;
   readonly baselinePinchRatio: number;
   readonly errorReason: string | null;
   readonly calibratedAtMs: number | null;
@@ -654,6 +682,7 @@ export interface AirSpaceUserPreferences {
   readonly lowLightCompensation: boolean;
   readonly soundFeedback: boolean;
   readonly showDeveloperDiagnostics: boolean;
+  readonly cursorTestMode?: boolean;
   readonly inferenceIntervalMs: number;
   readonly tutorialCompleted: boolean;
   readonly tutorialDismissed: boolean;

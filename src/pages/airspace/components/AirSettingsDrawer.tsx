@@ -676,6 +676,14 @@ export function AirSettingsDrawer({
                       onUpdatePreferences({ showDeveloperDiagnostics })
                     }
                   />
+                  <SettingToggle
+                    label="Cursor test mode"
+                    description="Highlight index fingertip (L8), tether line to cursor dot, and raw/calibrated coordinates."
+                    checked={Boolean(preferences.cursorTestMode)}
+                    onChange={(cursorTestMode) =>
+                      onUpdatePreferences({ cursorTestMode })
+                    }
+                  />
                   {preferences.showDeveloperDiagnostics ? (
                     <div className="bg-[#24231F] border border-[rgba(241,237,228,0.10)] p-3.5 font-mono text-[11px] text-[#D9D3C7] space-y-1.5 tabular-nums">
                       <div className="flex justify-between">

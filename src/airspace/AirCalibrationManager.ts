@@ -4,7 +4,8 @@ import {
   DEFAULT_CALIBRATION_DATA,
   createDefaultCalibrationTargets,
 } from './AirSpaceSettings';
-import { cameraToMirroredVisual } from './coordinates';
+import { extractRawIndexFingertip } from './AirIndexFingerTracker';
+import { cameraToCoverVisual, cameraToMirroredVisual, solveAffineTransform } from './coordinates';
 import type {
   AirCalibrationBounds,
   AirCalibrationData,
@@ -16,6 +17,10 @@ import type {
   AirHeadPose,
 } from './types';
 
+/**
+ * Selects the active controlling hand.
+ * Strictly respects explicit 'Right' / 'Left' preference (never falls back to the opposite hand).
+ */
 export function selectPreferredHand(
   hands: readonly AirHandLandmarkFrame[],
   preferredHand: 'auto' | 'Right' | 'Left',
@@ -23,7 +28,7 @@ export function selectPreferredHand(
   if (hands.length === 0) return null;
   if (preferredHand !== 'auto') {
     const exact = hands.find((h) => h.handedness === preferredHand);
-    if (exact) return exact;
+    return exact ?? null;
   }
   return hands[0];
 }
@@ -31,22 +36,72 @@ export function selectPreferredHand(
 const REQUIRED_STEADY_SAMPLES = 16;
 const MIN_MANUAL_SAMPLES = 4;
 
+interface RawTargetSample {
+  visualX: number;
+  visualY: number;
+  rawX: number;
+  rawY: number;
+  conf: number;
+  pinch: number;
+}
+
+function median(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) * 0.5 : sorted[mid];
+}
+
+/**
+ * Rejects outlier fingertip captures using Median Absolute Deviation (MAD)
+ * so single-frame landmark glitches never skew calibration targets.
+ */
+function robustAverageSamples(samples: readonly RawTargetSample[]): {
+  visualX: number;
+  visualY: number;
+  rawX: number;
+  rawY: number;
+  conf: number;
+  pinch: number;
+} {
+  const medVX = median(samples.map((s) => s.visualX));
+  const medVY = median(samples.map((s) => s.visualY));
+  const dists = samples.map((s) => Math.hypot(s.visualX - medVX, s.visualY - medVY));
+  const mad = Math.max(0.008, median(dists));
+  const threshold = mad * 2.5;
+
+  const inliers = samples.filter((_, i) => dists[i] <= threshold);
+  const pool = inliers.length >= 2 ? inliers : samples;
+  const n = pool.length;
+
+  return {
+    visualX: pool.reduce((s, p) => s + p.visualX, 0) / n,
+    visualY: pool.reduce((s, p) => s + p.visualY, 0) / n,
+    rawX: pool.reduce((s, p) => s + p.rawX, 0) / n,
+    rawY: pool.reduce((s, p) => s + p.rawY, 0) / n,
+    conf: pool.reduce((s, p) => s + p.conf, 0) / n,
+    pinch: pool.reduce((s, p) => s + p.pinch, 0) / n,
+  };
+}
+
 /**
  * Interactive 5-Target Spatial Calibration Manager (Centre + 4 Corners).
- * Captures real index-fingertip camera coordinates for each target, checks hand stability
- * and tracking confidence, validates usable movement bounds, and refuses automatic
- * completion without real tracking input.
+ * Captures real MediaPipe landmark 8 (index fingertip) positions in object-cover visual space,
+ * rejects outliers via MAD filtering, computes a 2D least-squares affine mapping + fallback bounds,
+ * preserves mirror polarity, and refuses automatic completion without real tracking input.
  */
 export class AirCalibrationManager {
   private data: AirCalibrationData;
-  private targetSamples: Array<{ visualX: number; visualY: number; rawX: number; rawY: number; conf: number; pinch: number }> = [];
+  private targetSamples: RawTargetSample[] = [];
   private lastSamplePoint: { x: number; y: number } | null = null;
   private neutralHeadAccum = { yaw: 0, pitch: 0, roll: 0, count: 0 };
   private neutralGazeAccum = { h: 0, v: 0, count: 0 };
   private pinchReleaseSeen = true;
+  private calibratedWithMirrored = true;
 
   constructor(initial?: AirCalibrationData | null) {
     this.data = initial ? { ...initial } : { ...DEFAULT_CALIBRATION_DATA };
+    this.calibratedWithMirrored = initial?.calibratedWithMirrored ?? true;
   }
 
   public getData(): AirCalibrationData {
@@ -68,6 +123,8 @@ export class AirCalibrationManager {
       activeTargetProgress: 0,
       trackingReadyForSample: false,
       targets: createDefaultCalibrationTargets(),
+      affineTransform: null,
+      calibratedWithMirrored: this.calibratedWithMirrored,
       errorReason: null,
       calibratedAtMs: null,
     };
@@ -83,6 +140,10 @@ export class AirCalibrationManager {
     readonly confidenceThreshold: number;
     readonly preferredHand: 'auto' | 'Right' | 'Left';
     readonly isPinching?: boolean;
+    readonly videoWidth?: number;
+    readonly videoHeight?: number;
+    readonly viewportWidth?: number;
+    readonly viewportHeight?: number;
   }): AirCalibrationData {
     if (this.data.step === 'complete' || this.data.step === 'failed') {
       return this.data;
@@ -96,13 +157,18 @@ export class AirCalibrationManager {
       confidenceThreshold,
       preferredHand,
       isPinching = false,
+      videoWidth = 0,
+      videoHeight = 0,
+      viewportWidth = 0,
+      viewportHeight = 0,
     } = options;
+
+    this.calibratedWithMirrored = mirrored;
 
     if (!isPinching) {
       this.pinchReleaseSeen = true;
     }
 
-    // Opportunistically sample neutral head pose & gaze during center step
     if (this.data.step === 'center') {
       if (headPose.available) {
         this.neutralHeadAccum.yaw += headPose.orientation.yaw;
@@ -118,7 +184,7 @@ export class AirCalibrationManager {
     }
 
     const primaryHand = selectPreferredHand(hands, preferredHand);
-    const tip = primaryHand?.indexTip ?? null;
+    const tip = primaryHand ? extractRawIndexFingertip(primaryHand) : null;
     const minNeededConf = Math.max(0.25, confidenceThreshold * 0.78);
 
     if (!primaryHand || !tip || primaryHand.confidence < minNeededConf) {
@@ -130,13 +196,17 @@ export class AirCalibrationManager {
       return this.data;
     }
 
-    const visual = cameraToMirroredVisual(tip, mirrored);
+    // Use exact object-cover visual coordinates when video/viewport dimensions are available
+    // so calibration coordinates match the displayed <video> preview identically.
+    const visual =
+      videoWidth > 0 && videoHeight > 0 && viewportWidth > 0 && viewportHeight > 0
+        ? cameraToCoverVisual(tip, mirrored, videoWidth, videoHeight, viewportWidth, viewportHeight)
+        : cameraToMirroredVisual({ space: 'camera', x: tip.x, y: tip.y, z: tip.z }, mirrored);
 
-    // Check dwell steadiness between successive frames while aiming at current target
     if (this.lastSamplePoint) {
       const dist = Math.hypot(visual.x - this.lastSamplePoint.x, visual.y - this.lastSamplePoint.y);
-      if (dist > 0.045) {
-        // User is actively moving their hand between targets: restart hold dwell cleanly
+      if (dist > 0.048) {
+        // User is moving between targets: restart hold dwell cleanly
         this.targetSamples = [];
       }
     }
@@ -194,7 +264,6 @@ export class AirCalibrationManager {
       neutralGazeOffset: gazeCenter,
     };
 
-    // Lock current target automatically after steady dwell OR deliberate fresh pinch with enough samples
     const pinchCommitReady =
       isPinching && this.pinchReleaseSeen && this.targetSamples.length >= MIN_MANUAL_SAMPLES;
     if (this.targetSamples.length >= REQUIRED_STEADY_SAMPLES || pinchCommitReady) {
@@ -207,9 +276,6 @@ export class AirCalibrationManager {
     return this.data;
   }
 
-  /**
-   * Allows manual confirmation of the active target strictly when real fingertip samples exist.
-   */
   public captureCurrentTargetManual(): { readonly ok: boolean; readonly reason?: string } {
     if (this.data.step === 'complete' || this.data.step === 'failed') {
       return { ok: false, reason: 'Calibration is not in an active target capture step.' };
@@ -234,20 +300,14 @@ export class AirCalibrationManager {
       return this.data;
     }
 
-    const count = this.targetSamples.length;
-    const avgVX = this.targetSamples.reduce((s, p) => s + p.visualX, 0) / count;
-    const avgVY = this.targetSamples.reduce((s, p) => s + p.visualY, 0) / count;
-    const avgRX = this.targetSamples.reduce((s, p) => s + p.rawX, 0) / count;
-    const avgRY = this.targetSamples.reduce((s, p) => s + p.rawY, 0) / count;
-    const avgConf = this.targetSamples.reduce((s, p) => s + p.conf, 0) / count;
-    const avgPinch = this.targetSamples.reduce((s, p) => s + p.pinch, 0) / count;
+    const avg = robustAverageSamples(this.targetSamples);
 
     const lockedTarget: AirCalibrationTargetSample = {
       ...this.data.targets[activeId],
-      capturedVisualX: Number(avgVX.toFixed(4)),
-      capturedVisualY: Number(avgVY.toFixed(4)),
-      sampleCount: count,
-      confidence: Number(avgConf.toFixed(2)),
+      capturedVisualX: Number(avg.visualX.toFixed(4)),
+      capturedVisualY: Number(avg.visualY.toFixed(4)),
+      sampleCount: this.targetSamples.length,
+      confidence: Number(avg.conf.toFixed(2)),
       completed: true,
     };
 
@@ -258,13 +318,12 @@ export class AirCalibrationManager {
 
     const nextNeutralHand =
       activeId === 'center'
-        ? { space: 'camera' as const, x: avgRX, y: avgRY, z: 0 }
+        ? { space: 'camera' as const, x: avg.rawX, y: avg.rawY, z: 0 }
         : this.data.neutralHandPoint;
 
     const nextPinchRatio =
-      activeId === 'center' ? Number(avgPinch.toFixed(3)) : this.data.baselinePinchRatio;
+      activeId === 'center' ? Number(avg.pinch.toFixed(3)) : this.data.baselinePinchRatio;
 
-    // Reset per-target accumulator for next target
     this.targetSamples = [];
     this.lastSamplePoint = null;
 
@@ -296,6 +355,7 @@ export class AirCalibrationManager {
     const tr = targets.top_right;
     const br = targets.bottom_right;
     const bl = targets.bottom_left;
+    const center = targets.center;
 
     if (
       tl.capturedVisualX === null ||
@@ -312,6 +372,7 @@ export class AirCalibrationManager {
         completed: false,
         step: 'failed',
         targets,
+        affineTransform: null,
         errorReason: 'Not all corner targets captured valid tracking samples.',
       };
       return this.data;
@@ -325,27 +386,36 @@ export class AirCalibrationManager {
     const spanX = rightX - leftX;
     const spanY = bottomY - topY;
 
-    // Validate usable non-collapsed movement range across all four corners
     if (spanX < 0.08 || spanY < 0.06) {
       this.data = {
         ...this.data,
         completed: false,
         step: 'failed',
         targets,
+        affineTransform: null,
         activeTargetProgress: 0,
         errorReason:
           spanX < 0
-            ? 'Horizontal range appeared inverted. Check Mirror Correction setting or point toward left then right targets.'
-            : 'Captured hand movement range was too narrow. Stretch smoothly toward each corner target and recalibrate.',
+            ? 'Horizontal range appeared inverted. Check Mirror setting or point left then right and recalibrate.'
+            : 'Captured hand movement range was too narrow. Move comfortably toward each corner target and recalibrate.',
       };
       return this.data;
     }
 
-    // Targets sit at ergonomic screen margins [0.12..0.88] X and [0.14..0.86] Y.
-    // Extrapolate smoothly to [0..1] viewport edges so users reach 100% of edges without leaving camera view.
+    // Solve 2D least-squares affine mapping from all 5 valid points (center + 4 corners)
+    const pairs = [center, tl, tr, br, bl]
+      .filter((t) => t.capturedVisualX !== null && t.capturedVisualY !== null)
+      .map((t) => ({
+        visualX: t.capturedVisualX as number,
+        visualY: t.capturedVisualY as number,
+        screenX: t.screenNormX,
+        screenY: t.screenNormY,
+      }));
+    const affineTransform = solveAffineTransform(pairs);
+
+    // Also compute extrapolated reachBounds fallback for legacy compatibility
     const marginPadX = spanX * (0.12 / 0.76);
     const marginPadY = spanY * (0.14 / 0.72);
-
     const reachBounds: AirCalibrationBounds = {
       minX: Math.max(0.01, Number((leftX - marginPadX).toFixed(4))),
       maxX: Math.min(0.99, Number((rightX + marginPadX).toFixed(4))),
@@ -361,6 +431,8 @@ export class AirCalibrationManager {
       targets,
       neutralHandPoint,
       reachBounds,
+      affineTransform,
+      calibratedWithMirrored: this.calibratedWithMirrored,
       baselinePinchRatio,
       errorReason: null,
       calibratedAtMs: Date.now(),
@@ -368,11 +440,8 @@ export class AirCalibrationManager {
     return this.data;
   }
 
-  /**
-   * Preserves fallback skip-to-workspace for experienced users using stored calibration,
-   * while marking uncalibrated if never completed before.
-   */
   public loadPersisted(saved: AirCalibrationData): void {
     this.data = { ...saved };
+    this.calibratedWithMirrored = saved.calibratedWithMirrored ?? true;
   }
 }

@@ -1359,6 +1359,10 @@ export class AirSpaceController {
           confidenceThreshold: prefs.confidenceThreshold,
           preferredHand: prefs.preferredHand,
           isPinching: gestureNow.kind === 'pinch_select_start',
+          videoWidth: video.videoWidth,
+          videoHeight: video.videoHeight,
+          viewportWidth: this.viewportSize.width,
+          viewportHeight: this.viewportSize.height,
         });
         if (updated.completed) {
           this.settings.saveStoredCalibration(updated);
@@ -1490,12 +1494,17 @@ export class AirSpaceController {
         preferences: effectiveCursorPrefs,
         viewportWidth: this.viewportSize.width,
         viewportHeight: this.viewportSize.height,
+        videoWidth: video.videoWidth,
+        videoHeight: video.videoHeight,
         isSelecting:
           this.latestGesture.isPinching &&
           prefs.gestureMappings.pinch === 'click_or_drag',
         dwellProgress: this.latestDwellProgress,
         nowMs,
       });
+      this.lastBaseCursor = baseCursor;
+    } else if (pointerEnabled && prefs.inputMode === 'hands_free') {
+      baseCursor = this.cursorController.interpolate(nowMs, prefs.reducedMotion);
       this.lastBaseCursor = baseCursor;
     }
 

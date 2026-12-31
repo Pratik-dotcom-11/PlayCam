@@ -217,6 +217,7 @@ export class AirHandTracker {
       const wristLm = lms[HAND_LANDMARK_INDICES.wrist] ?? null;
       const thumbLm = lms[HAND_LANDMARK_INDICES.thumbTip] ?? null;
       const indexLm = lms[HAND_LANDMARK_INDICES.indexTip] ?? null;
+      const rawIndexLm = hand.landmarks[HAND_LANDMARK_INDICES.indexTip] ?? null;
       const middleLm = lms[HAND_LANDMARK_INDICES.middleTip] ?? null;
       const ringLm = lms[HAND_LANDMARK_INDICES.ringTip] ?? null;
       const pinkyLm = lms[HAND_LANDMARK_INDICES.pinkyTip] ?? null;
@@ -229,6 +230,7 @@ export class AirHandTracker {
         wrist: wristLm ? createCameraPoint(wristLm) : null,
         thumbTip: thumbLm ? createCameraPoint(thumbLm) : null,
         indexTip: indexLm ? createCameraPoint(indexLm) : null,
+        rawIndexTip: rawIndexLm ? createCameraPoint(rawIndexLm) : null,
         fingerTips: {
           thumbTip: thumbLm ? createCameraPoint(thumbLm) : null,
           indexTip: indexLm ? createCameraPoint(indexLm) : null,

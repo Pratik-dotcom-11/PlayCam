@@ -1,6 +1,11 @@
 export { AirCalibrationManager, selectPreferredHand } from './AirCalibrationManager';
 export { AirCameraManager } from './AirCameraManager';
 export { AirCursorController } from './AirCursorController';
+export {
+  IndexFingertipTracker,
+  extractRawIndexFingertip,
+  type IndexFingertipSample,
+} from './AirIndexFingerTracker';
 export { AirFaceTracker } from './AirFaceTracker';
 export {
   AirGestureRecognizer,
@@ -59,19 +64,26 @@ export { playAirSpaceCue, type AirSoundCue } from './AirSoundFeedback';
 export { AirWindowManager } from './AirWindowManager';
 export { PLAYCAM_AMBIENT_TRACKS, PlayCamMediaPlayer } from './PlayCamMediaPlayer';
 export {
+  applyAffineTransform,
   calibratedToNormalizedViewport,
   cameraPointToOverlayPixel,
   cameraToCalibratedMovement,
+  cameraToCoverVisual,
   cameraToMirroredVisual,
   cameraToNormalizedViewport,
   clamp01,
   createCameraPoint,
+  mapCameraPointToViewport,
   mirroredVisualToCalibrated,
   normalizedViewportToScreen,
   screenToInteractionPoint,
+  solveAffineTransform,
+  type UnifiedMapOptions,
+  type UnifiedMapResult,
 } from './coordinates';
 export { INTERACTION_PRIORITY } from './types';
 export type {
+  AirAffineTransform,
   AirCalibrationBounds,
   AirCalibrationData,
   AirCalibrationStep,
@@ -84,6 +96,7 @@ export type {
   AirCreativeCanvasState,
   AirCursorAppearance,
   AirCursorCoordinates,
+  AirCursorDebugInfo,
   AirCursorVisualState,
   AirDeckTab,
   AirFaceBoundingBox,
