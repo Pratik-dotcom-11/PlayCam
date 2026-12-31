@@ -137,7 +137,9 @@ export class AirPerformanceManager {
   }
 
   private evaluateTier(): void {
-    const refMs = this.emaHandMs ?? this.emaCombinedMs ?? 0;
+    const handRef = this.emaHandMs ?? 0;
+    const combinedRef = (this.emaCombinedMs ?? 0) * 0.72;
+    const refMs = Math.max(handRef, combinedRef);
     const target: AirPerfTier =
       refMs > 28 ? 'lite' : refMs > 16 ? 'balanced' : 'high';
 
@@ -159,9 +161,9 @@ export class AirPerformanceManager {
     if (needHighRateFace) {
       return this.tier === 'high' ? 1 : 2;
     }
-    if (this.tier === 'high') return 2;
-    if (this.tier === 'balanced') return 3;
-    return 5;
+    if (this.tier === 'high') return 3;
+    if (this.tier === 'balanced') return 5;
+    return 8;
   }
 
   public shouldRunFace(seq: number, needHighRateFace: boolean): boolean {

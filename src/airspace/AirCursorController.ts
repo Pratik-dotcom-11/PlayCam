@@ -167,8 +167,8 @@ export class AirCursorController {
       return this.lastActiveCursor;
     }
 
-    // Fast time-based catch-up (~10 ms time constant) — crisp, no trailing float
-    const gain = 1 - Math.exp(-dt / 0.011);
+    // Fast time-based catch-up (~6.5 ms time constant) — crisp, zero trailing float
+    const gain = 1 - Math.exp(-dt / 0.0065);
     this.smoothedNorm = {
       space: 'normalized',
       x: clamp01(this.smoothedNorm.x + dx * gain),
@@ -347,12 +347,12 @@ export class AirCursorController {
 
     if (this.hadSignalLoss) {
       this.hadSignalLoss = false;
-      this.reacquireBlendRemaining = 5;
+      this.reacquireBlendRemaining = 3;
       // Prime One Euro filters from current safe position so re-acquisition never snaps
       this.filterX.reset();
       this.filterY.reset();
-      this.filterX.filter(this.smoothedNorm.x, 1 / 60, 1.5, 20);
-      this.filterY.filter(this.smoothedNorm.y, 1 / 60, 1.5, 20);
+      this.filterX.filter(this.smoothedNorm.x, 1 / 60, 2.2, 48);
+      this.filterY.filter(this.smoothedNorm.y, 1 / 60, 2.2, 48);
     }
 
     this.lastCalibrated = calibratedPoint;
@@ -384,8 +384,8 @@ export class AirCursorController {
       if (dist <= effectiveDeadZone) {
         // Hold rock steady inside micro-tremor dead zone
         this.targetNorm = this.smoothedNorm;
-      } else if (this.reacquireBlendRemaining > 0) {
-        // Smooth anti-jump glide when hand re-enters frame after tracking loss
+      } else if (this.reacquireBlendRemaining > 0 && dist > 0.16) {
+        // Smooth anti-jump glide only when hand re-enters far from the last safe position
         this.reacquireBlendRemaining -= 1;
         const glideAlpha = 0.28;
         const gx = clamp01(this.smoothedNorm.x + dx * glideAlpha);
@@ -394,24 +394,23 @@ export class AirCursorController {
         this.smoothedNorm = this.targetNorm;
         this.filterX.reset();
         this.filterY.reset();
-        this.filterX.filter(gx, dtSec, 1.8, 35);
-        this.filterY.filter(gy, dtSec, 1.8, 35);
+        this.filterX.filter(gx, dtSec, 2.4, 56);
+        this.filterY.filter(gy, dtSec, 2.4, 56);
       } else {
-        // Remove dead-zone step bias so motion starts seamlessly right past dead zone
-        const excessRatio = effectiveDeadZone > 0 ? Math.max(0, (dist - effectiveDeadZone) / dist) : 1;
-        const adjustedX = clamp01(this.smoothedNorm.x + dx * excessRatio);
-        const adjustedY = clamp01(this.smoothedNorm.y + dy * excessRatio);
+        // Once moving outside micro-tremor dead zone, track the TRUE fingertip coordinate
+        // with zero dead-zone bias subtraction so the cursor never permanently trails behind.
+        this.reacquireBlendRemaining = 0;
 
         // User smoothing preference mapped into One Euro cutoff:
-        // Steady at rest (low minCutoff), immediate on fast sweeps & reversals (high beta).
-        const smoothScale = Math.max(0.55, Math.min(2.0, 0.7 + preferences.cursorSmoothing * 1.7));
-        const minCutoff = preferences.precisionMode ? 1.05 * smoothScale : 1.65 * smoothScale;
-        const beta = preferences.precisionMode ? 24 * smoothScale : 44 * smoothScale;
+        // Steady at rest (low minCutoff), immediate on slow moves, fast sweeps & reversals (high beta).
+        const smoothScale = Math.max(0.6, Math.min(2.2, 0.75 + preferences.cursorSmoothing * 1.8));
+        const minCutoff = preferences.precisionMode ? 1.8 * smoothScale : 2.6 * smoothScale;
+        const beta = preferences.precisionMode ? 40 * smoothScale : 68 * smoothScale;
 
-        const fx = clamp01(this.filterX.filter(adjustedX, dtSec, minCutoff, beta, 1.4));
-        const fy = clamp01(this.filterY.filter(adjustedY, dtSec, minCutoff, beta, 1.4));
+        const fx = clamp01(this.filterX.filter(nextTargetNorm.x, dtSec, minCutoff, beta, 1.6));
+        const fy = clamp01(this.filterY.filter(nextTargetNorm.y, dtSec, minCutoff, beta, 1.6));
 
-        this.targetNorm = { space: 'normalized', x: adjustedX, y: adjustedY };
+        this.targetNorm = nextTargetNorm;
         this.smoothedNorm = { space: 'normalized', x: fx, y: fy };
       }
     }

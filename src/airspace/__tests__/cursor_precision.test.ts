@@ -5,6 +5,7 @@ import {
   AirCursorController,
   DEFAULT_AIRSPACE_PREFERENCES,
   DEFAULT_CALIBRATION_DATA,
+  DEFAULT_GESTURE_MAPPINGS,
   IndexFingertipTracker,
   cameraToCoverVisual,
   mapCameraPointToViewport,
@@ -257,7 +258,10 @@ test('AirCursorController responds cleanly to fast reversals, populates L8 debug
     dwellProgress: 0,
     nowMs: 133,
   });
-  assert.ok(rightStep.normalizedPoint.x > 0.72, `expected fast right response > 0.72, got ${rightStep.normalizedPoint.x}`);
+  assert.ok(
+    rightStep.normalizedPoint.x > 0.65 && rightStep.normalizedPoint.x < 0.73,
+    `expected 1:1 mirrored fingertip response near 0.70, got ${rightStep.normalizedPoint.x}`,
+  );
   assert.equal(rightStep.debug?.rawCameraX, 0.3);
   assert.equal(rightStep.debug?.lockedHandId, 'Right-1');
 
@@ -290,3 +294,56 @@ test('AirCursorController responds cleanly to fast reversals, populates L8 debug
     'expected interpolate() to converge toward latest left target',
   );
 });
+
+test('Uncalibrated cover_direct aligns cursor 1:1 with index fingertip and pointing never shrinks to Precision Mode', () => {
+  assert.equal(DEFAULT_GESTURE_MAPPINGS.pointing, 'none');
+
+  // 4:3 webcam in 16:9 viewport: raw (0.35, 0.30) mirrored
+  const mapped = mapCameraPointToViewport({
+    point: { space: 'camera', x: 0.35, y: 0.30, z: 0 },
+    mirrored: true,
+    videoWidth: 640,
+    videoHeight: 480,
+    viewportWidth: 1280,
+    viewportHeight: 720,
+    calibration: DEFAULT_CALIBRATION_DATA,
+  });
+  assert.equal(mapped.mappingMode, 'cover_direct');
+  assert.ok(
+    Math.abs(mapped.normalized.x - mapped.coverVisual.x) < 0.001,
+    `expected exact 1:1 X alignment (${mapped.coverVisual.x}), got ${mapped.normalized.x}`,
+  );
+  assert.ok(
+    Math.abs(mapped.normalized.y - mapped.coverVisual.y) < 0.001,
+    `expected exact 1:1 Y alignment (${mapped.coverVisual.y}), got ${mapped.normalized.y}`,
+  );
+
+  // Slow continuous finger motion (0.005/frame) must NOT freeze or trail behind default deadZone
+  const ctrl = new AirCursorController();
+  let lastX = 0.5;
+  for (let i = 0; i < 10; i++) {
+    const rawX = 0.5 - i * 0.005; // mirrored moves right +0.005 per frame
+    const out = ctrl.update({
+      enabled: true,
+      hands: [makeHand(rawX, 0.5)],
+      headPose: IDLE_HEAD,
+      gaze: IDLE_GAZE,
+      calibration: DEFAULT_CALIBRATION_DATA,
+      preferences: DEFAULT_AIRSPACE_PREFERENCES,
+      viewportWidth: 1280,
+      viewportHeight: 720,
+      videoWidth: 640,
+      videoHeight: 480,
+      isSelecting: false,
+      dwellProgress: 0,
+      nowMs: 100 + i * 33,
+    });
+    lastX = out.normalizedPoint.x;
+  }
+  const targetX = 0.5 + 9 * 0.005; // 0.545
+  assert.ok(
+    Math.abs(lastX - targetX) < 0.012,
+    `expected slow fingertip tracking near ${targetX.toFixed(3)}, got ${lastX.toFixed(3)}`,
+  );
+});
+

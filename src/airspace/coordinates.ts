@@ -337,14 +337,14 @@ export function mapCameraPointToViewport(options: UnifiedMapOptions): UnifiedMap
     );
     mappingMode = 'bounds';
   } else {
-    // Uncalibrated: map through cover-visual space with reachBounds so cursor stays aligned
-    // with the displayed preview while still reaching screen edges smoothly.
-    calibrated = mirroredVisualToCalibrated(
-      coverVisual.x,
-      coverVisual.y,
-      calibration.reachBounds,
-      movementRange,
-    );
+    // Uncalibrated: align cursor 1:1 with the displayed object-cover index fingertip
+    // so the cursor dot sits directly on the user's real finger instead of drifting via arbitrary bounds.
+    const safeRange = Math.max(0.55, Math.min(1.5, movementRange));
+    calibrated = {
+      space: 'calibrated',
+      x: clamp01(0.5 + (coverVisual.x - 0.5) / safeRange),
+      y: clamp01(0.5 + (coverVisual.y - 0.5) / safeRange),
+    };
     mappingMode = 'cover_direct';
   }
 

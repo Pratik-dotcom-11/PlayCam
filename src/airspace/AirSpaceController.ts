@@ -1475,10 +1475,12 @@ export class AirSpaceController {
           ? prefs.gestureMappings[this.latestGesture.gestureName]
           : 'none';
 
-      // Held precision gesture temporarily enables precision cursor scaling without clobbering user preference
+      // Never let ordinary index-finger pointing shrink the cursor into 0.48x center-pulled Precision Mode.
+      // Explicit precisionMode toggle in settings remains available for users who want slower damping.
       const precisionFromGesture =
         this.lifecycle === 'active' &&
         activeAction === 'precision_mode_hold' &&
+        this.latestGesture.gestureName !== 'pointing' &&
         (this.latestGesture.state === 'ACTIVATED' || this.latestGesture.state === 'HOLDING');
 
       const effectiveCursorPrefs: AirSpaceUserPreferences = precisionFromGesture

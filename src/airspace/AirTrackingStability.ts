@@ -241,14 +241,14 @@ export class AirHandStabilityFilter {
         let minCutoff: number;
         let beta: number;
         if (FINGERTIP_INDICES.has(i)) {
-          minCutoff = 1.85 * snappyScale;
-          beta = 40 * snappyScale;
+          minCutoff = 2.4 * snappyScale;
+          beta = 58 * snappyScale;
         } else if (WRIST_PALM_INDICES.has(i)) {
-          minCutoff = 1.15 * snappyScale;
-          beta = 26 * snappyScale;
+          minCutoff = 1.25 * snappyScale;
+          beta = 28 * snappyScale;
         } else {
-          minCutoff = 1.45 * snappyScale;
-          beta = 32 * snappyScale;
+          minCutoff = 1.65 * snappyScale;
+          beta = 38 * snappyScale;
         }
 
         nextLandmarks[i] = {

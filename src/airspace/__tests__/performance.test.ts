@@ -100,13 +100,13 @@ test('AirHandStabilityFilter passes rapid sweeps without dropping frames and rej
 test('AirPerformanceManager adapts face cadence and tier with hysteresis under load', () => {
   const perf = new AirPerformanceManager();
 
-  // Default high tier: face runs every 2 frames when hand is driving, every frame when face is needed
-  assert.equal(perf.getFaceEveryNFrames(false), 2);
+  // Default high tier: face runs every 3 frames when hand is driving, every frame when face is needed
+  assert.equal(perf.getFaceEveryNFrames(false), 3);
   assert.equal(perf.getFaceEveryNFrames(true), 1);
   assert.equal(perf.shouldRunFace(1, false), true);
-  assert.equal(perf.shouldRunFace(2, false), true);
-  assert.equal(perf.shouldRunFace(3, false), false);
-  assert.equal(perf.shouldRunFace(4, false), true);
+  assert.equal(perf.shouldRunFace(2, false), false);
+  assert.equal(perf.shouldRunFace(3, false), true);
+  assert.equal(perf.shouldRunFace(4, false), false);
 
   // Record 20 slow hand frames (~34ms) -> transitions to 'lite' tier after hysteresis
   for (let i = 0; i < 20; i++) {
@@ -115,7 +115,7 @@ test('AirPerformanceManager adapts face cadence and tier with hysteresis under l
   }
   const liteMetrics = perf.getMetrics(false);
   assert.equal(liteMetrics.perfTier, 'lite');
-  assert.equal(liteMetrics.faceEveryNFrames, 5);
+  assert.equal(liteMetrics.faceEveryNFrames, 8);
   assert.equal(perf.shouldDownscaleInput(1280), true);
   assert.equal(perf.shouldDownscaleInput(640), false);
 
