@@ -16,6 +16,20 @@ import type {
   AirSpaceUserPreferences,
 } from './types';
 
+export interface AirPerfOverlayData {
+  readonly cameraFps: number | null;
+  readonly handFps: number | null;
+  readonly faceFps: number | null;
+  readonly renderFps: number | null;
+  readonly handMs: number | null;
+  readonly faceMs: number | null;
+  readonly emaHandMs: number | null;
+  readonly pending: number;
+  readonly skips: number;
+  readonly tier: 'high' | 'balanced' | 'lite';
+  readonly faceEveryN: number;
+}
+
 export interface AirRenderFrameParams {
   readonly canvas: HTMLCanvasElement;
   readonly videoWidth: number;
@@ -34,6 +48,8 @@ export interface AirRenderFrameParams {
   readonly scrollState?: AirScrollState;
   readonly activeSliderId?: string | null;
   readonly feedbackBanner?: AirFeedbackBanner | null;
+  readonly landmarkAgeMs?: number | null;
+  readonly perfOverlay?: AirPerfOverlayData;
 }
 
 const TIP_INDICES = new Set([4, 8, 12, 16, 20]);
@@ -75,6 +91,8 @@ export class AirSpaceRenderer {
       scrollState,
       activeSliderId,
       feedbackBanner,
+      landmarkAgeMs = null,
+      perfOverlay,
     } = params;
 
     const ctx = canvas.getContext('2d');
@@ -117,8 +135,17 @@ export class AirSpaceRenderer {
       );
     }
 
-    // 3. Multi-hand skeletal tracking (all 21 landmarks per hand, depth-tiered bones)
-    if (preferences.showTrackingOverlay) {
+    // 3. Multi-hand skeletal tracking (fade/hide stale frames so skeleton never freezes behind hand)
+    const hideStaleHand = landmarkAgeMs !== null && landmarkAgeMs > 260;
+    const staleAlpha =
+      landmarkAgeMs !== null && landmarkAgeMs > 110
+        ? Math.max(0.32, 1 - (landmarkAgeMs - 110) / 210)
+        : 1;
+    if (preferences.showTrackingOverlay && !hideStaleHand && hands.length > 0) {
+      if (staleAlpha < 0.99) {
+        ctx.save();
+        ctx.globalAlpha = staleAlpha;
+      }
       for (let idx = 0; idx < hands.length; idx++) {
         this.drawHand(
           ctx,
@@ -133,6 +160,9 @@ export class AirSpaceRenderer {
           gesture.gestureName,
           preferences.showDeveloperDiagnostics,
         );
+      }
+      if (staleAlpha < 0.99) {
+        ctx.restore();
       }
     }
 
@@ -178,6 +208,11 @@ export class AirSpaceRenderer {
         scrollState ?? null,
         feedbackBanner ?? null,
       );
+    }
+
+    // 7. Developer-only real performance telemetry strip (never shown in normal UX)
+    if (preferences.showDeveloperDiagnostics && perfOverlay) {
+      this.drawPerfOverlay(ctx, w, h, perfOverlay, landmarkAgeMs);
     }
   }
 
@@ -527,16 +562,19 @@ export class AirSpaceRenderer {
     ctx.save();
 
     if (preferences.showFaceMesh) {
-      // Whisper-quiet structural tessellation
-      ctx.strokeStyle = 'rgba(241, 237, 228, 0.085)';
-      ctx.lineWidth = 0.65;
-      ctx.beginPath();
-      for (const conn of FaceLandmarker.FACE_LANDMARKS_TESSELATION) {
-        if (conn.start >= count || conn.end >= count) continue;
-        ctx.moveTo(this.facePxX[conn.start], this.facePxY[conn.start]);
-        ctx.lineTo(this.facePxX[conn.end], this.facePxY[conn.end]);
+      // Skip expensive ~2,556-segment full tessellation during normal rendering to preserve 60fps.
+      // Draw lightweight contour, eyes, lips, and iris rings; full mesh only in Developer Diagnostics.
+      if (preferences.showDeveloperDiagnostics) {
+        ctx.strokeStyle = 'rgba(241, 237, 228, 0.08)';
+        ctx.lineWidth = 0.65;
+        ctx.beginPath();
+        for (const conn of FaceLandmarker.FACE_LANDMARKS_TESSELATION) {
+          if (conn.start >= count || conn.end >= count) continue;
+          ctx.moveTo(this.facePxX[conn.start], this.facePxY[conn.start]);
+          ctx.lineTo(this.facePxX[conn.end], this.facePxY[conn.end]);
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
 
       // Warm terracotta face contour
       ctx.strokeStyle = 'rgba(216, 121, 77, 0.44)';
@@ -1088,6 +1126,40 @@ export class AirSpaceRenderer {
       ctx.fillText(secondaryLine, hudX + 12, hudY + 42);
     }
 
+    ctx.restore();
+  }
+
+  private drawPerfOverlay(
+    ctx: CanvasRenderingContext2D,
+    canvasW: number,
+    canvasH: number,
+    perf: AirPerfOverlayData,
+    landmarkAgeMs: number | null,
+  ): void {
+    const lines = [
+      `CAM ${perf.cameraFps ?? '—'} fps · HAND ${perf.handFps ?? '—'} fps · FACE ${perf.faceFps ?? '—'} fps · REND ${perf.renderFps ?? '—'} fps`,
+      `INF hand ${perf.handMs ?? '—'}ms (ema ${perf.emaHandMs ?? '—'}) · face ${perf.faceMs ?? '—'}ms · age ${landmarkAgeMs ?? '—'}ms`,
+      `TIER ${perf.tier.toUpperCase()} · face 1/${perf.faceEveryN} · pending ${perf.pending} · skips ${perf.skips}`,
+    ];
+    const boxW = Math.min(canvasW - 24, 396);
+    const boxH = 54;
+    const x = Math.max(12, canvasW - boxW - 14);
+    const y = Math.max(12, canvasH - boxH - 14);
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(23, 23, 21, 0.88)';
+    ctx.strokeStyle = 'rgba(241, 237, 228, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.fillRect(x, y, boxW, boxH);
+    ctx.strokeRect(x, y, boxW, boxH);
+
+    ctx.font = '500 9.5px "JetBrains Mono", monospace';
+    ctx.fillStyle = '#C6D47B';
+    ctx.fillText(lines[0], x + 10, y + 16);
+    ctx.fillStyle = '#F1EDE4';
+    ctx.fillText(lines[1], x + 10, y + 31);
+    ctx.fillStyle = '#8B927E';
+    ctx.fillText(lines[2], x + 10, y + 46);
     ctx.restore();
   }
 }

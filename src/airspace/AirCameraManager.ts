@@ -101,9 +101,9 @@ export class AirCameraManager {
   public async requestAndStart(config: Partial<CameraConstraintsConfig> = {}): Promise<MediaStream> {
     this.hadActiveStream = false;
     const stream = await this.service.start({
-      idealWidth: 1280,
-      idealHeight: 720,
-      idealFrameRate: 30,
+      idealWidth: 640,
+      idealHeight: 480,
+      idealFrameRate: 60,
       ...config,
     });
 

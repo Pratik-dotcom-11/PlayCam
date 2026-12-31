@@ -21,6 +21,7 @@ export interface HandTrackerOptions {
   readonly minTrackingConfidence: number;
   readonly smoothingAlpha: number;
   readonly preferredDelegate: 'GPU' | 'CPU';
+  readonly skipSmoothing?: boolean;
 }
 
 export class HandTrackerService {
@@ -30,9 +31,11 @@ export class HandTrackerService {
   private loadPromise: Promise<void> | null = null;
   private loadToken = 0;
   private readonly smoother: LandmarkSmoother;
+  private skipSmoothing: boolean;
 
-  constructor(alpha = 0.42) {
+  constructor(alpha = 0.42, skipSmoothing = false) {
     this.smoother = new LandmarkSmoother(alpha, LOST_TRACKING_GRACE_FRAMES);
+    this.skipSmoothing = skipSmoothing;
   }
 
   public getState(): VisionModelState {
@@ -47,7 +50,14 @@ export class HandTrackerService {
     this.smoother.setAlpha(alpha);
   }
 
+  public setSkipSmoothing(skip: boolean): void {
+    this.skipSmoothing = skip;
+  }
+
   public async load(options: HandTrackerOptions): Promise<void> {
+    if (typeof options.skipSmoothing === 'boolean') {
+      this.skipSmoothing = options.skipSmoothing;
+    }
     if (this.landmarker && this.state === 'ready') return;
     if (this.loadPromise) return this.loadPromise;
 
@@ -141,17 +151,23 @@ export class HandTrackerService {
 
     const result = this.landmarker.detectForVideo(video, timestampMs);
     if (!result.landmarks || result.landmarks.length === 0) {
-      this.smoother.smoothBatch([]);
+      if (!this.skipSmoothing) {
+        this.smoother.smoothBatch([]);
+      }
       return [];
     }
 
-    const smoothedBatches = this.smoother.smoothBatch(
-      result.landmarks.map((hand) =>
-        hand.map((lm) => ({ x: lm.x, y: lm.y, z: lm.z, visibility: lm.visibility })),
-      ),
-    );
+    const landmarkBatches = this.skipSmoothing
+      ? result.landmarks.map((hand) =>
+          hand.map((lm) => ({ x: lm.x, y: lm.y, z: lm.z, visibility: lm.visibility })),
+        )
+      : this.smoother.smoothBatch(
+          result.landmarks.map((hand) =>
+            hand.map((lm) => ({ x: lm.x, y: lm.y, z: lm.z, visibility: lm.visibility })),
+          ),
+        );
 
-    return smoothedBatches.map((landmarks, idx) => {
+    return landmarkBatches.map((landmarks, idx) => {
       const cat = result.handednesses?.[idx]?.[0];
       const rawLabel = cat?.categoryName ?? cat?.displayName ?? '';
       const handedness: HandednessLabel =

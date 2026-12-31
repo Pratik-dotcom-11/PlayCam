@@ -189,7 +189,7 @@ export class AirCursorController {
 
     if (this.hadSignalLoss) {
       this.hadSignalLoss = false;
-      this.reacquireBlendRemaining = 7;
+      this.reacquireBlendRemaining = 4;
     }
 
     this.lastCalibrated = calibratedPoint;
@@ -209,25 +209,28 @@ export class AirCursorController {
 
       if (dist > effectiveDeadZone) {
         const speedFactor = Math.max(0.5, Math.min(2.0, preferences.cursorSpeed ?? 1.0));
-        const baseAlpha = Math.max(0.1, Math.min(0.85, preferences.cursorSmoothing));
+        // Input fingertip landmarks are already One Euro filtered, so cursor smoothing stays light
+        // to eliminate stacked triple-EMA trailing lag while preserving calm precision control.
+        const dtSec =
+          this.lastTimestampMs > 0
+            ? Math.max(0.008, Math.min(0.25, (nowMs - this.lastTimestampMs) / 1000))
+            : 1 / 30;
+        const speed = dist / dtSec;
 
         let alpha: number;
         if (this.reacquireBlendRemaining > 0) {
-          // Anti-jump re-acquisition glide when hand re-enters frame
           this.reacquireBlendRemaining -= 1;
-          alpha = 0.24;
-        } else if (preferences.precisionMode || dist < 0.015) {
-          // Slow / precision regime: tighter tremor damping
-          alpha = Math.max(0.1, Math.min(0.92, baseAlpha * 0.72 * speedFactor));
-        } else if (dist > 0.045) {
-          // Rapid sweep regime: near-zero lag
-          alpha = Math.min(0.96, baseAlpha * speedFactor + Math.min(0.48, dist * 2.4));
+          alpha = 0.28;
+        } else if (preferences.precisionMode) {
+          alpha = Math.min(0.92, Math.max(0.32, 0.48 + speed * 0.65));
+        } else if (speed > 0.35 || dist > 0.03) {
+          // Rapid movement follows fingertip directly without noticeable trailing
+          alpha = Math.min(0.98, 0.82 + Math.min(0.16, speed * 0.14 * speedFactor));
         } else {
-          // Normal movement regime
-          alpha = Math.min(0.92, baseAlpha * speedFactor + dist * 1.4);
+          // Gentle movement still responsive while damping residual tremor
+          alpha = Math.min(0.92, 0.62 + speed * 0.55 * speedFactor);
         }
 
-        // Remove dead-zone step bias proportionally so movement past deadZone starts silky-smooth
         const excessRatio = effectiveDeadZone > 0 ? Math.max(0, (dist - effectiveDeadZone) / dist) : 1;
         this.smoothedNorm = {
           space: 'normalized',

@@ -137,7 +137,7 @@ export class AirHandTracker {
 
   constructor(smoothingAlpha = 0.42) {
     this.smoothingAlpha = smoothingAlpha;
-    this.service = new HandTrackerService(smoothingAlpha);
+    this.service = new HandTrackerService(smoothingAlpha, true);
   }
 
   public getState(): VisionModelState {
@@ -176,6 +176,7 @@ export class AirHandTracker {
         minTrackingConfidence: Math.max(0.25, this.minConfidence - 0.05),
         smoothingAlpha: config.smoothingAlpha ?? this.smoothingAlpha,
         preferredDelegate: config.delegate ?? 'GPU',
+        skipSmoothing: true,
       });
       return this.service.getState() === 'ready';
     } catch {
@@ -183,16 +184,19 @@ export class AirHandTracker {
     }
   }
 
-  public detect(video: HTMLVideoElement, timestampMs: number): AirHandLandmarkFrame[] {
+  public detect(
+    video: HTMLVideoElement | HTMLCanvasElement,
+    timestampMs: number,
+  ): AirHandLandmarkFrame[] {
     if (this.service.getState() !== 'ready') return [];
-    const rawResults = this.service.detect(video, timestampMs);
+    const rawResults = this.service.detect(video as HTMLVideoElement, timestampMs);
     if (rawResults.length === 0) {
-      this.stabilityFilter.stabilizeHands([], this.smoothingAlpha);
+      this.stabilityFilter.stabilizeHands([], this.smoothingAlpha, timestampMs);
       return [];
     }
 
     const filtered = rawResults.filter((h) => h.confidence >= Math.max(0.2, this.minConfidence * 0.65));
-    const stabilized = this.stabilityFilter.stabilizeHands(filtered, this.smoothingAlpha);
+    const stabilized = this.stabilityFilter.stabilizeHands(filtered, this.smoothingAlpha, timestampMs);
 
     return stabilized.map(({ item: hand, stableId, smoothedLandmarks: lms }) => {
       const pinchRatio = computePinchRatio(lms);

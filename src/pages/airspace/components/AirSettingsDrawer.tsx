@@ -691,14 +691,43 @@ export function AirSettingsDrawer({
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-[#8B927E]">Inference / EMA</span>
+                        <span className="text-[#8B927E]">Cam / Render FPS</span>
                         <span>
-                          {tracking.inferenceMs ?? '—'} ms / {tracking.emaInferenceMs ?? '—'} ms
+                          {camera.fps ?? '—'} / {tracking.renderFps ?? '—'}
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-[#8B927E]">Processing FPS</span>
-                        <span>{tracking.processingFps ?? '—'}</span>
+                        <span className="text-[#8B927E]">Hand / Face FPS</span>
+                        <span>
+                          {tracking.handInferenceFps ?? tracking.processingFps ?? '—'} /{' '}
+                          {tracking.faceInferenceFps ?? '—'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-[#8B927E]">Hand / Face inf (ms)</span>
+                        <span>
+                          {tracking.handInferenceMs ?? '—'} / {tracking.faceInferenceMs ?? '—'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-[#8B927E]">Hand EMA / Landmark age</span>
+                        <span>
+                          {tracking.emaHandInferenceMs ?? tracking.emaInferenceMs ?? '—'} ms /{' '}
+                          {tracking.landmarkAgeMs ?? '—'} ms
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-[#8B927E]">Pending / Skipped</span>
+                        <span>
+                          {tracking.pendingInferences ?? 0} / {tracking.overlappedSkips}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-[#8B927E]">Adaptive tier / Face</span>
+                        <span>
+                          {(tracking.perfTier ?? 'high').toUpperCase()} · 1/
+                          {tracking.faceEveryNFrames ?? 1}
+                        </span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-[#8B927E]">Rejected outliers</span>

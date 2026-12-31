@@ -213,6 +213,16 @@ export interface AirTrackingConfidence {
   readonly lowLightWarning: boolean;
   readonly averageLuma: number | null;
   readonly availability: AirTrackingAvailability;
+  readonly handInferenceMs?: number | null;
+  readonly faceInferenceMs?: number | null;
+  readonly emaHandInferenceMs?: number | null;
+  readonly handInferenceFps?: number | null;
+  readonly faceInferenceFps?: number | null;
+  readonly renderFps?: number | null;
+  readonly landmarkAgeMs?: number | null;
+  readonly pendingInferences?: number;
+  readonly perfTier?: 'high' | 'balanced' | 'lite';
+  readonly faceEveryNFrames?: number;
 }
 
 export type AirGestureName =

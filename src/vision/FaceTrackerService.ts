@@ -12,6 +12,7 @@ export interface FaceTrackerOptions {
   readonly minTrackingConfidence: number;
   readonly smoothingAlpha: number;
   readonly preferredDelegate: 'GPU' | 'CPU';
+  readonly skipSmoothing?: boolean;
 }
 
 export class FaceTrackerService {
@@ -21,9 +22,11 @@ export class FaceTrackerService {
   private loadPromise: Promise<void> | null = null;
   private loadToken = 0;
   private readonly smoother: LandmarkSmoother;
+  private skipSmoothing: boolean;
 
-  constructor(alpha = 0.45) {
+  constructor(alpha = 0.45, skipSmoothing = false) {
     this.smoother = new LandmarkSmoother(alpha, LOST_TRACKING_GRACE_FRAMES);
+    this.skipSmoothing = skipSmoothing;
   }
 
   public getState(): VisionModelState {
@@ -38,7 +41,14 @@ export class FaceTrackerService {
     this.smoother.setAlpha(alpha);
   }
 
+  public setSkipSmoothing(skip: boolean): void {
+    this.skipSmoothing = skip;
+  }
+
   public async load(options: FaceTrackerOptions): Promise<void> {
+    if (typeof options.skipSmoothing === 'boolean') {
+      this.skipSmoothing = options.skipSmoothing;
+    }
     if (this.landmarker && this.state === 'ready') return;
     if (this.loadPromise) return this.loadPromise;
 
@@ -132,17 +142,23 @@ export class FaceTrackerService {
 
     const result = this.landmarker.detectForVideo(video, timestampMs);
     if (!result.faceLandmarks || result.faceLandmarks.length === 0) {
-      this.smoother.smoothBatch([]);
+      if (!this.skipSmoothing) {
+        this.smoother.smoothBatch([]);
+      }
       return [];
     }
 
-    const smoothedBatches = this.smoother.smoothBatch(
-      result.faceLandmarks.map((face) =>
-        face.map((lm) => ({ x: lm.x, y: lm.y, z: lm.z, visibility: lm.visibility })),
-      ),
-    );
+    const landmarkBatches = this.skipSmoothing
+      ? result.faceLandmarks.map((face) =>
+          face.map((lm) => ({ x: lm.x, y: lm.y, z: lm.z, visibility: lm.visibility })),
+        )
+      : this.smoother.smoothBatch(
+          result.faceLandmarks.map((face) =>
+            face.map((lm) => ({ x: lm.x, y: lm.y, z: lm.z, visibility: lm.visibility })),
+          ),
+        );
 
-    return smoothedBatches.map((landmarks, idx) => {
+    return landmarkBatches.map((landmarks, idx) => {
       const matrixData = result.facialTransformationMatrixes?.[idx]?.data;
       const headOrientation = extractHeadOrientation(matrixData);
 

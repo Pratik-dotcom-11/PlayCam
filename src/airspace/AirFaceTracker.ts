@@ -132,8 +132,8 @@ export class AirFaceTracker {
   private poseOutlierStreak = 0;
   private outlierCount = 0;
 
-  constructor(smoothingAlpha = 0.45) {
-    this.service = new FaceTrackerService(smoothingAlpha);
+  constructor(alpha = 0.45) {
+    this.service = new FaceTrackerService(alpha, true);
   }
 
   public getState(): VisionModelState {
@@ -170,6 +170,7 @@ export class AirFaceTracker {
         minTrackingConfidence: Math.max(0.25, minConfidence - 0.05),
         smoothingAlpha: config.smoothingAlpha ?? 0.45,
         preferredDelegate: config.delegate ?? 'GPU',
+        skipSmoothing: true,
       });
       return this.service.getState() === 'ready';
     } catch {
@@ -178,7 +179,7 @@ export class AirFaceTracker {
   }
 
   public detect(
-    video: HTMLVideoElement,
+    video: HTMLVideoElement | HTMLCanvasElement,
     timestampMs: number,
     options: {
       readonly neutralBaseline?: HeadOrientation;
@@ -207,7 +208,7 @@ export class AirFaceTracker {
       };
     }
 
-    const rawFaces = this.service.detect(video, timestampMs);
+    const rawFaces = this.service.detect(video as HTMLVideoElement, timestampMs);
     if (rawFaces.length === 0) {
       this.hasPoseSample = false;
       this.hasGazeSample = false;

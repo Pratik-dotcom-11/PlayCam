@@ -82,7 +82,9 @@ export function useRegisterAirTarget<T extends HTMLElement = HTMLElement>(
         : undefined,
     });
 
-    const syncRect = () => {
+    let rafPending = 0;
+    const syncRectNow = () => {
+      rafPending = 0;
       const r = el.getBoundingClientRect();
       registry.updateRect(
         id,
@@ -90,17 +92,24 @@ export function useRegisterAirTarget<T extends HTMLElement = HTMLElement>(
         panelZIndex,
       );
     };
+    const scheduleSync = () => {
+      if (rafPending) return;
+      rafPending = window.requestAnimationFrame(syncRectNow);
+    };
 
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncRect) : null;
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleSync) : null;
     ro?.observe(el);
 
-    const interval = window.setInterval(syncRect, 140);
-    window.addEventListener('resize', syncRect);
+    const interval = window.setInterval(scheduleSync, 1200);
+    window.addEventListener('resize', scheduleSync, { passive: true });
+    window.addEventListener('scroll', scheduleSync, { passive: true, capture: true });
 
     return () => {
+      if (rafPending) window.cancelAnimationFrame(rafPending);
       ro?.disconnect();
       window.clearInterval(interval);
-      window.removeEventListener('resize', syncRect);
+      window.removeEventListener('resize', scheduleSync);
+      window.removeEventListener('scroll', scheduleSync, { capture: true });
       unregister();
     };
   }, [
@@ -149,16 +158,25 @@ export function useRegisterAirScrollContainer(
       canScroll: () => el.scrollHeight > el.clientHeight + 2,
     });
 
-    const sync = () => registry.updateScrollContainerRect(id, getRect());
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
+    let rafPending = 0;
+    const syncNow = () => {
+      rafPending = 0;
+      registry.updateScrollContainerRect(id, getRect());
+    };
+    const scheduleSync = () => {
+      if (rafPending) return;
+      rafPending = window.requestAnimationFrame(syncNow);
+    };
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleSync) : null;
     ro?.observe(el);
-    const interval = window.setInterval(sync, 220);
-    window.addEventListener('resize', sync);
+    const interval = window.setInterval(scheduleSync, 1200);
+    window.addEventListener('resize', scheduleSync, { passive: true });
 
     return () => {
+      if (rafPending) window.cancelAnimationFrame(rafPending);
       ro?.disconnect();
       window.clearInterval(interval);
-      window.removeEventListener('resize', sync);
+      window.removeEventListener('resize', scheduleSync);
       unregister();
     };
   }, [registry, id]);

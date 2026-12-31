@@ -37,7 +37,16 @@ export {
   type AirGestureInstructionItem,
   type AirOperatingModeProfile,
 } from './AirSpaceSettings';
-export { AirHandStabilityFilter, VideoLumaMonitor } from './AirTrackingStability';
+export {
+  AirPerformanceManager,
+  type AirPerfTier,
+  type AirPerformanceMetrics,
+} from './AirPerformanceManager';
+export {
+  AirHandStabilityFilter,
+  OneEuroScalar,
+  VideoLumaMonitor,
+} from './AirTrackingStability';
 export {
   AIR_TUTORIAL_STEPS,
   INITIAL_TUTORIAL_PROGRESS,
