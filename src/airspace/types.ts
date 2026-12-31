@@ -642,6 +642,9 @@ export interface AirSpaceUserPreferences {
   readonly enableGazeTracking: boolean;
   readonly enableDwellSelect: boolean;
   readonly lowLightCompensation: boolean;
+  readonly soundFeedback: boolean;
+  readonly showDeveloperDiagnostics: boolean;
+  readonly inferenceIntervalMs: number;
   readonly tutorialCompleted: boolean;
   readonly tutorialDismissed: boolean;
   readonly gestureMappings: AirGestureMappings;

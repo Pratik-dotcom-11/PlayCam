@@ -296,6 +296,9 @@ test('sanitizeAirSpacePreferences clamps bad values, rejects invalid enums, and 
     gestureCooldownScale: 0.01,
     motionIntensity: 4.5,
     reducedMotion: 'yes',
+    soundFeedback: 'loud',
+    showDeveloperDiagnostics: true,
+    inferenceIntervalMs: 999,
     enabledGestures: { pinch: false, open_palm: 'not-bool' },
     gestureMappings: { thumb_up: 'cycle_mode', pinch: 'invalid_action' },
     capturedImageDataUrl: 'data:image/png;base64,secret',
@@ -312,6 +315,9 @@ test('sanitizeAirSpacePreferences clamps bad values, rejects invalid enums, and 
   assert.equal(sanitized.gestureCooldownScale, 0.5);
   assert.equal(sanitized.motionIntensity, 1);
   assert.equal(sanitized.reducedMotion, false);
+  assert.equal(sanitized.soundFeedback, false);
+  assert.equal(sanitized.showDeveloperDiagnostics, true);
+  assert.equal(sanitized.inferenceIntervalMs, 150);
   assert.equal(sanitized.enabledGestures.pinch, false);
   assert.equal(sanitized.enabledGestures.open_palm, true);
   assert.equal(sanitized.gestureMappings.thumb_up, 'cycle_mode');

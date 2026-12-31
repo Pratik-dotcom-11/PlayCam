@@ -131,6 +131,7 @@ export class AirSpaceRenderer {
           preferences.mirrored,
           gesture.isPinching,
           gesture.gestureName,
+          preferences.showDeveloperDiagnostics,
         );
       }
     }
@@ -160,10 +161,13 @@ export class AirSpaceRenderer {
       );
     }
 
-    // 6. Live Gesture State Machine, Interaction Mode & Action Feedback HUD
+    // 6. Live Feedback HUD (plain-language by default, full technical HUD only in Developer Diagnostics)
     if (
       (lifecycle === 'active' || lifecycle === 'tracking_lost') &&
-      preferences.showTrackingIndicators
+      (preferences.showDeveloperDiagnostics ||
+        Boolean(feedbackBanner) ||
+        Boolean(scrollState?.active) ||
+        interactionMode === 'dragging')
     ) {
       this.drawGestureHud(
         ctx,
@@ -208,110 +212,95 @@ export class AirSpaceRenderer {
   ): void {
     ctx.save();
 
-    const tl = calibration.targets.top_left;
-    const br = calibration.targets.bottom_right;
-    const rx = tl.screenNormX * w;
-    const ry = tl.screenNormY * h;
-    const rw = (br.screenNormX - tl.screenNormX) * w;
-    const rh = (br.screenNormY - tl.screenNormY) * h;
-
-    ctx.strokeStyle = 'rgba(241, 237, 228, 0.11)';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 6]);
-    ctx.strokeRect(rx, ry, rw, rh);
-    ctx.setLineDash([]);
+    const showDiag = preferences.showDeveloperDiagnostics;
+    if (showDiag) {
+      const tl = calibration.targets.top_left;
+      const br = calibration.targets.bottom_right;
+      ctx.strokeStyle = 'rgba(241, 237, 228, 0.12)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 6]);
+      ctx.strokeRect(
+        tl.screenNormX * w,
+        tl.screenNormY * h,
+        (br.screenNormX - tl.screenNormX) * w,
+        (br.screenNormY - tl.screenNormY) * h,
+      );
+      ctx.setLineDash([]);
+    }
 
     const motionScale = preferences.reducedMotion
       ? 0
       : Math.max(0, Math.min(1, preferences.motionIntensity ?? 1));
     const pulse = motionScale > 0.05 ? (Math.sin(performance.now() * 0.0055) + 1) * 0.5 : 0.4;
 
+    // Show ONLY the active large target at a time in normal mode (no cluttering all 5 targets)
     for (const id of CALIBRATION_TARGET_ORDER) {
       const target = calibration.targets[id];
       const tx = target.screenNormX * w;
       const ty = target.screenNormY * h;
       const isCurrent = calibration.step === id;
 
-      if (target.completed) {
-        ctx.fillStyle = 'rgba(198, 212, 123, 0.16)';
-        ctx.strokeStyle = '#C6D47B';
-        ctx.lineWidth = 1.5;
+      if (isCurrent) {
+        const outerR = 46 + pulse * 6 * motionScale;
+        ctx.fillStyle = calibration.trackingReadyForSample
+          ? 'rgba(198, 212, 123, 0.10)'
+          : 'rgba(216, 121, 77, 0.10)';
         ctx.beginPath();
-        ctx.arc(tx, ty, 15, 0, Math.PI * 2);
+        ctx.arc(tx, ty, outerR, 0, Math.PI * 2);
         ctx.fill();
-        ctx.stroke();
 
+        ctx.strokeStyle = calibration.trackingReadyForSample
+          ? `rgba(198, 212, 123, ${0.58 + pulse * 0.3})`
+          : `rgba(216, 121, 77, ${0.58 + pulse * 0.32})`;
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(tx - 5.5, ty);
-        ctx.lineTo(tx - 1, ty + 4.5);
-        ctx.lineTo(tx + 6.5, ty - 4.5);
+        ctx.arc(tx, ty, outerR, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.font = '500 10px "JetBrains Mono", monospace';
-        ctx.fillStyle = '#C6D47B';
-        ctx.textAlign = 'center';
-        ctx.fillText(target.label, tx, ty + 29);
-        ctx.textAlign = 'left';
-      } else if (isCurrent) {
-        ctx.strokeStyle = `rgba(216, 121, 77, ${0.42 + pulse * 0.34})`;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(tx, ty, 27 + pulse * 4 * motionScale, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(23, 23, 21, 0.72)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(tx - 14, ty);
-        ctx.lineTo(tx + 14, ty);
-        ctx.moveTo(tx, ty - 14);
-        ctx.lineTo(tx, ty + 14);
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(241, 237, 228, 0.8)';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(tx - 14, ty);
-        ctx.lineTo(tx + 14, ty);
-        ctx.moveTo(tx, ty - 14);
-        ctx.lineTo(tx, ty + 14);
-        ctx.stroke();
-
+        // Progress arc when holding steady on the target
         if (calibration.activeTargetProgress > 0.02) {
           ctx.strokeStyle = '#C6D47B';
-          ctx.lineWidth = 3;
+          ctx.lineWidth = 4.5;
+          ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.arc(
             tx,
             ty,
-            22,
+            outerR - 8,
             -Math.PI / 2,
             -Math.PI / 2 + Math.PI * 2 * calibration.activeTargetProgress,
           );
           ctx.stroke();
         }
 
+        // Crisp center reticle dot
+        ctx.fillStyle = 'rgba(23, 23, 21, 0.72)';
+        ctx.beginPath();
+        ctx.arc(tx, ty, 13, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.fillStyle = calibration.trackingReadyForSample ? '#C6D47B' : '#D8794D';
         ctx.beginPath();
-        ctx.arc(tx, ty, 5, 0, Math.PI * 2);
+        ctx.arc(tx, ty, 8, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.font = '500 10.5px "JetBrains Mono", monospace';
+        ctx.font = '600 13px "Space Grotesk", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#F1EDE4';
-        ctx.fillText(target.label, tx, ty > h * 0.7 ? ty - 38 : ty + 45);
+        ctx.fillText(
+          calibration.trackingReadyForSample ? 'Hold steady' : 'Point here',
+          tx,
+          ty > h * 0.7 ? ty - outerR - 14 : ty + outerR + 22,
+        );
         ctx.textAlign = 'left';
-      } else {
-        ctx.strokeStyle = 'rgba(139, 146, 126, 0.36)';
-        ctx.lineWidth = 1;
+      } else if (showDiag && target.completed) {
+        ctx.fillStyle = 'rgba(198, 212, 123, 0.14)';
+        ctx.strokeStyle = '#C6D47B';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(tx, ty, 11, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.fillStyle = 'rgba(139, 146, 126, 0.42)';
-        ctx.beginPath();
-        ctx.arc(tx, ty, 2.2, 0, Math.PI * 2);
+        ctx.arc(tx, ty, 14, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
       }
     }
 
@@ -320,15 +309,15 @@ export class AirSpaceRenderer {
       const visX = preferences.mirrored ? 1 - tip.x : tip.x;
       const px = visX * w;
       const py = tip.y * h;
-      ctx.strokeStyle = 'rgba(23, 23, 21, 0.7)';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(23, 23, 21, 0.72)';
+      ctx.lineWidth = 3.5;
       ctx.beginPath();
-      ctx.arc(px, py, 9, 0, Math.PI * 2);
+      ctx.arc(px, py, 11, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(216, 121, 77, 0.9)';
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = '#F1EDE4';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(px, py, 9, 0, Math.PI * 2);
+      ctx.arc(px, py, 11, 0, Math.PI * 2);
       ctx.stroke();
     }
 
@@ -346,6 +335,7 @@ export class AirSpaceRenderer {
     mirrored: boolean,
     isPinching: boolean,
     gestureName: AirGestureEvent['gestureName'],
+    showDiagnostics: boolean,
   ): void {
     const lms = hand.landmarks;
     if (lms.length < 21) return;
@@ -492,16 +482,18 @@ export class AirSpaceRenderer {
       ctx.stroke();
     }
 
-    // Clean typographic hand readout beside wrist
-    const wx = this.handPxX[0];
-    const wy = this.handPxY[0];
-    const confPct = Math.round(hand.confidence * 100);
-    const label = hand.handedness === 'Left' || hand.handedness === 'Right' ? hand.handedness : 'Hand';
-    ctx.font = '500 10px "JetBrains Mono", monospace';
-    ctx.fillStyle = 'rgba(23, 23, 21, 0.72)';
-    ctx.fillRect(wx + 10, wy + 7, 82, 16);
-    ctx.fillStyle = isPrimary ? '#C6D47B' : '#A8A398';
-    ctx.fillText(`${label} · ${confPct}%`, wx + 15, wy + 18);
+    // Technical hand confidence tag shown ONLY in Developer Diagnostics
+    if (showDiagnostics) {
+      const wx = this.handPxX[0];
+      const wy = this.handPxY[0];
+      const confPct = Math.round(hand.confidence * 100);
+      const label = hand.handedness === 'Left' || hand.handedness === 'Right' ? hand.handedness : 'Hand';
+      ctx.font = '500 10px "JetBrains Mono", monospace';
+      ctx.fillStyle = 'rgba(23, 23, 21, 0.72)';
+      ctx.fillRect(wx + 10, wy + 7, 82, 16);
+      ctx.fillStyle = isPrimary ? '#C6D47B' : '#A8A398';
+      ctx.fillText(`${label} · ${confPct}%`, wx + 15, wy + 18);
+    }
 
     ctx.restore();
   }
@@ -676,14 +668,16 @@ export class AirSpaceRenderer {
       ctx.arc(nose.x, nose.y, 2.5, 0, Math.PI * 2);
       ctx.fill();
 
-      const labelY = Math.max(20, minY - 9);
-      const text = `Head ${headPose.direction} · Y ${headPose.orientation.yaw}° P ${headPose.orientation.pitch}° R ${headPose.orientation.roll}°`;
-      ctx.font = '500 10px "JetBrains Mono", monospace';
-      const tw = ctx.measureText(text).width;
-      ctx.fillStyle = 'rgba(23, 23, 21, 0.72)';
-      ctx.fillRect(minX - 2, labelY - 11, tw + 10, 15);
-      ctx.fillStyle = 'rgba(241, 237, 228, 0.9)';
-      ctx.fillText(text, minX + 3, labelY);
+      if (preferences.showDeveloperDiagnostics) {
+        const labelY = Math.max(20, minY - 9);
+        const text = `Head ${headPose.direction} · Y ${headPose.orientation.yaw}° P ${headPose.orientation.pitch}° R ${headPose.orientation.roll}°`;
+        ctx.font = '500 10px "JetBrains Mono", monospace';
+        const tw = ctx.measureText(text).width;
+        ctx.fillStyle = 'rgba(23, 23, 21, 0.72)';
+        ctx.fillRect(minX - 2, labelY - 11, tw + 10, 15);
+        ctx.fillStyle = 'rgba(241, 237, 228, 0.9)';
+        ctx.fillText(text, minX + 3, labelY);
+      }
     }
 
     ctx.restore();
@@ -967,9 +961,51 @@ export class AirSpaceRenderer {
     scrollState: AirScrollState | null,
     feedbackBanner: AirFeedbackBanner | null,
   ): void {
+    // Simple plain-language indicator by default (no FPS, conf %, or state-machine jargon)
+    if (!preferences.showDeveloperDiagnostics) {
+      const simpleText = feedbackBanner
+        ? feedbackBanner.text
+        : scrollState?.active
+          ? `Scrolling ${scrollState.direction}`
+          : interactionMode === 'dragging'
+            ? 'Dragging'
+            : null;
+      if (!simpleText) return;
+
+      ctx.save();
+      ctx.font = '500 12.5px "Inter", sans-serif';
+      const tw = ctx.measureText(simpleText).width;
+      const pillW = Math.min(canvasW - 40, tw + 32);
+      const pillX = Math.round((canvasW - pillW) * 0.5);
+      const pillY = 66;
+      const pillH = 34;
+
+      ctx.fillStyle = 'rgba(23, 23, 21, 0.92)';
+      ctx.strokeStyle =
+        feedbackBanner?.kind === 'safety'
+          ? 'rgba(216, 121, 77, 0.55)'
+          : 'rgba(241, 237, 228, 0.16)';
+      ctx.lineWidth = 1;
+      ctx.fillRect(pillX, pillY, pillW, pillH);
+      ctx.strokeRect(pillX, pillY, pillW, pillH);
+
+      ctx.fillStyle =
+        feedbackBanner?.kind === 'safety'
+          ? '#F1B4A6'
+          : scrollState?.active || interactionMode === 'dragging'
+            ? '#C6D47B'
+            : '#F1EDE4';
+      ctx.textAlign = 'center';
+      ctx.fillText(simpleText, pillX + pillW * 0.5, pillY + 21);
+      ctx.textAlign = 'left';
+      ctx.restore();
+      return;
+    }
+
+    // Full Developer Diagnostics overlay (only when explicitly enabled in Advanced Settings)
     const hudW = Math.min(450, Math.max(270, canvasW - 32));
     const hudX = Math.round((canvasW - hudW) * 0.5);
-    const hudY = 56;
+    const hudY = 64;
     const secondaryLine = feedbackBanner
       ? feedbackBanner.text
       : scrollState?.active

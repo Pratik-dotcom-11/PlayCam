@@ -29,6 +29,7 @@ const DOUBLE_CLICK_MAX_MS = 780;
 const CLICK_COOLDOWN_MS = 160;
 const SCROLL_EMA_ALPHA = 0.34;
 const FEEDBACK_TTL_MS = 1700;
+const NAV_MENU_TOGGLE_COOLDOWN_MS = 700;
 
 export type CoordinatorCommand =
   | { readonly type: 'toggle_controls' }
@@ -133,6 +134,7 @@ export class AirInteractionEngine {
   private lastHandledActivationMs = -1;
   private lastTwoFingerNavMs = -1000;
   private lastHeadNavMs = -1000;
+  private lastNavMenuToggleMs = -1000;
 
   // Phase 7 latched head navigation state
   private headNavCandidateDir: AirHeadNavState['direction'] = 'neutral';
@@ -721,18 +723,22 @@ export class AirInteractionEngine {
     // ─────────────────────────────────────────────────────────────────────────
     if (isFreshActivatedEdge && !gesture.isTwoHand) {
       if (mappedAction === 'toggle_controls') {
+        if (nowMs - this.lastNavMenuToggleMs < NAV_MENU_TOGGLE_COOLDOWN_MS) {
+          return this.buildQuietResult('navigating', INTERACTION_PRIORITY.NAVIGATION, 0, false, commands);
+        }
         this.lastHandledActivationMs = gesture.activationTimeMs!;
+        this.lastNavMenuToggleMs = nowMs;
         commands.push({ type: 'toggle_nav_menu' });
         this.interactionCount += 1;
         this.recordEvent(
           'navigation',
           null,
-          'Toggle Quick Navigation',
+          'Quick Menu',
           cursor.screenPoint,
           'gesture',
           nowMs,
         );
-        this.showFeedback('nav', 'Toggled Navigation', nowMs);
+        this.showFeedback('nav', 'Quick menu', nowMs);
         return this.buildQuietResult('navigating', INTERACTION_PRIORITY.NAVIGATION, 0, false, commands);
       }
 

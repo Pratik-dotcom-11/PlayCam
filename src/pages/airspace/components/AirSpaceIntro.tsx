@@ -75,36 +75,36 @@ function AirSpaceIntroInner({ onLaunch }: AirSpaceIntroProps) {
           className="max-w-3xl"
         >
           <p className="text-[12px] tracking-[0.02em] text-[#8B927E] mb-5">
-            Hands-free spatial environment
+            Step 1 of 5
             <span className="mx-2 text-[rgba(241,237,228,0.2)]" aria-hidden="true">
               ·
             </span>
-            Local webcam tracking
+            Private local webcam tracking
           </p>
 
-          <h1 className="font-display text-[clamp(2.5rem,5.6vw,4.75rem)] font-semibold tracking-[-0.035em] leading-[0.98] text-[#F1EDE4]">
-            Operate the screen
+          <h1 className="font-display text-[clamp(2.5rem,5.4vw,4.5rem)] font-semibold tracking-[-0.035em] leading-[1.0] text-[#F1EDE4]">
+            Welcome to
             <span className="block font-editorial-serif italic font-normal text-[1.08em] tracking-[-0.01em] text-[#D8794D] mt-1">
-              through open space.
+              AirSpace.
             </span>
           </h1>
 
-          <p className="mt-6 text-[15px] sm:text-[16.5px] leading-[1.68] text-[#A8A398] max-w-[56ch]">
-            AirSpace turns your webcam into a calibrated spatial pointer powered by real-time hand and facial tracking. Choose Precision, Navigation, or Creative mode and operate floating panels without touching a trackpad.
+          <p className="mt-6 text-[16px] sm:text-[18px] leading-[1.6] text-[#A8A398] max-w-[46ch]">
+            Control your digital workspace using natural movements.
           </p>
 
           <div className="mt-9 flex flex-wrap items-center gap-6">
             <button
               type="button"
               onClick={onLaunch}
-              className="px-7 h-12 inline-flex items-center gap-3 bg-[#D8794D] text-[#171715] text-[13.5px] font-semibold tracking-[-0.005em] hover:bg-[#E38C63] transition-colors cursor-pointer whitespace-nowrap"
+              className="px-7 h-12 inline-flex items-center gap-3 bg-[#D8794D] text-[#171715] text-[14px] font-semibold tracking-[-0.005em] hover:bg-[#E38C63] transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span>Launch AirSpace</span>
+              <span>Get Started</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
 
             <span className="text-[12.5px] text-[#8B927E]">
-              Camera starts only on launch · Zero cloud uploads
+              Camera turns on only when you begin
             </span>
           </div>
         </motion.div>

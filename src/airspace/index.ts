@@ -46,6 +46,7 @@ export {
   type AirTutorialSignalInput,
   type AirTutorialStepMeta,
 } from './AirTutorialLogic';
+export { playAirSpaceCue, type AirSoundCue } from './AirSoundFeedback';
 export { AirWindowManager } from './AirWindowManager';
 export { PLAYCAM_AMBIENT_TRACKS, PlayCamMediaPlayer } from './PlayCamMediaPlayer';
 export {

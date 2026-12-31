@@ -21,6 +21,7 @@ import {
   validateGestureMappingChange,
 } from './AirSpaceSettings';
 import { VideoLumaMonitor } from './AirTrackingStability';
+import { playAirSpaceCue } from './AirSoundFeedback';
 import { AirWindowManager } from './AirWindowManager';
 import { PlayCamMediaPlayer } from './PlayCamMediaPlayer';
 import {
@@ -496,6 +497,7 @@ export class AirSpaceController {
   public pause(): void {
     if (this.lifecycle === 'active' || this.lifecycle === 'tracking_lost') {
       this.interactionEngine.reset();
+      playAirSpaceCue('pause', this.settings.getPreferences().soundFeedback);
       this.transitionTo('paused');
     }
   }
@@ -503,6 +505,7 @@ export class AirSpaceController {
   public resume(): void {
     if (this.lifecycle === 'paused') {
       this.consecutiveEmptyFrames = 0;
+      playAirSpaceCue('ready', this.settings.getPreferences().soundFeedback);
       this.transitionTo('active');
     }
   }
@@ -592,9 +595,10 @@ export class AirSpaceController {
     this.faceTracker.setSmoothing(next.cursorSmoothing);
     this.feedbackBanner = this.interactionEngine.showFeedback(
       'nav',
-      `${profile.label} — ${profile.purpose}`,
+      `${profile.label} mode — ${profile.purpose}`,
       performance.now(),
     );
+    playAirSpaceCue('mode', next.soundFeedback);
     this.emitNow();
     return { ok: true };
   }
@@ -902,11 +906,13 @@ export class AirSpaceController {
   public setNavMenuOpen(open: boolean): void {
     if (this.navMenuOpen === open) return;
     this.navMenuOpen = open;
+    playAirSpaceCue('menu', this.settings.getPreferences().soundFeedback);
     this.emitNow();
   }
 
   public toggleNavMenu(): void {
     this.navMenuOpen = !this.navMenuOpen;
+    playAirSpaceCue('menu', this.settings.getPreferences().soundFeedback);
     this.emitNow();
   }
 
@@ -1194,7 +1200,9 @@ export class AirSpaceController {
       return;
     }
 
-    const minIntervalMs = this.latestInferenceMs && this.latestInferenceMs > 26 ? 55 : 30;
+    const userIntervalMs = this.settings.getPreferences().inferenceIntervalMs;
+    const adaptiveIntervalMs = this.latestInferenceMs && this.latestInferenceMs > 26 ? 55 : 30;
+    const minIntervalMs = userIntervalMs > 0 ? userIntervalMs : adaptiveIntervalMs;
     if (
       video.currentTime === this.lastVideoTime ||
       (this.lastInferenceAtMs >= 0 && nowMs - this.lastInferenceAtMs < minIntervalMs)
@@ -1298,6 +1306,12 @@ export class AirSpaceController {
           this.consecutiveEmptyFrames = 0;
           if (this.lifecycle === 'tracking_lost') {
             this.lifecycle = 'active';
+            this.feedbackBanner = this.interactionEngine.showFeedback(
+              'click',
+              "Hand detected. You're ready.",
+              nowMs,
+            );
+            playAirSpaceCue('ready', prefs.soundFeedback);
           }
         } else {
           this.consecutiveEmptyFrames += 1;
@@ -1307,6 +1321,11 @@ export class AirSpaceController {
             this.hoveredTargetId = null;
             this.hoveredTargetLabel = null;
             this.draggingPanelId = null;
+            this.feedbackBanner = this.interactionEngine.showFeedback(
+              'safety',
+              'Hand not detected. Move your hand into the camera view.',
+              nowMs,
+            );
           }
         }
       }
@@ -1497,6 +1516,9 @@ export class AirSpaceController {
       });
     }
 
+    if (interactionTick.dwellConfirmed) {
+      playAirSpaceCue('click', prefs.soundFeedback);
+    }
     const discreteStateChanged = interactionTick.commands.length > 0 || interactionTick.dwellConfirmed;
     if (discreteStateChanged || nowMs - this.lastUiEmitAtMs >= 85) {
       this.lastUiEmitAtMs = nowMs;
@@ -1627,6 +1649,7 @@ export class AirSpaceController {
       }
       case 'toggle_nav_menu': {
         this.navMenuOpen = !this.navMenuOpen;
+        playAirSpaceCue('menu', this.settings.getPreferences().soundFeedback);
         break;
       }
       case 'cycle_tab': {
