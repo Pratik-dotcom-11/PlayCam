@@ -193,34 +193,45 @@ Only dependencies confirmed in `package.json` and actively used in `src/` are li
 
 PlayCam enforces clean boundaries between hardware capture, computer vision inference, coordinate/gesture math, centralized interaction state, and rendering.
 
-```mermaid
-flowchart LR
-    Cam["📷 Camera Layer<br/>CameraService / AirCameraManager"] --> Vid["HTMLVideoElement<br/>(Local WebRTC Stream)"]
-    Vid --> Perf["⚡ AirPerformanceManager<br/>Hand-Priority Scheduler"]
-    Perf --> Hand["🖐️ AirHandTracker<br/>MediaPipe HandLandmarker"]
-    Perf --> Face["👤 AirFaceTracker<br/>MediaPipe FaceLandmarker"]
+<p align="center">
+  <a href="docs/architecture.svg">
+    <img src="docs/architecture.svg" alt="PlayCam System Architecture — Browser-local pipeline from Camera Layer and MediaPipe hand/face tracking through One Euro filtering, calibration, precision cursor, AirInteractionEngine, workspace UI, rendering overlay, 18 effects, and local capture" width="840" />
+  </a>
+</p>
 
-    Hand --> Stab["AirTrackingStability<br/>One Euro Filter"]
-    Hand --> L8["AirIndexFingerTracker<br/>Strict L8 + Sticky Hand Lock"]
-    Hand --> Gest["AirGestureRecognizer<br/>Temporal State Machine"]
-    Face --> Pose["Head Pose & Gaze<br/>(Optional / Experimental)"]
+<details>
+<summary><strong>Text-only pipeline summary</strong> (screen-reader &amp; quick scan)</summary>
 
-    L8 --> Cal["🎯 AirCalibrationManager<br/>& coordinates.ts (Cover + Affine)"]
-    Cal --> Cur["AirCursorController<br/>Single One Euro + rAF Interp"]
+```text
+01 · Camera Layer (CameraService / AirCameraManager)
+     └─► HTMLVideoElement (local WebRTC) ─► AirPerformanceManager (hand-priority scheduler)
 
-    Cur --> Engine["🧠 AirInteractionEngine<br/>Priority Coordinator"]
-    Gest --> Engine
-    Pose --> Engine
-    Engine --> Win["AirWindowManager<br/>& Interaction Registry"]
-    Engine --> UI["🌌 AirSpace Workspace UI<br/>& 3D Creative Canvas"]
+02 · Computer Vision Inference (MediaPipe Tasks Vision)
+     ├─► Hand Tracking (every frame)   → 21 landmarks/hand, up to 2 hands
+     └─► Face Tracking (adaptive)      → 478 face/iris landmarks & head pose
 
-    Stab --> Rend["AirSpaceRenderer<br/>2D Canvas Overlay"]
-    Cur --> Rend
-    Face --> Rend
-    Hand --> FX["🎨 EffectManager / EffectRenderer<br/>18 PlayCam Effects"]
-    Vid --> Cap["CaptureService<br/>Local PNG / WebM / MP4"]
-    FX --> Cap
+03 · Extraction, Filtering & Gestures
+     ├─► AirTrackingStability          → One Euro skeleton filter + stable hand IDs
+     ├─► AirIndexFingerTracker         → Strict landmark 8 + sticky hand lock
+     ├─► AirGestureRecognizer          → Pinch, scroll, palm, fist, thumb, two-hand
+     └─► Head Pose / Gaze Signals      → Optional / experimental
+
+04 · Coordinate Mapping & Cursor
+     └─► AirCalibrationManager + coordinates.ts (object-cover + 5-pt affine / 1:1 direct)
+         └─► AirCursorController (single One Euro filter + rAF interpolation)
+
+05 · Central Coordinator
+     └─► AirInteractionEngine (cursor + gestures + head pose → hover, click, drag, scroll, 2-hand)
+
+06 · Workspace State & Rendering
+     ├─► AirWindowManager + AirInteractionRegistry
+     ├─► AirSpace Workspace UI & 3D Creative Canvas (Three.js / R3F)
+     ├─► AirSpaceRenderer (2D canvas overlay: skeleton, cursor, diagnostics)
+     ├─► EffectManager (18 PlayCam Studio & AirSpace effects)
+     └─► CaptureService (local PNG / WebM / MP4 downloads)
 ```
+
+</details>
 
 ### Key Architectural Modules
 
@@ -313,7 +324,8 @@ The repository includes a starter `.env.example` file listing `GEMINI_API_KEY` a
 ```text
 .
 ├── docs/
-│   └── AIRSPACE_QA_AND_DEPLOYMENT.md   # Technical QA, privacy audit & Vercel guide
+│   ├── AIRSPACE_QA_AND_DEPLOYMENT.md   # Technical QA, privacy audit & Vercel guide
+│   └── architecture.svg                # Responsive SVG architecture diagram (mobile + desktop)
 ├── public/
 │   └── assets/aistudio/                # Workspace asset storage
 ├── src/
